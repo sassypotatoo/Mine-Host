@@ -7,7 +7,7 @@ import com.example.backup.BackupManagerV2
 import com.example.data.NotificationSettingsState
 import com.example.notifications.MineHostNotificationManager
 import com.example.server.ServerStatus
-import com.example.server.server.isBlocking
+import com.example.server.isBlocking
 import java.io.File
 import java.util.concurrent.TimeUnit
 

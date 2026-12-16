@@ -12,6 +12,7 @@ import com.example.server.version.EngineVersion
 import com.example.server.version.InstalledEngineVersionRepository
 import com.example.server.version.RuntimeProtocolExpectation
 import com.example.world.WorldImportJournalManager
+import com.example.world.ImportedWorldVerificationState
 import com.example.world.ImportedWorldVerificationStore
 import com.example.world.WorldLaunchOwnershipPolicy
 import com.example.world.WorldLaunchOwnership
