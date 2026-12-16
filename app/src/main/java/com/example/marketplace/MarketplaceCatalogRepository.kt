@@ -116,15 +116,22 @@ class MarketplaceCatalogRepository(private val context: Context) {
         if (item.dependencies.map { it.itemId }.distinct().size != item.dependencies.size) {
             error("${item.itemId} contains duplicate dependencies")
         }
-        if (item.category != MarketplaceCategory.JAVA_MOD) {
+        if (item.category == MarketplaceCategory.JAVA_MOD) {
+            // Java mods target the Java Edition engines, not the Bedrock plugin adapters, so the
+            // Bedrock adapter compatibility map does not apply to them. A mod is gated on
+            // declaring compatibility for at least one Java Edition engine. Integrity is
+            // enforced separately by the downloadable checks above (an HTTPS URL, SHA-256 and a
+            // positive file size) and again at download time inside MarketplaceInstaller.
+            val javaEngines = setOf("java_paper", "java_vanilla", "java_fabric")
+            require(item.compatibility.keys.any { it in javaEngines }) {
+                "${item.itemId} must declare compatibility for a Java Edition engine"
+            }
+        } else {
             PluginAdapterRegistry.all().forEach { adapter ->
                 require(item.compatibility.containsKey(adapter.engineId)) {
                     "${item.itemId} is missing compatibility for ${adapter.engineId}"
                 }
             }
-        }
-        if (item.category == MarketplaceCategory.JAVA_MOD) {
-            require(!item.enabled) { "Java mods must remain disabled until Java Edition support is enabled" }
         }
     }
 

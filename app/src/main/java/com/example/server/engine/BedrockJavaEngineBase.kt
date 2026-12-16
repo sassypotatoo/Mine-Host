@@ -313,6 +313,65 @@ abstract class BedrockJavaEngineBase(
         return prepared
     }
 
+    /**
+     * Advances MineHost's imported-world verification state machine once a protected working
+     * copy has been proven identical, at runtime, to its immutable original.
+     *
+     * The transition stays fail-closed: the world only becomes COMPATIBLE/VERIFIED when every
+     * signal in [com.example.world.ProtectedWorldVerificationEvidence] is genuinely observed.
+     * A process start, UDP bind, RakNet reply or engine "Done" line is not sufficient evidence,
+     * so signals this build does not yet instrument (dimension/chunk accounting, spawn-area
+     * proof, player-position and inventory migration, clean-restart cycle) are reported as
+     * failures. Until those are observed the world stays PROVISIONAL and a runtime failure
+     * still resets it from the immutable original.
+     *
+     * Called from [ensurePreparedWorldIdentity], which may retry, so this must be idempotent:
+     * it is a no-op when no marker exists or the world is not in a provisional-eligible state.
+     */
+    private fun recordProtectedWorldProgress(worldName: String) {
+        val markerState = ImportedWorldVerificationStore.state(serverDir, worldName) ?: return
+        if (markerState == ImportedWorldVerificationState.PENDING) {
+            if (!ImportedWorldVerificationStore.markProvisionallyLoaded(serverDir, worldName, engineVersion.id)) {
+                return
+            }
+        } else if (markerState != ImportedWorldVerificationState.PROVISIONAL) {
+            return
+        }
+
+        val evidence = com.example.world.ProtectedWorldVerificationEvidence(
+            expectedDimensions = activeProtectedLaunch?.inspection?.report?.dimensionsPresent ?: emptySet(),
+            loadedDimensions = emptySet(),
+            selectedChunksRequested = 0,
+            selectedChunksLoaded = 0,
+            playerJoined = currentSession?.joinedPlayerName?.isNotBlank() == true,
+            playerSpawnAreaLoaded = false,
+            playerPositionMigrationRequired = false,
+            playerPositionMigrationApplied = false,
+            playerInventoryMigrationRequired = false,
+            playerInventoryMigrationApplied = false,
+            fatalWorldErrors = buildList {
+                currentSession?.fatalErrorMessage?.let(::add)
+                currentSession?.let { session ->
+                    synchronized(session.compatibilityErrors) { addAll(session.compatibilityErrors) }
+                }
+            },
+            unsupportedMappings = emptyList(),
+            unsafeWritesDetected = currentSession?.incompatibleWorldDetected == true,
+            cleanRestartCompleted = false,
+        )
+
+        WorldCompatibilityCore(serverDir).finalizeProtectedVerification(worldName, engineVersion.id, evidence)
+            .onSuccess {
+                onLog("[WorldCompat] Imported world '${worldName}' passed protected verification and is now VERIFIED.")
+            }
+            .onFailure { error ->
+                onLog(
+                    "[WorldCompat] '${worldName}' stays PROVISIONAL until protected verification completes: " +
+                        (error.message ?: "evidence incomplete")
+                )
+            }
+    }
+
     private fun restoreProtectedWorldAfterRuntimeFailure(session: ServerProcessSession) {
         val launch = activeProtectedLaunch ?: return
         activeProtectedLaunch = null
@@ -542,6 +601,7 @@ abstract class BedrockJavaEngineBase(
                         com.example.world.WorldFileIntegrity.fingerprint(worldDirectory).rootHash
                     }.getOrNull()
                     if (actualHash == expectedHash) {
+                        recordProtectedWorldProgress(prepared.worldName)
                         true
                     } else {
                         onLog("[World] Working copy of '${prepared.worldName}' no longer matches its prepared fingerprint.")

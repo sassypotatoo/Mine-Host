@@ -455,7 +455,7 @@ class ServerManager(
                 levelType = profile.levelType,
                 maxPlayers = profile.maxPlayers,
                 motd = profile.name,
-                worldAdapterEnabled = false,
+                worldAdapterEnabled = profile.worldAdapterEnabled,
             )
 
             val engine = ServerFactory.createEngine(

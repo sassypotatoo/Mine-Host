@@ -111,7 +111,7 @@ class MarketplaceInstaller(
             MarketplaceCategory.WORLD_TEMPLATE -> installWorld(item, request, worldChoice, requestedWorldName)
             MarketplaceCategory.SEED -> installSeed(item, request, requestedWorldName)
             MarketplaceCategory.SERVER_TEMPLATE -> installServerTemplate(item, request, requestedWorldName)
-            MarketplaceCategory.JAVA_MOD -> Result.Failure("Java mods remain disabled until a real Java Edition runtime is enabled")
+            MarketplaceCategory.JAVA_MOD -> installJavaMod(item, request)
         }
         when (result) {
             is Result.Success -> registry.put(
@@ -303,6 +303,52 @@ class MarketplaceInstaller(
             onFailure = { Result.Failure(it.message ?: "Seed installation failed", true) },
         )
     }
+
+    /**
+     * Installs a Java Edition mod jar into the server's `mods/` directory.
+     *
+     * The download is only accepted after its size and SHA-256 match the signed catalog
+     * metadata (see [withDownloadedItem]), so the jar that lands in `mods/` is the exact
+     * catalog-verified artifact. The move is transactional with a rollback copy, mirroring the
+     * resource/behaviour pack path.
+     */
+    private fun installJavaMod(item: MarketplaceItem, request: RequestContext): Result =
+        withDownloadedItem(item, request.serverRoot) { archive ->
+            val backup = request.createBackup("before-java-mod-install")
+            if (!backup.success) return@withDownloadedItem Result.Failure("Installation cancelled: ${backup.message}")
+            val transaction = File(request.serverRoot, ".minehost/marketplace-transactions/${UUID.randomUUID()}")
+            val extracted = File(transaction, "extracted").apply { mkdirs() }
+            val targetRoot = File(request.serverRoot, "mods").apply { mkdirs() }
+            val rollbackRoot = File(request.serverRoot, ".minehost/marketplace-rollbacks").apply { mkdirs() }
+            try {
+                extractSafely(archive, extracted)
+                val jars = extracted.walkTopDown()
+                    .maxDepth(4)
+                    .filter { it.isFile && it.name.endsWith(".jar", true) }
+                    .toList()
+                require(jars.size == 1) { "Java mod archive must contain exactly one .jar file" }
+                require(File(extracted, jars.single().name).canonicalFile == jars.single().canonicalFile) {
+                    "Java mod .jar must sit at the archive root"
+                }
+                val targetName = "${safeName(item.name)}-${safeName(item.version)}.jar"
+                require(targetName.isNotBlank()) { "Java mod name is invalid" }
+                val target = File(targetRoot, targetName)
+                val rollback = File(rollbackRoot, "$targetName-${System.currentTimeMillis()}")
+                if (target.exists()) moveOrCopy(target, rollback)
+                try {
+                    moveOrCopy(jars.single(), target)
+                } catch (error: Throwable) {
+                    target.deleteRecursively()
+                    if (rollback.exists()) moveOrCopy(rollback, target)
+                    throw error
+                }
+                transaction.deleteRecursively()
+                Result.Success("${item.name} mod jar installed and verified; restart the exact server", true, listOf(target))
+            } catch (error: Throwable) {
+                transaction.deleteRecursively()
+                Result.Failure(error.message ?: "Java mod installation failed", true)
+            }
+        }
 
     private fun installServerTemplate(item: MarketplaceItem, request: RequestContext, requestedWorldName: String?): Result =
         withDownloadedItem(item, request.serverRoot) { archive ->

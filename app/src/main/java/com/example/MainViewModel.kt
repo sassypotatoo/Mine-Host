@@ -489,6 +489,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (_appSettings.value.automaticEngineUpdateChecks) {
                 EngineReleaseCheckWorker.schedule(appContext)
             }
+            // Process-death-safe replacements for the in-app scheduled-backup and auto-restart
+            // smoke checks. The foreground loops below stay for responsiveness; the shared
+            // last_auto_backup_ms_<id> marker keeps the two paths from double-backing up.
+            ScheduledBackupWorker.schedule(appContext)
+            ServerAutoRestartWorker.schedule(appContext)
             refreshAllLocalData()
             refreshMarketplaceCatalog()
             startRuntimeReconciliationLoop()
@@ -1108,6 +1113,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (runtime?.status == ServerStatus.STOPPED || runtime?.status == ServerStatus.STOPPING) return
         manualStopRequested.add(targetId)
         autoRestartJobs.remove(targetId)?.cancel()
+        ServerAutoRestartWorker.resetAttempts(appContext, targetId)
         val profile = profiles.value.find { it.id == targetId }
         addActivity("Server stop requested", "Stopping ${profile?.name ?: "local server"} safely", ActivityType.WARNING, targetId)
         serverManager.stopServer(targetId)
