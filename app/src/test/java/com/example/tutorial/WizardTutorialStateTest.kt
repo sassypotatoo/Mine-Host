@@ -64,13 +64,13 @@ class WizardTutorialStateTest {
     @Test fun nextAdvancesThroughTheScriptThenEndsIt() {
         val script = WizardTutorialScript.steps
         assertEquals("EDITION", nextTourStepId(script, "BASICS"))
-        assertEquals("REVIEW", nextTourStepId(script, "PERFORMANCE"))
+        assertEquals("NETWORK", nextTourStepId(script, "PERFORMANCE"))
         assertNull(nextTourStepId(script, "REVIEW"))
     }
 
     @Test fun previousWalksBackwardsAndHasNoneBeforeTheFirst() {
         val script = WizardTutorialScript.steps
-        assertEquals("PERFORMANCE", previousTourStepId(script, "REVIEW"))
+        assertEquals("NETWORK", previousTourStepId(script, "REVIEW"))
         assertNull(previousTourStepId(script, "BASICS"))
         assertNull(previousTourStepId(script, "NOT_A_STEP"))
     }
