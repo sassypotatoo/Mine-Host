@@ -37,6 +37,8 @@ data class ServerCreationDraft(
     val networkType: ServerNetworkType = ServerNetworkType.BEDROCK_RAKNET_UDP,
     val minecraftVersion: String? = null,
     val minecraftEulaAccepted: Boolean = false,
+    val motd: String? = null,
+    val iconStyle: String? = null,
 )
 
 data class ServerRuntimeEvent(
@@ -291,6 +293,7 @@ data class DashboardServerCardUiModel(
     val port: Int = 19132,
     val compatibilitySummary: String? = null,
     val customIconPath: String? = null,
+    val iconStyle: String? = null,
     val activeWorldPath: String? = null,
     val isActiveRuntime: Boolean = false,
     val isProcessAlive: Boolean = false,

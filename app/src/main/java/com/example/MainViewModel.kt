@@ -50,6 +50,9 @@ import com.example.tunnel.FrpTunnelConfig
 import com.example.tunnel.TunnelHealth
 import com.example.tunnel.TunnelStatus
 import com.example.world.WorldManagerV2
+import com.example.widget.ServerWidgetContract
+import com.example.widget.ServerWidgetProvider
+import com.example.widget.ServerTileService
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
@@ -759,7 +762,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 worldSeedKnown = draft.worldSeedKnown,
                 port = draft.port,
                 memoryMb = draft.memoryMb,
-                maxPlayers = draft.maxPlayers
+                maxPlayers = draft.maxPlayers,
+                motd = draft.motd,
+                iconStyle = draft.iconStyle,
             )
             val selectedVersion = catalogRepository.findVersion(draft.engineVersionId)
             val installability = selectedVersion?.installability() ?: EngineInstallability.UNAVAILABLE
@@ -914,6 +919,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 memoryMb = changes.memoryMb ?: profile.memoryMb,
                 maxPlayers = changes.maxPlayers ?: profile.maxPlayers,
                 iconPath = changes.iconPath ?: profile.iconPath,
+                motd = changes.motd ?: profile.motd,
+                iconStyle = changes.iconStyle ?: profile.iconStyle,
                 onlineMode = changes.onlineMode ?: profile.onlineMode,
                 autoRestart = changes.autoRestart ?: profile.autoRestart,
                 autoBackup = changes.autoBackup ?: profile.autoBackup,
@@ -2805,7 +2812,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun startRuntimeReconciliationLoop() {
+    /**
+ * Repaints the home-screen widget when at least one is placed. With no widget placed this is a
+ * single binder call per status change, so users who never place one pay nothing.
+ */
+private fun refreshWidgetsIfAny() {
+    // The widget needs a per-widget scan to know whether anything is placed; the tile asks the
+    // system directly, which is equally cheap and needs no bookkeeping of our own.
+    if (ServerWidgetContract.widgetIds(appContext).isNotEmpty()) {
+        ServerWidgetProvider.refreshAll(appContext)
+    }
+    ServerTileService.requestRefresh(appContext)
+}
+
+private fun startRuntimeReconciliationLoop() {
         viewModelScope.launch {
             while (isActive) {
                 val ids = profiles.value.map { it.id }
@@ -2815,6 +2835,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 snapshots.forEach { (serverId, snapshot) ->
                     val old = previous[serverId]
                     if (old != null && old.status != snapshot.status) {
+                        // Keep any home-screen widget in step the instant a status flips; the
+                        // widget's own periodic refresh only covers the app being closed.
+                        refreshWidgetsIfAny()
                         if (_selectedServerId.value == serverId) {
                             handleStatus(
                                 serverId = serverId,

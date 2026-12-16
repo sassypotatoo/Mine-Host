@@ -20,7 +20,8 @@ fun ServerDetailHeader(
     address: String,
     modifier: Modifier = Modifier,
     customIconPath: String? = null,
-    activeWorldPath: String? = null
+    activeWorldPath: String? = null,
+    iconStyle: String? = null
 ) {
     GlassCard(modifier.fillMaxWidth()) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -28,7 +29,9 @@ fun ServerDetailHeader(
                 customIconPath = customIconPath,
                 activeWorldPath = activeWorldPath,
                 modifier = Modifier.size(76.dp),
-                corner = 18.dp
+                corner = 18.dp,
+                iconStyle = iconStyle,
+                serverName = serverName
             )
             Spacer(Modifier.width(13.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {

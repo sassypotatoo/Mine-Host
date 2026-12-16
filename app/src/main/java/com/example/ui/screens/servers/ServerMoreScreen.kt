@@ -27,6 +27,7 @@ fun ServerMoreScreen(
     onNavigateToBackups: () -> Unit,
     onNavigateToWorlds: () -> Unit,
     onNavigateToNetwork: () -> Unit,
+    onNavigateToMapViewer: () -> Unit,
     onNavigateToEdit: () -> Unit,
     onDeleteServer: () -> Unit
 ) {
@@ -92,5 +93,6 @@ fun ServerMoreScreen(
         ToolCard("Backup Manager", "Create and restore real local server snapshots", Icons.Outlined.Backup, MineHostPurple, PurpleSoft, onNavigateToBackups)
         ToolCard("World Manager", "Import and switch real local world folders", Icons.Outlined.Public, MineHostGreen, GreenSoft, onNavigateToWorlds)
         ToolCard("Network & Friends", "Configure real FRP UDP tunnel and role-based access", Icons.Outlined.Router, MineHostBlue, BlueSoft, onNavigateToNetwork)
+        ToolCard("Map Viewer", "Open the server's live web map in an in-app browser", Icons.Outlined.Map, MineHostCyan, GreenSoft, onNavigateToMapViewer)
     }
 }

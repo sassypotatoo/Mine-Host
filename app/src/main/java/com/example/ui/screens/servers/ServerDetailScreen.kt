@@ -53,7 +53,8 @@ fun ServerDetailScreen(
                 engine = template.name,
                 address = "${ip.ifBlank { "Unavailable" }}:${profile?.port ?: settings.port}",
                 customIconPath = profile?.iconPath,
-                activeWorldPath = activeWorld?.path
+                activeWorldPath = activeWorld?.path,
+                iconStyle = profile?.iconStyle
             )
             Spacer(Modifier.height(10.dp))
         }

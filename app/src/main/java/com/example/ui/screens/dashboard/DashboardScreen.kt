@@ -93,6 +93,7 @@ fun DashboardScreen(
             port = runtime.port ?: serverProfile.port,
             compatibilitySummary = runtimeCompatibilitySummary,
             customIconPath = serverProfile.iconPath,
+            iconStyle = serverProfile.iconStyle,
             activeWorldPath = "${serverProfile.serverDirectory}/worlds/${serverProfile.levelName}",
             isActiveRuntime = profileStatus.isBlocking(),
             isProcessAlive = runtime.processAlive,

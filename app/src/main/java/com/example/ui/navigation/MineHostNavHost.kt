@@ -116,6 +116,10 @@ fun MineHostNavHost(appState: MineHostAppState, viewModel: MainViewModel, modifi
                 val serverId = entry.arguments?.getString("serverId").orEmpty()
                 ServerNetworkAccessScreen(viewModel, serverId) { appState.navController.popBackStack() }
             }
+            composable(MineHostDestination.ServerMapViewer.route, arguments = listOf(navArgument("serverId") { type = NavType.StringType })) { entry ->
+                val serverId = entry.arguments?.getString("serverId").orEmpty()
+                ServerMapViewerScreen(viewModel, serverId) { appState.navController.popBackStack() }
+            }
 
             composable(MineHostDestination.AppSettings.route) { AppSettingsScreen(viewModel, { appState.navController.navigate(it) }) { appState.navController.popBackStack() } }
             composable(MineHostDestination.BatchDownload.route) { BatchDownloadScreen { appState.navController.popBackStack() } }
@@ -140,6 +144,7 @@ fun MineHostNavHost(appState: MineHostAppState, viewModel: MainViewModel, modifi
                     { appState.navController.navigate(MineHostDestination.ServerBackupManager.createRoute(serverId)) },
                     { appState.navController.navigate(MineHostDestination.ServerWorldManager.createRoute(serverId)) },
                     { appState.navController.navigate(MineHostDestination.ServerNetworkAccess.createRoute(serverId)) },
+                    { appState.navController.navigate(MineHostDestination.ServerMapViewer.createRoute(serverId)) },
                     { appState.navController.navigate(MineHostDestination.ServerEdit.createRoute(it)) }
                 )
             }

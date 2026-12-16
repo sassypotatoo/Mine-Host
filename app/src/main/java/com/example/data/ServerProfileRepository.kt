@@ -121,6 +121,8 @@ class ServerProfileRepository(
                 networkType = storedNetworkType,
                 minecraftVersion = draft.minecraftVersion ?: draft.bedrockVersion,
                 minecraftEulaAccepted = draft.minecraftEulaAccepted,
+                motd = draft.motd,
+                iconStyle = draft.iconStyle,
             )
 
             val metadataResult = saveProfileMetadataLocked(profile)
@@ -211,6 +213,8 @@ class ServerProfileRepository(
                     resolvedIdentity = changes.resolvedIdentity ?: current.resolvedIdentity,
                     minecraftEulaAccepted = changes.minecraftEulaAccepted ?: current.minecraftEulaAccepted,
                     worldAdapterEnabled = changes.worldAdapterEnabled ?: current.worldAdapterEnabled,
+                    motd = changes.motd ?: current.motd,
+                    iconStyle = changes.iconStyle ?: current.iconStyle,
                 )
 
                 val profileDir = File(current.serverDirectory).canonicalFile
@@ -507,6 +511,8 @@ class ServerProfileRepository(
             resolvedIdentity = if (obj.has("resolvedIdentity") && !obj.isNull("resolvedIdentity")) parseResolvedIdentity(obj.getJSONObject("resolvedIdentity")) else null,
             minecraftEulaAccepted = obj.optBoolean("minecraftEulaAccepted", false),
             worldAdapterEnabled = obj.optBoolean("worldAdapterEnabled", false),
+            motd = obj.optString("motd").takeIf(String::isNotBlank),
+            iconStyle = obj.optString("iconStyle").takeIf(String::isNotBlank),
         )
     }
 
@@ -561,6 +567,8 @@ class ServerProfileRepository(
         put("minecraftVersion", profile.minecraftVersion ?: profile.bedrockVersion)
         put("minecraftEulaAccepted", profile.minecraftEulaAccepted)
         put("worldAdapterEnabled", profile.worldAdapterEnabled)
+        put("motd", profile.motd)
+        put("iconStyle", profile.iconStyle)
         profile.resolvedIdentity?.let { put("resolvedIdentity", serializeResolvedIdentity(it)) }
     }
 

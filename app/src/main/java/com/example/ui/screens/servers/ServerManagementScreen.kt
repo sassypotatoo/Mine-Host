@@ -127,11 +127,12 @@ fun ServerManagementScreen(
                             memory = profileMetrics?.ramBytes?.let { formatBytes(it) } ?: "${profile.memoryMb} MB",
                             players = if (profileStatus == ServerStatus.ONLINE) "${playersByServer[profile.id].orEmpty().size} players" else "Port: ${profile.port}",
                             customIconPath = profile.iconPath,
-                            onClick = { 
+                            onClick = {
                                 if (!isActive) viewModel.selectServer(profile.id)
-                                onNavigateToServer(profile.id) 
+                                onNavigateToServer(profile.id)
                             },
-                            featured = isActive
+                            featured = isActive,
+                            iconStyle = profile.iconStyle
                         )
                     }
                 }

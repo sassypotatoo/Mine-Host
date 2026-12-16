@@ -131,7 +131,9 @@ fun DashboardServerCard(
                         customIconPath = server.customIconPath,
                         activeWorldPath = server.activeWorldPath,
                         modifier = Modifier.fillMaxSize(),
-                        corner = 16.dp
+                        corner = 16.dp,
+                        iconStyle = server.iconStyle,
+                        serverName = server.serverName
                     )
                 }
                 

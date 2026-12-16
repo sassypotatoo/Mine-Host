@@ -70,6 +70,46 @@
                 android:value="Polling for remote access commands" />
         </service>
 
+        <!-- Home-screen server widget. The AppWidget framework binds the provider directly, so it
+             stays unexported; the picker must be exported because the launcher starts it. -->
+        <receiver
+            android:name=".widget.ServerWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/server_widget_info" />
+        </receiver>
+
+        <activity
+            android:name=".widget.ServerWidgetConfigureActivity"
+            android:exported="true"
+            android:label="@string/widget_title"
+            android:theme="@style/Theme.MyApplication">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <!-- Quick Settings tile, bound by the system. ACTIVE_TILE marks it as having a live
+             listening session, so onStartListening/onStopListening drive the published state. -->
+        <service
+            android:name=".widget.ServerTileService"
+            android:exported="true"
+            android:icon="@drawable/app_icon_symbol"
+            android:label="@string/widget_title"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.ACTIVE_TILE"
+                android:value="true" />
+        </service>
+
     </application>
 
 </manifest>

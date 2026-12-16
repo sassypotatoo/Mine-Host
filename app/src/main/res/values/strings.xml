@@ -1,3 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">MineHost</string>
+
+    <!-- Home-screen server widget -->
+    <string name="widget_title">MineHost Server</string>
+    <string name="widget_description">Shows a server\'s live status and lets you start or stop it from the home screen.</string>
+    <string name="widget_no_server">No server selected</string>
+    <string name="widget_content_server_icon">Server icon</string>
+    <string name="widget_detail_placeholder">Tap refresh to load</string>
+    <string name="widget_status_online">Online</string>
+    <string name="widget_status_starting">Starting</string>
+    <string name="widget_status_stopping">Stopping</string>
+    <string name="widget_status_stopped">Offline</string>
+    <string name="widget_status_error">Error</string>
+    <string name="widget_action_start">Start</string>
+    <string name="widget_action_stop">Stop</string>
+    <string name="widget_action_refresh">Refresh</string>
+    <string name="widget_action_copy">Copy IP</string>
+    <string name="widget_players_count" translatable="false">%1$d/%2$d players</string>
+    <string name="widget_address_copied">Copied %1$s</string>
+    <string name="widget_address_label">Server address</string>
+
+    <!-- Quick Settings tile -->
+    <string name="tile_no_server">No server yet</string>
 </resources>

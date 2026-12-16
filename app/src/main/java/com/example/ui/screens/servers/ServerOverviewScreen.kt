@@ -130,7 +130,9 @@ fun ServerOverviewScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(200.dp),
-                    corner = 24.dp
+                    corner = 24.dp,
+                    iconStyle = profile?.iconStyle,
+                    serverName = profile?.name
                 )
                 Spacer(Modifier.height(14.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {

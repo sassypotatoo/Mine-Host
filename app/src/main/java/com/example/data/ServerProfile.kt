@@ -57,6 +57,8 @@ data class ServerProfile(
     val resolvedIdentity: ResolvedEngineVersion? = null,
     val minecraftEulaAccepted: Boolean = false,
     val worldAdapterEnabled: Boolean = true,
+    val motd: String? = null,
+    val iconStyle: String? = null,
 ) {
     fun toJson(): String {
         val obj = JSONObject().apply {
@@ -90,6 +92,8 @@ data class ServerProfile(
             put("minecraftVersion", minecraftVersion)
             put("minecraftEulaAccepted", minecraftEulaAccepted)
             put("worldAdapterEnabled", worldAdapterEnabled)
+            put("motd", motd)
+            put("iconStyle", iconStyle)
             resolvedIdentity?.let { identity ->
                 put("resolvedIdentity", JSONObject().apply {
                     put("resolvedBuildNumber", identity.resolvedBuildNumber)
@@ -132,6 +136,8 @@ data class ServerProfile(
             minecraftVersion: String? = null,
             minecraftEulaAccepted: Boolean = false,
             worldAdapterEnabled: Boolean = true,
+            motd: String? = null,
+            iconStyle: String? = null,
         ): ServerProfile {
             val now = System.currentTimeMillis()
             return ServerProfile(
@@ -162,6 +168,8 @@ data class ServerProfile(
                 minecraftVersion = minecraftVersion,
                 minecraftEulaAccepted = minecraftEulaAccepted,
                 worldAdapterEnabled = worldAdapterEnabled,
+                motd = motd,
+                iconStyle = iconStyle,
             )
         }
     }
@@ -195,4 +203,6 @@ data class ServerProfileChanges(
     val resolvedIdentity: ResolvedEngineVersion? = null,
     val minecraftEulaAccepted: Boolean? = null,
     val worldAdapterEnabled: Boolean? = null,
+    val motd: String? = null,
+    val iconStyle: String? = null,
 )
