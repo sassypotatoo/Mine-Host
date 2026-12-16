@@ -19,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -216,7 +217,7 @@ fun CreateServerWizardScreen(
             ) {
                 WizardCard(
                     modifier = Modifier.onGloballyPositioned { coordinates ->
-                        val pos = coordinates.positionInRoot()
+                        val pos = coordinates.localToRoot(Offset.Zero)
                         wizardCardBounds = Rect(
                             left = pos.x,
                             top = pos.y,
