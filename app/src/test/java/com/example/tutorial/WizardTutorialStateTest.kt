@@ -55,7 +55,7 @@ class WizardTutorialStateTest {
         assertTrue(last.isLastStep)
     }
 
-    @Test fun stepWithoutScriptEntryResolvesInactiveSo NothingRenders() {
+    @Test fun stepWithoutScriptEntryResolvesInactiveSoNothingRenders() {
         val script = listOf(WizardTutorialScript.steps.first())
         val state = resolveTourUiState(script, "PERFORMANCE", active = true)
         assertFalse(state.hasStep)
