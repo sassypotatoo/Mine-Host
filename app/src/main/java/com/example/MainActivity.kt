@@ -60,15 +60,15 @@ class MainActivity : ComponentActivity() {
                     when (target) {
                         is PendingEntry.Server -> {
                             viewModel.selectServer(target.serverId)
-                            val destination =
-                                if (target.openBackups) {
-                                    MineHostDestination.ServerBackupManager
-                                } else {
-                                    MineHostDestination.ServerOverview
-                                }
-                            appState.navController.navigate(
-                                destination.createRoute(target.serverId)
-                            )
+                            if (target.openBackups) {
+                                appState.navController.navigate(
+                                    MineHostDestination.ServerBackupManager.createRoute(target.serverId)
+                                )
+                            } else {
+                                appState.navController.navigate(
+                                    MineHostDestination.ServerOverview.createRoute(target.serverId)
+                                )
+                            }
                         }
                         is PendingEntry.Referral -> {
                             mineHostApplication.referralStore.capture(target.code)

@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.MainViewModel
+import com.example.MineHostApplication
 import com.example.auth.AuthState
 import com.example.deeplink.referralLink
 import com.example.referral.ReferralStore
