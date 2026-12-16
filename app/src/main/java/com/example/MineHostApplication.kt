@@ -11,6 +11,7 @@ import com.example.friends.FriendAccessRepository
 import com.example.marketplace.MarketplaceCatalogRepository
 import com.example.marketplace.MarketplaceInstaller
 import com.example.referral.ReferralStore
+import com.example.tutorial.TutorialStore
 import com.example.data.ServerProfileRepository
 import com.example.server.ServerManager
 import kotlinx.coroutines.CoroutineScope
@@ -66,6 +67,9 @@ class MineHostApplication : Application() {
 
     /** Records the referral code from an opened referral link (attribution only). */
     val referralStore: ReferralStore by lazy { ReferralStore(this) }
+
+    /** Guided-tour state: whether it has been shown, and replay requests. */
+    val tutorialStore: TutorialStore by lazy { TutorialStore(this) }
 
     val aiAssistantService: AiAssistantService by lazy {
         AiAssistantService(aiCredentialStore, authManager)

@@ -13,15 +13,32 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.MainViewModel
+import com.example.MineHostApplication
+import com.example.tutorial.SpotlightTarget
+import com.example.tutorial.TutorialSpotlightOverlay
+import com.example.tutorial.TutorialStore
+import com.example.tutorial.WizardTourUiState
+import com.example.tutorial.WizardTutorialScript
+import com.example.tutorial.nextTourStepId
+import com.example.tutorial.previousTourStepId
+import com.example.tutorial.resolveTourUiState
+import com.example.tutorial.toSpotlightTarget
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.flow.MutableStateFlow
 import com.example.ui.components.MineHostBrandHeader
 import com.example.ui.servercreation.components.WizardBottomBar
 import com.example.ui.servercreation.components.WizardCard
@@ -59,7 +76,48 @@ fun CreateServerWizardScreen(
 
     val availableEngineIds by wizardViewModel.availableEngineIds.collectAsState()
     val manualVerificationEngineIds by wizardViewModel.manualVerificationEngineIds.collectAsState()
-    
+
+    // The store is optional so the screen still renders if hosted outside MineHostApplication
+    // (tests, previews); a missing store means "already seen, never replay".
+    val tutorialContext = LocalContext.current
+    val tutorialStore: TutorialStore? = remember(tutorialContext) {
+        (tutorialContext.applicationContext as? MineHostApplication)?.tutorialStore
+    }
+    val hasSeenTutorial by (tutorialStore?.hasSeenTutorial ?: MutableStateFlow(true)).collectAsState()
+    val replayRequests by (tutorialStore?.replayRequests ?: MutableStateFlow(0)).collectAsState()
+
+    // The tour rides the wizard's own step index, so it stays in sync when the user navigates.
+    var tourActive by remember { mutableStateOf(false) }
+    var wizardCardBounds by remember { mutableStateOf<Rect?>(null) }
+
+    // Auto-present the tour on a first visit to the wizard, never again afterwards.
+    LaunchedEffect(hasSeenTutorial) {
+        if (!hasSeenTutorial) tourActive = true
+    }
+
+    // A replay request from anywhere in the app (the "Guided tour" row) restarts it.
+    LaunchedEffect(replayRequests) {
+        if (replayRequests > 0) {
+            tutorialStore?.consumeReplayRequest()
+            tourActive = true
+        }
+    }
+
+    val tourUiState: WizardTourUiState = resolveTourUiState(
+        script = WizardTutorialScript.steps,
+        currentStepId = currentStep.name,
+        active = tourActive,
+    )
+    // Every script step anchors on the wizard card, so one rect drives the cutout. Until the bounds
+    // are measured (first frame) there is no hole to cut, which correctly reads as "dimmed".
+    val spotlightTarget: SpotlightTarget = wizardCardBounds?.toSpotlightTarget() ?: SpotlightTarget.None
+
+    fun endTour() {
+        tourActive = false
+        tutorialStore?.markSeen()
+    }
+
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         topBar = {
             Column(
@@ -156,7 +214,11 @@ fun CreateServerWizardScreen(
                     .verticalScroll(scrollState)
                     .padding(horizontal = WizardTheme.HorizontalPadding)
             ) {
-                WizardCard {
+                WizardCard(
+                    modifier = Modifier.onGloballyPositioned { coordinates ->
+                        wizardCardBounds = coordinates.boundsInRoot()
+                    },
+                ) {
                     when (currentStep) {
                         WizardStep.BASICS -> BasicsStep(draft, wizardViewModel::setDraft)
                         WizardStep.EDITION -> EditionStep(draft, wizardViewModel::setDraft)
@@ -191,5 +253,33 @@ fun CreateServerWizardScreen(
                 Spacer(Modifier.height(24.dp))
             }
         }
+    }
+
+        // The tour overlay decorates the wizard; every control below is only rendered while it
+        // is showing a step, so a dismissed tour leaves the wizard exactly as it was.
+        val tourStep = tourUiState.step
+        TutorialSpotlightOverlay(
+            step = tourStep ?: WizardTutorialScript.steps.first(),
+            stepIndex = tourUiState.stepIndex,
+            totalSteps = tourUiState.totalSteps,
+            target = spotlightTarget,
+            visible = tourUiState.hasStep,
+            isFirstStep = tourUiState.isFirstStep,
+            isLastStep = tourUiState.isLastStep,
+            onNext = {
+                val next = nextTourStepId(WizardTutorialScript.steps, currentStep.name)
+                if (next == null || !wizardViewModel.goToStep(next)) {
+                    endTour()
+                }
+            },
+            onBack = {
+                val previous = previousTourStepId(WizardTutorialScript.steps, currentStep.name)
+                if (previous == null || !wizardViewModel.goToStep(previous)) {
+                    endTour()
+                }
+            },
+            onSkip = { endTour() },
+            onFinish = { endTour() },
+        )
     }
 }

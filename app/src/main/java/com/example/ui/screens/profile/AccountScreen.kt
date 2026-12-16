@@ -2,6 +2,7 @@ package com.example.ui.screens.profile
 
 import android.content.Intent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -11,9 +12,11 @@ import androidx.compose.material.icons.outlined.Login
 import androidx.compose.material.icons.outlined.Logout
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
@@ -25,7 +28,8 @@ import com.example.auth.AuthState
 import com.example.deeplink.referralLink
 import com.example.referral.ReferralStore
 import com.example.ui.components.*
-import com.example.ui.theme.*
+import com.example.ui.theme.MineHostTextSecondary
+import com.example.ui.navigation.MineHostDestination
 
 @Composable
 fun AccountScreen(viewModel: MainViewModel, onBack: () -> Unit) {
@@ -139,6 +143,30 @@ fun AccountScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                         style = MaterialTheme.typography.bodySmall,
                         color = MineHostTextSecondary,
                     )
+                }
+            }
+            Spacer(Modifier.height(20.dp))
+            GlassCard(Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            mineHostApplication.tutorialStore.requestReplay()
+                            viewModel.showMessage("The guided tour starts the next time you open server creation")
+                        }
+                        .padding(18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PastelIcon(Icons.Outlined.HelpOutline, MineHostBlue, BlueSoft, size = 40.dp)
+                    Spacer(Modifier.width(14.dp))
+                    Column {
+                        Text("Guided tour", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Walk through server creation again",
+                            color = MineHostTextSecondary,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
                 }
             }
             Spacer(Modifier.height(20.dp))

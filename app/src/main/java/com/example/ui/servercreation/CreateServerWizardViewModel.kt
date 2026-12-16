@@ -540,6 +540,16 @@ class CreateServerWizardViewModel(application: Application) : AndroidViewModel(a
         return false
     }
 
+    /**
+     * Jumps straight to [stepId] (a [WizardStep] name). Returns false for an unknown id so callers
+     * such as the guided tour can fall back instead of silently leaving the user in place.
+     */
+    fun goToStep(stepId: String): Boolean {
+        val target = WizardStep.entries.firstOrNull { it.name == stepId } ?: return false
+        _currentStep.value = target
+        return true
+    }
+
     val canContinue = combine(_currentStep, _draft) { step, draft ->
         when (step) {
             WizardStep.BASICS -> draft.serverName.isNotBlank()
