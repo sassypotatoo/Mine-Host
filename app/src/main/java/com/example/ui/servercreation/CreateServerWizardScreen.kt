@@ -216,7 +216,13 @@ fun CreateServerWizardScreen(
             ) {
                 WizardCard(
                     modifier = Modifier.onGloballyPositioned { coordinates ->
-                        wizardCardBounds = coordinates.boundsInRoot()
+                        val pos = coordinates.positionInRoot()
+                        wizardCardBounds = Rect(
+                            left = pos.x,
+                            top = pos.y,
+                            right = pos.x + coordinates.size.width,
+                            bottom = pos.y + coordinates.size.height,
+                        )
                     },
                 ) {
                     when (currentStep) {

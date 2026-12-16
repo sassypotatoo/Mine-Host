@@ -28,6 +28,11 @@ import com.example.auth.AuthState
 import com.example.deeplink.referralLink
 import com.example.referral.ReferralStore
 import com.example.ui.components.*
+import com.example.ui.theme.MineHostBackgroundBottom
+import com.example.ui.theme.MineHostBackgroundTop
+import com.example.ui.theme.MineHostBlue
+import com.example.ui.theme.MineHostRed
+import com.example.ui.theme.BlueSoft
 import com.example.ui.theme.MineHostTextSecondary
 import com.example.ui.navigation.MineHostDestination
 
