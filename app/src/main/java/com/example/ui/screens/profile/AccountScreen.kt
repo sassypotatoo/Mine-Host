@@ -1,5 +1,6 @@
 package com.example.ui.screens.profile
 
+import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -9,6 +10,7 @@ import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Login
 import androidx.compose.material.icons.outlined.Logout
 import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -16,14 +18,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
 import com.example.MainViewModel
 import com.example.auth.AuthState
+import com.example.deeplink.referralLink
+import com.example.referral.ReferralStore
 import com.example.ui.components.*
 import com.example.ui.theme.*
 
 @Composable
 fun AccountScreen(viewModel: MainViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
+    val mineHostApplication = context.applicationContext as MineHostApplication
+    val referralStore = mineHostApplication.referralStore
+    val attribution by referralStore.attribution.collectAsState()
     val authState by viewModel.authState.collectAsState()
 
     Column(
@@ -92,6 +100,44 @@ fun AccountScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                             )
                         }
                     }
+                }
+            }
+            Spacer(Modifier.height(20.dp))
+            GlassCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PastelIcon(Icons.Outlined.Share, MineHostBlue, BlueSoft, size = 58.dp)
+                    Text("Referral", style = MaterialTheme.typography.titleLarge)
+                    val code = attribution.code
+                    if (code.isNullOrBlank()) {
+                        Text(
+                            "No referral code captured yet. Open a referral link to attribute your install.",
+                            color = MineHostTextSecondary,
+                        )
+                    } else {
+                        Text("Your code: $code", style = MaterialTheme.typography.titleLarge)
+                        Text(
+                            "Share this link with a friend: ${referralLink(BuildConfig.MINEHOST_APP_LINKS_HOST, code)}",
+                            color = MineHostTextSecondary,
+                        )
+                        MineHostButton(
+                            text = "Share referral link",
+                            icon = Icons.Outlined.Share,
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = {
+                                val link = referralLink(BuildConfig.MINEHOST_APP_LINKS_HOST, code)
+                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, "Join me on MineHost using my referral code $code:\n$link")
+                                }
+                                context.startActivity(Intent.createChooser(shareIntent, "Share referral code"))
+                            },
+                        )
+                    }
+                    Text(
+                        "Attribution only: this records which referral link led to your install. It grants no credit, entitlement or subscription.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MineHostTextSecondary,
+                    )
                 }
             }
             Spacer(Modifier.height(20.dp))

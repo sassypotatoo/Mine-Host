@@ -10,6 +10,7 @@ import com.example.auth.SupabaseRestClient
 import com.example.friends.FriendAccessRepository
 import com.example.marketplace.MarketplaceCatalogRepository
 import com.example.marketplace.MarketplaceInstaller
+import com.example.referral.ReferralStore
 import com.example.data.ServerProfileRepository
 import com.example.server.ServerManager
 import kotlinx.coroutines.CoroutineScope
@@ -62,6 +63,9 @@ class MineHostApplication : Application() {
     }
 
     val aiCredentialStore: AiCredentialStore by lazy { AiCredentialStore(this) }
+
+    /** Records the referral code from an opened referral link (attribution only). */
+    val referralStore: ReferralStore by lazy { ReferralStore(this) }
 
     val aiAssistantService: AiAssistantService by lazy {
         AiAssistantService(aiCredentialStore, authManager)

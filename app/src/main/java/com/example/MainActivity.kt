@@ -14,11 +14,23 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.example.deeplink.DeepLinkRoute
+import com.example.deeplink.deepLinkConfig
+import com.example.deeplink.toDeepLinkRoute
 import com.example.ui.navigation.MineHostDestination
 import com.example.ui.navigation.MineHostNavHost
 import com.example.ui.navigation.rememberMineHostAppState
 import com.example.ui.theme.MyApplicationTheme
 import com.example.widget.ServerWidgetProvider
+
+/** What an incoming launch asked MineHost to do, resolved once per arrival. */
+private sealed interface PendingEntry {
+    /** A widget tap or a `/server/<id>` link. [openBackups] keeps `/backups/<id>` distinct. */
+    data class Server(val serverId: String, val openBackups: Boolean) : PendingEntry
+
+    /** A `/r/<code>` link that passed [com.example.referral.ReferralCode]'s format check. */
+    data class Referral(val code: String) : PendingEntry
+}
 
 class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
@@ -27,32 +39,43 @@ class MainActivity : ComponentActivity() {
         get() = application as MineHostApplication
 
     /**
-     * Server a widget tap asked us to open. Held in Compose state so it is consumed once per
-     * arrival — both from a cold start ([onCreate]) and a warm one ([onNewIntent], since this
-     * activity is `singleTop`).
+     * Work an incoming launch asked for. Held in Compose state so it is consumed exactly once —
+     * on a cold start from [onCreate] and on a warm one from [onNewIntent], since this activity is
+     * `singleTop`. Two sources feed it: a home-screen widget tap, and a deep link.
      */
-    private val pendingOpenServerId = mutableStateOf<String?>(null)
+    private val pendingEntry = mutableStateOf<PendingEntry?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        pendingOpenServerId.value = intent?.getStringExtra(ServerWidgetProvider.EXTRA_OPEN_SERVER_ID)
+        pendingEntry.value = pendingEntryFrom(intent)
+        // The OAuth callback is claimed by the auth manager, which consumes the intent itself.
         mineHostApplication.authManager.handleDeepLink(intent)
         enableEdgeToEdge()
         setContent {
             MyApplicationTheme {
                 val appState = rememberMineHostAppState()
-                val requestedServerId by pendingOpenServerId
-                LaunchedEffect(requestedServerId) {
-                    // Read into a local val: a delegated property cannot be smart-cast.
-                    val targetId = requestedServerId
-                    if (!targetId.isNullOrBlank()) {
-                        viewModel.selectServer(targetId)
-                        appState.navController.navigate(
-                            MineHostDestination.ServerOverview.createRoute(targetId)
-                        )
-                        pendingOpenServerId.value = null
-                        intent.removeExtra(ServerWidgetProvider.EXTRA_OPEN_SERVER_ID)
+                val entry by pendingEntry
+                LaunchedEffect(entry) {
+                    val target = entry ?: return@LaunchedEffect
+                    when (target) {
+                        is PendingEntry.Server -> {
+                            viewModel.selectServer(target.serverId)
+                            val destination =
+                                if (target.openBackups) {
+                                    MineHostDestination.ServerBackupManager
+                                } else {
+                                    MineHostDestination.ServerOverview
+                                }
+                            appState.navController.navigate(
+                                destination.createRoute(target.serverId)
+                            )
+                        }
+                        is PendingEntry.Referral -> {
+                            mineHostApplication.referralStore.capture(target.code)
+                            appState.navController.navigate(MineHostDestination.Account.route)
+                        }
                     }
+                    pendingEntry.value = null
                 }
                 Surface(
                     modifier = Modifier.fillMaxSize(),
@@ -71,6 +94,29 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         mineHostApplication.authManager.handleDeepLink(intent)
-        pendingOpenServerId.value = intent.getStringExtra(ServerWidgetProvider.EXTRA_OPEN_SERVER_ID)
+        pendingEntry.value = pendingEntryFrom(intent)
+    }
+
+    /**
+     * Resolves an intent widget tap first (it carries an explicit server id), then falls back to
+     * the deep-link router. An unrecognised link yields null, so normal launches are untouched.
+     */
+    private fun pendingEntryFrom(intent: Intent?): PendingEntry? {
+        val widgetServerId = intent?.getStringExtra(ServerWidgetProvider.EXTRA_OPEN_SERVER_ID)
+        if (!widgetServerId.isNullOrBlank()) {
+            return PendingEntry.Server(serverId = widgetServerId, openBackups = false)
+        }
+        return when (val route = intent?.data.toDeepLinkRoute(deepLinkConfig)) {
+            is DeepLinkRoute.Referral -> PendingEntry.Referral(route.code)
+            is DeepLinkRoute.OpenServer -> PendingEntry.Server(route.serverId, openBackups = false)
+            is DeepLinkRoute.OpenBackups -> PendingEntry.Server(route.serverId, openBackups = true)
+            is DeepLinkRoute.InvalidReferral -> {
+                viewModel.showMessage(
+                    "That referral link is not a valid code. Expected 4-12 letters or digits."
+                )
+                null
+            }
+            DeepLinkRoute.Ignored -> null
+        }
     }
 }
