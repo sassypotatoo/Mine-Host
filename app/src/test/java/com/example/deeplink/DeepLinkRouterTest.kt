@@ -42,8 +42,9 @@ class DeepLinkRouterTest {
     }
 
     @Test fun garbageCodeRoutesToInvalidReferral() {
+        // The router normalises the code first, so the invalid branch carries the upper-cased form.
         assertEquals(
-            DeepLinkRoute.InvalidReferral("bad!code"),
+            DeepLinkRoute.InvalidReferral("BAD!CODE"),
             DeepLinkRouter.routeDeepLink("https", "minehost.app", "/r/bad!code", config = config),
         )
     }
