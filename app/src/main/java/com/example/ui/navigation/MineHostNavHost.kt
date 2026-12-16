@@ -145,7 +145,7 @@ fun MineHostNavHost(appState: MineHostAppState, viewModel: MainViewModel, modifi
                     { appState.navController.navigate(MineHostDestination.ServerWorldManager.createRoute(serverId)) },
                     { appState.navController.navigate(MineHostDestination.ServerNetworkAccess.createRoute(serverId)) },
                     { appState.navController.navigate(MineHostDestination.ServerMapViewer.createRoute(serverId)) },
-                    { appState.navController.navigate(MineHostDestination.ServerEdit.createRoute(it)) }
+                    { appState.navController.navigate(MineHostDestination.ServerEdit.createRoute(serverId)) }
                 )
             }
 

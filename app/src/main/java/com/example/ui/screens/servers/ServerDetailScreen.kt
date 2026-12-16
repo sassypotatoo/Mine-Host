@@ -28,6 +28,7 @@ fun ServerDetailScreen(
     onNavigateToBackups: () -> Unit,
     onNavigateToWorlds: () -> Unit,
     onNavigateToNetwork: () -> Unit,
+    onNavigateToMapViewer: () -> Unit,
     onNavigateToEdit: (String) -> Unit
 ) {
     var selectedTab by remember { mutableStateOf(ServerTab.Overview) }
@@ -73,6 +74,7 @@ fun ServerDetailScreen(
                     onNavigateToBackups,
                     onNavigateToWorlds,
                     onNavigateToNetwork,
+                    onNavigateToMapViewer,
                     { onNavigateToEdit(serverId) },
                     { viewModel.deleteServer(serverId); onBack() }
                 )

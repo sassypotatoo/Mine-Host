@@ -42,6 +42,10 @@ class ServerTileService : TileService() {
                 ComponentName(context, ServerTileService::class.java)
             )
         }
+
+        /** Shared with MainViewModel/ServerManager for "which server is active" resolution. */
+        const val PREFS_NAME = "server_prefs"
+        const val KEY_SELECTED_SERVER_ID = "selected_server_id"
     }
 
     private var currentServerId: String? = null
@@ -136,11 +140,5 @@ class ServerTileService : TileService() {
             @Suppress("DEPRECATION")
             startActivityAndCollapse(intent)
         }
-    }
-
-    private companion object {
-        /** Shared with MainViewModel/ServerManager for "which server is active" resolution. */
-        const val PREFS_NAME = "server_prefs"
-        const val KEY_SELECTED_SERVER_ID = "selected_server_id"
     }
 }

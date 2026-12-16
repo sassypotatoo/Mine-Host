@@ -43,7 +43,7 @@
             android:paddingEnd="8dp"
             android:paddingTop="2dp"
             android:paddingBottom="2dp"
-            android:text="@string/server_status_stopped"
+            android:text="@string/widget_status_stopped"
             android:textColor="#FF9E9E9E"
             android:textSize="11sp"
             android:textStyle="bold" />

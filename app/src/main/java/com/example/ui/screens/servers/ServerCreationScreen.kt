@@ -103,8 +103,8 @@ fun ServerCreationScreen(
     var memoryMb by remember(existingProfile) { mutableStateOf(existingProfile?.memoryMb ?: 600) }
     var maxPlayers by remember(existingProfile) { mutableStateOf(existingProfile?.maxPlayers ?: 10) }
     var port by remember(existingProfile) { mutableStateOf(existingProfile?.port ?: 19132) }
-    var motdLine1 by remember(existingProfile) { mutableStateOf(existingProfile?.motd?.let { it.takeIf { it.contains("\n") }?.first() ?: it } ?: "") }
-    var motdLine2 by remember(existingProfile) { mutableStateOf(existingProfile?.motd?.let { it.takeIf { it.contains("\n") }?.second() ?: "" }) }
+    var motdLine1 by remember(existingProfile) { mutableStateOf(motdLine(existingProfile?.motd, 0)) }
+    var motdLine2 by remember(existingProfile) { mutableStateOf(motdLine(existingProfile?.motd, 1)) }
     var motdColor by remember(existingProfile) { mutableStateOf(parseMotdColor(existingProfile?.motd)) }
     var motdBold by remember(existingProfile) { mutableStateOf(parseMotdStyle(existingProfile?.motd).bold) }
     var motdItalic by remember(existingProfile) { mutableStateOf(parseMotdStyle(existingProfile?.motd).italic) }
@@ -619,6 +619,23 @@ private fun motdPreviewText(
         withStyle(span) { append(line) }
     }
 }
+
+/**
+ * The [index]-th line of a stored MOTD (§ codes and all), or "" when absent. Splitting on the
+ * raw newline keeps the codes attached, so editing an existing server never loses its colour.
+ */
+private fun motdLine(motd: String?, index: Int): String {
+    if (motd.isNullOrEmpty()) return ""
+    val lines = motd.split("\n")
+    val raw = if (index == 0) lines.firstOrNull().orEmpty() else lines.getOrNull(1).orEmpty()
+    // Strip the § codes [buildMotd] re-adds from the pickers, so re-saving an existing MOTD is
+    // idempotent instead of stacking a second colour prefix.
+    return stripMotdCodes(raw)
+}
+
+/** Drops every §<code> pair, leaving only the player-visible text. */
+private fun stripMotdCodes(line: String): String =
+    line.replace(Regex("§[0-9a-fk-or]", RegexOption.IGNORE_CASE), "")
 
 private fun parseMotdColor(motd: String?): String {
     if (motd.isNullOrEmpty()) return MOTD_DEFAULT_COLOR

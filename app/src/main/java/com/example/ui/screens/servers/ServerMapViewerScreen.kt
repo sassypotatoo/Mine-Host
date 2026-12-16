@@ -214,8 +214,9 @@ private fun MapWebView(
 ) {
     // A WebView is a stateful View: one instance for the screen's lifetime, kept in Compose state
     // so recomposition never builds a second one and the page survives rotation.
+    val context = LocalContext.current
     val webView = remember {
-        WebView(androidx.compose.ui.platform.LocalContext.current).apply {
+        WebView(context).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.loadWithOverviewMode = true

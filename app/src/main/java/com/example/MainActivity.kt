@@ -43,10 +43,12 @@ class MainActivity : ComponentActivity() {
                 val appState = rememberMineHostAppState()
                 val requestedServerId by pendingOpenServerId
                 LaunchedEffect(requestedServerId) {
-                    if (!requestedServerId.isNullOrBlank()) {
-                        viewModel.selectServer(requestedServerId)
+                    // Read into a local val: a delegated property cannot be smart-cast.
+                    val targetId = requestedServerId
+                    if (!targetId.isNullOrBlank()) {
+                        viewModel.selectServer(targetId)
                         appState.navController.navigate(
-                            MineHostDestination.ServerOverview.createRoute(requestedServerId)
+                            MineHostDestination.ServerOverview.createRoute(targetId)
                         )
                         pendingOpenServerId.value = null
                         intent.removeExtra(ServerWidgetProvider.EXTRA_OPEN_SERVER_ID)
