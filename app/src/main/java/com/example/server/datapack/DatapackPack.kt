@@ -72,10 +72,10 @@ data class DatapackEntry(
         get() {
             var base = fileName
             if (base.endsWith(Datapacks.DISABLED_SUFFIX, ignoreCase = true)) {
-                base = base.removeSuffix(Datapacks.DISABLED_SUFFIX, ignoreCase = true)
+                base = base.removeSuffix(Datapacks.DISABLED_SUFFIX)
             }
             if (base.endsWith(Datapacks.ZIP_SUFFIX, ignoreCase = true)) {
-                base = base.removeSuffix(Datapacks.ZIP_SUFFIX, ignoreCase = true)
+                base = base.removeSuffix(Datapacks.ZIP_SUFFIX)
             }
             base = base.removeSuffix(".")
             return base.removePrefix("MineHost")
