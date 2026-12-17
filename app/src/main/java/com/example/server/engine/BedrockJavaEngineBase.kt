@@ -987,6 +987,28 @@ abstract class BedrockJavaEngineBase(
                             onLog("[RakNet] Verified response on UDP $port: ${ping.minecraftVersion.orEmpty()}, protocol ${ping.protocol ?: "unknown"}")
                             maybeMarkBedrockOnline(session)
                         }
+                    } else {
+                        // Anvil's Bedrock probe set also queries the NetherNet HTTP relay
+                        // (GET /v1/join) alongside the RakNet ping. Engines without a
+                        // NetherNet listener let that request simply fail, so this stays a
+                        // fallback and is never fatal for the session.
+                        val netherNet = NetherNetHttpProbe.probe("127.0.0.1", port)
+                        if (currentSession?.sessionId != session.sessionId) {
+                            return@launch
+                        }
+                        if (netherNet.responded) {
+                            session.networkReady = true
+                            if (!session.engineReady) {
+                                healthMonitor.setStatus(ServerStatus.NETWORK_READY)
+                            }
+                            onLog(
+                                "[NetherNet] Verified GET /v1/join on TCP $port: " +
+                                    "dataVersion ${netherNet.dataVersion ?: "unknown"}, " +
+                                    "transportLayer ${netherNet.transportLayer ?: "unknown"}, " +
+                                    "connection ${netherNet.connection ?: "unknown"}",
+                            )
+                            maybeMarkBedrockOnline(session)
+                        }
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
