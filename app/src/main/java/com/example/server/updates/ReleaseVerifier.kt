@@ -9,6 +9,23 @@ import java.util.jar.JarFile
 import java.util.zip.ZipException
 
 object ReleaseVerifier {
+    /**
+     * Domains MineHost will download engine artifacts from.
+     *
+     * Each is a first-party publisher host: the domain belongs to the project that
+     * builds the artifact, so a redirect chain ending here is still under the
+     * publisher's control. Subdomains are trusted via [isTrustedHost].
+     *
+     * Trusting a domain here is not sufficient to install a build: the catalog
+     * entry must also carry a publisher SHA-256 (or an official-resolved policy),
+     * and `Downloader` re-checks host and checksum at install time. So a host on
+     * this list is a place MineHost is willing to fetch from, never an automatic
+     * authorisation to run whatever it serves.
+     *
+     * `piston-data.mojang.com` and `meta.fabricmc.net` are Mojang's and
+     * FabricMC's own artifact hosts; the bundled Vanilla and Fabric builds are
+     * published there and are pinned by SHA-256.
+     */
     private val TRUSTED_DOMAINS = listOf(
         "github.com",
         "objects.githubusercontent.com",
@@ -20,7 +37,9 @@ object ReleaseVerifier {
         "ci.nukkit-mot.com",
         "nukkit-mot.com",
         "nightly.link",
-        "papermc.io"
+        "papermc.io",
+        "piston-data.mojang.com",
+        "meta.fabricmc.net"
     )
 
     fun isTrustedHost(host: String, trustedDomain: String): Boolean {
