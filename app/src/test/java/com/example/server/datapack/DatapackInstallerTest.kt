@@ -1,5 +1,6 @@
 package com.example.server.datapack
 
+import android.content.Context
 import android.net.Uri
 import java.io.File
 import java.io.FileOutputStream
@@ -16,7 +17,8 @@ import androidx.test.core.app.ApplicationProvider
 @RunWith(RobolectricTestRunner::class)
 class DatapackInstallerTest {
 
-    private val resolver = ApplicationProvider.getApplicationContext().contentResolver
+    private val resolver: android.content.ContentResolver =
+        ApplicationProvider.getApplicationContext<Context>().contentResolver
 
     private fun makeZip(root: File, name: String, vararg entries: Pair<String, ByteArray>): File {
         val zip = File(root, name)
@@ -43,7 +45,7 @@ class DatapackInstallerTest {
         val root = tempDir("welcome")
         val installer = DatapackInstaller(serverRootProvider = { root }, levelNameProvider = { "world" })
         val result = installer.installWelcomePack()
-        assertTrue(result.success, result.message)
+        assertTrue(result.message, result.success)
         val pack = File(root, "world/datapacks/${Datapacks.WELCOME_PACK_FILE_NAME}")
         assertTrue(pack.exists())
         assertTrue(zipContains(pack, "pack.mcmeta"))
@@ -124,7 +126,7 @@ class DatapackInstallerTest {
 
     private fun zipContains(zip: File, entry: String): Boolean {
         java.util.zip.ZipFile(zip).use { z ->
-            return z.entries().any { it.name == entry }
+            return z.getEntry(entry) != null
         }
     }
 }
