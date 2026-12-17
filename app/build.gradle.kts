@@ -44,9 +44,9 @@ val mineHostAppLinksHost = configuredNonBlankValue(
 // ({"versions": [...]}) listing extra engine builds MineHost may offer on top of
 // its bundled catalog. Optional and empty by default, so a build with no index
 // configured simply never fetches one. When set, the host must be a domain
-// ReleaseVerifier already trusts (github.com, raw.githubusercontent.com,
-// objects.githubusercontent.com and the other engine publishers), and every
-// entry still has to pass artifact SHA-256 verification before it is installable.
+// ReleaseVerifier already trusts (github.com, objects.githubusercontent.com and
+// the other engine publishers), and every entry still has to pass artifact
+// SHA-256 verification before it is installable.
 val mineHostEngineCatalogIndexUrl = configuredNonBlankValue(
     "MINEHOST_ENGINE_CATALOG_INDEX_URL",
     "",

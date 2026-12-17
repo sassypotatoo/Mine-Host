@@ -6,6 +6,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /**
  * Pure rules for the published engine-catalog index (Tier 2.2b).
@@ -13,7 +16,12 @@ import org.junit.Test
  * The security-relevant assertions are the ones about location and artifact policy:
  * an index from an untrusted host, or an entry MineHost cannot verify at install
  * time, must never reach the catalog.
+ *
+ * Robolectric is required: these tests construct [JSONObject], and Android's
+ * bundled `org.json` throws "not mocked" under a plain JVM unit test.
  */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [33])
 class RemoteCatalogIndexTest {
 
     private fun entry(
@@ -59,12 +67,12 @@ class RemoteCatalogIndexTest {
     fun httpsIndexUrlOnTrustedPublisherHostIsAccepted() {
         assertNull(
             RemoteCatalogIndex.validateIndexUrl(
-                "https://raw.githubusercontent.com/sassypotatoo/Mine-Host/main/engine-catalog.json",
+                "https://github.com/sassypotatoo/Mine-Host/raw/main/engine-catalog.json",
             ),
         )
         assertNull(
             RemoteCatalogIndex.validateIndexUrl(
-                "https://github.com/sassypotatoo/Mine-Host/raw/main/engine-catalog.json",
+                "https://objects.githubusercontent.com/sassypotatoo/Mine-Host/main/engine-catalog.json",
             ),
         )
         assertNull(
@@ -72,6 +80,16 @@ class RemoteCatalogIndexTest {
                 "https://ci.opencollab.dev/catalog.json",
             ),
         )
+    }
+
+    @Test
+    fun rawGithubusercontentIsNotATrustedPublisherHost() {
+        // ReleaseVerifier trusts github.com and objects.githubusercontent.com, but not
+        // the raw.githubusercontent.com CDN host. An index published there is refused.
+        val error = RemoteCatalogIndex.validateIndexUrl(
+            "https://raw.githubusercontent.com/sassypotatoo/Mine-Host/main/engine-catalog.json",
+        )
+        assertTrue(error!!.contains("not a trusted publisher domain"))
     }
 
     @Test
