@@ -7,6 +7,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import org.json.JSONObject
 import com.example.backup.BackupManagerV2
+import com.example.server.datapack.DatapackInstaller
 import com.example.server.version.InstalledEngineVersionRepository
 import com.example.server.updates.AtomicJsonFileStore
 import com.example.world.WorldManagerV2
@@ -199,6 +200,32 @@ class LocalServerDataService(
             transaction.deleteRecursively()
         }
     }
+
+    // ---- Datapacks -------------------------------------------------------------
+    //
+    // Datapacks live in the world's own folder, not the server root, so the level name from
+    // server.properties is what locates them. The installer owns the staged-write and
+    // path-safety rules; this service supplies the per-server root and level name.
+
+    private fun datapackInstaller(): DatapackInstaller {
+        val levelName = readProperties().levelName
+        return DatapackInstaller(
+            serverRootProvider = { root },
+            levelNameProvider = { levelName },
+        )
+    }
+
+    fun listDatapacks(): List<com.example.server.datapack.DatapackEntry> = datapackInstaller().listDatapacks()
+
+    fun importDatapack(resolver: ContentResolver, uri: Uri): OperationResult = datapackInstaller().importDatapack(resolver, uri)
+
+    fun setDatapackEnabled(fileName: String, enabled: Boolean): OperationResult =
+        datapackInstaller().setEnabled(fileName, enabled)
+
+    fun deleteDatapack(fileName: String): OperationResult = datapackInstaller().deleteDatapack(fileName)
+
+    /** Regenerates and installs the first-join welcome pack into this server's world. */
+    fun installWelcomeDatapack(): OperationResult = datapackInstaller().installWelcomePack()
 
     private fun isJavaProfile(): Boolean {
         val profile = profileProvider?.invoke()

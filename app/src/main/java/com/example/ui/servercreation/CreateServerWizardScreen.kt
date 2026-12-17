@@ -150,7 +150,7 @@ fun CreateServerWizardScreen(
                     )
                     Spacer(Modifier.height(WizardTheme.TitleToSubtitle))
                     Text(
-                        "Step ${currentStep.ordinal + 1} of 8 · ${currentStep.title}",
+                        "Step ${currentStep.ordinal + 1} of ${WizardStep.entries.size} · ${currentStep.title}",
                         style = MaterialTheme.typography.bodySmall.copy(
                             color = WizardTheme.PrimaryBlue,
                             fontWeight = FontWeight.Bold,
@@ -247,6 +247,7 @@ fun CreateServerWizardScreen(
                             onEngineSelected = wizardViewModel::selectEngine
                         )
                         WizardStep.WORLD -> WorldStep(draft, wizardViewModel::setDraft)
+                        WizardStep.DATAPACKS -> DatapackStep(draft, wizardViewModel::setDraft)
                         WizardStep.PERFORMANCE -> PerformanceStep(draft, wizardViewModel::setDraft)
                         WizardStep.NETWORK -> NetworkStep(draft, wizardViewModel::setDraft)
                         WizardStep.REVIEW -> ReviewStep(

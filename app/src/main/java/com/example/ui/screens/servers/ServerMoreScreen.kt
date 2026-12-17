@@ -28,6 +28,7 @@ fun ServerMoreScreen(
     onNavigateToWorlds: () -> Unit,
     onNavigateToNetwork: () -> Unit,
     onNavigateToMapViewer: () -> Unit,
+    onNavigateToDatapacks: () -> Unit,
     onNavigateToEdit: () -> Unit,
     onDeleteServer: () -> Unit
 ) {
@@ -94,5 +95,6 @@ fun ServerMoreScreen(
         ToolCard("World Manager", "Import and switch real local world folders", Icons.Outlined.Public, MineHostGreen, GreenSoft, onNavigateToWorlds)
         ToolCard("Network & Friends", "Configure real FRP UDP tunnel and role-based access", Icons.Outlined.Router, MineHostBlue, BlueSoft, onNavigateToNetwork)
         ToolCard("Map Viewer", "Open the server's live web map in an in-app browser", Icons.Outlined.Map, MineHostCyan, GreenSoft, onNavigateToMapViewer)
+        ToolCard("Datapacks", "Install, enable and remove world datapacks", Icons.Outlined.Inventory2, MineHostPurple, PurpleSoft, onNavigateToDatapacks)
     }
 }

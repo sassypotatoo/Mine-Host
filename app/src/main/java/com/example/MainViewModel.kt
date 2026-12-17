@@ -31,6 +31,7 @@ import com.example.server.version.validationPolicy
 import com.example.server.updates.*
 import com.example.ai.*
 import com.example.backup.BackupManagerV2
+import com.example.server.datapack.DatapackInstaller
 import com.example.friends.*
 import com.example.diagnostics.DiagnosticExportManager
 import com.example.plugins.PluginInstallResult
@@ -873,11 +874,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                     serverDataService.writeProperties(settings)
                     serverDataService.saveLocalServerProfile(settings, profile.engineId, profile.engineVersionId, profile.bedrockVersion, finalIconPath)
-                    
+
+                    // 6. Write the first-join welcome datapack when the user kept it enabled.
+                    // Mirrors Anvil MC's AnvilWelcome pack so a brand-new server greets players
+                    // instead of starting silent. A failure here must not lose the profile, so it
+                    // only downgrades the confirmation message.
+                    var welcomePackWarning: String? = null
+                    if (draft.installWelcomePack) {
+                        val datapacks = DatapackInstaller(
+                            serverRootProvider = { File(profile.serverDirectory) },
+                            levelNameProvider = { profile.levelName },
+                        )
+                        val welcomeResult = withContext(Dispatchers.IO) { datapacks.installWelcomePack() }
+                        if (!welcomeResult.success) {
+                            welcomePackWarning = welcomeResult.message
+                        }
+                    }
+
                     selectServer(profile.id)
                     endOperation()
-                    showMessage("Server '${profile.name}' created")
-                    addActivity("Server created", profile.name, ActivityType.SUCCESS)
+                    showMessage(
+                        if (welcomePackWarning == null) {
+                            "Server '${profile.name}' created"
+                        } else {
+                            "Server '${profile.name}' created, but the welcome datapack could not be installed: $welcomePackWarning"
+                        },
+                    )
+                    addActivity(
+                        "Server created",
+                        if (welcomePackWarning == null) profile.name else "${profile.name} (welcome datapack not installed)",
+                        ActivityType.SUCCESS,
+                    )
                     _saveResult.value = SaveServerResult.Success
                 },
                 onFailure = {
@@ -1493,6 +1520,44 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 showMessage(result.message)
             }
         }
+    }
+
+    private val _datapacks = MutableStateFlow<List<com.example.server.datapack.DatapackEntry>>(emptyList())
+    val datapacks: StateFlow<List<com.example.server.datapack.DatapackEntry>> = _datapacks.asStateFlow()
+
+    fun refreshDatapacks(serverId: String? = _selectedServerId.value) {
+        val id = serverId ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            val value = dataServiceFor(id).listDatapacks()
+            withContext(Dispatchers.Main) {
+                if (_selectedServerId.value == id) _datapacks.value = value
+            }
+        }
+    }
+
+    fun importDatapack(uri: Uri, serverId: String? = _selectedServerId.value) {
+        val id = serverId ?: return
+        if (requireMutableServer(id, "importing a datapack") == null) return
+        val service = dataServiceFor(id)
+        runOperation({ service.importDatapack(appContext.contentResolver, uri) }) { refreshDatapacks(id) }
+    }
+
+    fun setDatapackEnabled(fileName: String, enabled: Boolean, serverId: String? = _selectedServerId.value) {
+        val id = serverId ?: return
+        val service = dataServiceFor(id)
+        runOperation({ service.setDatapackEnabled(fileName, enabled) }) { refreshDatapacks(id) }
+    }
+
+    fun deleteDatapack(fileName: String, serverId: String? = _selectedServerId.value) {
+        val id = serverId ?: return
+        val service = dataServiceFor(id)
+        runOperation({ service.deleteDatapack(fileName) }) { refreshDatapacks(id) }
+    }
+
+    fun installWelcomeDatapack(serverId: String? = _selectedServerId.value) {
+        val id = serverId ?: return
+        val service = dataServiceFor(id)
+        runOperation({ service.installWelcomeDatapack() }) { refreshDatapacks(id) }
     }
 
     fun refreshBackups(serverId: String? = _selectedServerId.value) {

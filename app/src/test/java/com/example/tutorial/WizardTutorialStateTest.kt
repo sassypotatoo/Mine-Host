@@ -14,9 +14,23 @@ class WizardTutorialStateTest {
 
     @Test fun scriptCoversEveryWizardStepInOrder() {
         val expected = listOf(
-            "BASICS", "EDITION", "VERSION", "ENGINE", "WORLD", "PERFORMANCE", "NETWORK", "REVIEW"
+            "BASICS", "EDITION", "VERSION", "ENGINE", "WORLD", "DATAPACKS",
+            "PERFORMANCE", "NETWORK", "REVIEW"
         )
         assertEquals(expected, WizardTutorialScript.steps.map { it.stepId })
+    }
+
+    @Test fun scriptHasExactlyOneEntryPerWizardStep() {
+        // Guards the drift that bites when a step is added to the wizard: the tour would silently
+        // skip it and the wizard card would never be highlighted for it.
+        val stepIds = com.example.ui.servercreation.WizardStep.entries.map { it.name }
+        val scriptIds = WizardTutorialScript.steps.map { it.stepId }
+        assertEquals(stepIds, scriptIds)
+        assertEquals(stepIds.size, scriptIds.distinct().size)
+        stepIds.forEach { id ->
+            assertEquals(id, WizardTutorialScript.stepFor(id)?.stepId)
+        }
+        assertNull(WizardTutorialScript.stepFor("NOT_A_STEP"))
     }
 
     @Test fun everyStepHasNonBlankCopyAndAKnownAnchor() {
@@ -42,8 +56,9 @@ class WizardTutorialStateTest {
         val state = resolveTourUiState(WizardTutorialScript.steps, "PERFORMANCE", active = true)
         assertTrue(state.hasStep)
         assertEquals("PERFORMANCE", state.step?.stepId)
-        assertEquals(5, state.stepIndex)
-        assertEquals(8, state.totalSteps)
+        // DATAPACKS sits between WORLD and PERFORMANCE, so PERFORMANCE is index 6 of 9.
+        assertEquals(6, state.stepIndex)
+        assertEquals(9, state.totalSteps)
         assertFalse(state.isFirstStep)
         assertFalse(state.isLastStep)
     }

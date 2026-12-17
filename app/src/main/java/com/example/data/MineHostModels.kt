@@ -39,6 +39,8 @@ data class ServerCreationDraft(
     val minecraftEulaAccepted: Boolean = false,
     val motd: String? = null,
     val iconStyle: String? = null,
+    /** Write the generated first-join welcome datapack into the new world on create. */
+    val installWelcomePack: Boolean = false,
 )
 
 data class ServerRuntimeEvent(

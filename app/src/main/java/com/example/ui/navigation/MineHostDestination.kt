@@ -23,6 +23,7 @@ sealed class MineHostDestination(val route: String) {
     data object ServerWorldManager : MineHostDestination("world_manager/{serverId}") { fun createRoute(serverId: String) = "world_manager/$serverId" }
     data object ServerNetworkAccess : MineHostDestination("network_access/{serverId}") { fun createRoute(serverId: String) = "network_access/$serverId" }
     data object ServerMapViewer : MineHostDestination("map_viewer/{serverId}") { fun createRoute(serverId: String) = "map_viewer/$serverId" }
+    data object ServerDatapacks : MineHostDestination("datapacks/{serverId}") { fun createRoute(serverId: String) = "datapacks/$serverId" }
 
     data object AppSettings : MineHostDestination("app_settings")
     data object BatchDownload : MineHostDestination("batch_download")

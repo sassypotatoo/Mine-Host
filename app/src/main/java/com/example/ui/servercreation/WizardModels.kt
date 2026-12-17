@@ -13,6 +13,7 @@ enum class WizardStep(val title: String) {
     VERSION("Version"),
     ENGINE("Engine"),
     WORLD("World"),
+    DATAPACKS("Datapacks"),
     PERFORMANCE("Performance"),
     NETWORK("Network"),
     REVIEW("Review")
@@ -77,5 +78,11 @@ data class CreateServerDraft(
     val manualEngineInstallAcknowledged: Boolean = false,
     val manualEngineJarUri: Uri? = null,
     val manualEngineSha256: String = "",
-    val edition: ServerEdition? = null
+    val edition: ServerEdition? = null,
+    /**
+     * Whether the generated first-join welcome datapack is written into the new world on create.
+     * Defaults to true: a brand-new server is exactly when a welcome pack is useful, and the user
+     * can turn it off on the Datapacks step.
+     */
+    val installWelcomePack: Boolean = true,
 )

@@ -68,6 +68,12 @@ object WizardTutorialScript {
             anchorKey = TutorialAnchor.WIZARD_CARD,
         ),
         TutorialStep(
+            stepId = "DATAPACKS",
+            title = "Add a welcome pack",
+            message = "The welcome datapack greets your players the first time they join. Leave it on for a friendly start, or turn it off to begin with a plain world.",
+            anchorKey = TutorialAnchor.WIZARD_CARD,
+        ),
+        TutorialStep(
             stepId = "PERFORMANCE",
             title = "Tune performance",
             message = "More RAM allows more players, but too much can slow your device. The Balanced profile suits most phones.",

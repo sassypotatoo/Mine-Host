@@ -689,7 +689,8 @@ class CreateServerWizardViewModel(application: Application) : AndroidViewModel(a
             edition = if (isJava) com.example.data.ServerEdition.JAVA else com.example.data.ServerEdition.BEDROCK,
             networkType = if (isJava) com.example.data.ServerNetworkType.JAVA_TCP else com.example.data.ServerNetworkType.BEDROCK_RAKNET_UDP,
             minecraftVersion = bedrockVersion,
-            minecraftEulaAccepted = currentDraft.minecraftEulaAccepted
+            minecraftEulaAccepted = currentDraft.minecraftEulaAccepted,
+            installWelcomePack = currentDraft.installWelcomePack
         )
         mainViewModel.createServer(
             draft = creationDraft,
