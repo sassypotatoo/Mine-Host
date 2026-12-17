@@ -406,6 +406,11 @@ object InstalledEngineVersionRepository {
                     }
 
                     JarValidationResult(true, hasClasses = true, requestedLaunchMode = LaunchMode.MAIN_CLASS, requestedMainClass = mainClass)
+                } else if (launchMode == LaunchMode.ARGS_FILE) {
+                    // Forge/NeoForge launches through the installer's _args.txt, so the
+                    // supplied jar only has to be a real archive: its manifest Main-Class
+                    // is not the entry point the server runs.
+                    JarValidationResult(true, hasClasses = true, requestedLaunchMode = LaunchMode.ARGS_FILE)
                 } else {
                     JarValidationResult(false, hasClasses = true, error = "Unknown launch mode")
                 }

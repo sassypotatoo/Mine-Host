@@ -31,7 +31,14 @@ enum class VersionSourceType {
 
 enum class LaunchMode {
     JAVA_JAR,
-    MAIN_CLASS
+    MAIN_CLASS,
+
+    /**
+     * Launched through the `*_args.txt` file a Forge/NeoForge installer writes under
+     * the server's `libraries/` folder. The server jar itself is not what gets run:
+     * the args file carries the full classpath and bootstrap main class.
+     */
+    ARGS_FILE
 }
 
 data class BedrockVersionOption(

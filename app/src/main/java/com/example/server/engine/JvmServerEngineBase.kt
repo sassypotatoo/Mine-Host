@@ -373,6 +373,19 @@ abstract class JvmServerEngineBase(
                         javaArguments += effectiveJar.absolutePath
                         javaArguments += mainClass
                     }
+
+                    LaunchMode.ARGS_FILE -> {
+                        // Forge/NeoForge: the server jar is not what runs. The installer
+                        // writes an args file carrying the classpath and bootstrap main
+                        // class, and the JVM expands it from the command line.
+                        val argsFile = EngineArgsFileResolver.resolve(serverDir)
+                            ?: throw IOException(
+                                "This Forge/NeoForge build launches through its _args.txt file, " +
+                                    "but none was found under ${File(serverDir, "libraries").absolutePath}. " +
+                                    "Run the server installer in the server directory first."
+                            )
+                        javaArguments += "@${argsFile.absolutePath}"
+                    }
                 }
 
                 javaArguments += spec.applicationArguments

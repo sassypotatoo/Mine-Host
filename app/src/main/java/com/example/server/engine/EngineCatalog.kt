@@ -165,6 +165,28 @@ object EngineCatalog {
         applicationArguments = listOf("--nogui")
     )
 
+    val JAVA_FORGE = EngineLaunchSpec(
+        id = "java_forge",
+        family = "Forge",
+        displayName = "Minecraft Forge",
+        jarName = "forge-server.jar",
+        defaultPort = 25565,
+        stopCommand = "stop",
+        successPatterns = listOf("Done (", "For help, type \"help\""),
+        applicationArguments = listOf("nogui")
+    )
+
+    val JAVA_NEOFORGE = EngineLaunchSpec(
+        id = "java_neoforge",
+        family = "NeoForge",
+        displayName = "NeoForge",
+        jarName = "neoforge-server.jar",
+        defaultPort = 25565,
+        stopCommand = "stop",
+        successPatterns = listOf("Done (", "For help, type \"help\""),
+        applicationArguments = listOf("nogui")
+    )
+
     val ALL_ENGINES = listOf(
         POWER_NUKKIT_X_2_0_0,
         POWER_NUKKIT_X_EXPERIMENTAL,
@@ -174,7 +196,9 @@ object EngineCatalog {
         NUKKIT_MOT,
         JAVA_PAPER,
         JAVA_VANILLA,
-        JAVA_FABRIC
+        JAVA_FABRIC,
+        JAVA_FORGE,
+        JAVA_NEOFORGE
     )
 
     fun getSpec(id: String): EngineLaunchSpec? {
