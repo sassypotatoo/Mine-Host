@@ -2,7 +2,10 @@ package com.example.server
 
 import android.content.Context
 import android.util.Log
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -27,6 +30,9 @@ object JavaRuntimeManager {
     // Caches for check results to avoid redundant work
     private val preparationCheckCache = mutableMapOf<Int, Pair<Long, RuntimePreparationResult>>()
     private val CACHE_VALIDITY_MS = 10_000L // 10 seconds
+
+    /** Background scope for fire-and-forget CDS archive generation. */
+    private val cdsScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     val SUPPORTED_RUNTIME_MAJORS = setOf(17, 21, 25)
 
@@ -239,6 +245,7 @@ object JavaRuntimeManager {
                             runtimeFingerprint = integrity.runtimeFingerprint
                         )
                         preparationCheckCache[javaMajor] = now to result
+                        scheduleCdsArchiveGeneration(context, integrity.runtimeHome, javaMajor, launcher, onProgress)
                         return@withLock result
                     }
 
@@ -259,6 +266,9 @@ object JavaRuntimeManager {
                 onProgress = onProgress
             )
             preparationCheckCache[javaMajor] = now to result
+            if (result is RuntimePreparationResult.Ready) {
+                scheduleCdsArchiveGeneration(context, result.runtimeHome, javaMajor, result.launcherFile, onProgress)
+            }
             return@withLock result
         }
     }
@@ -690,6 +700,29 @@ object JavaRuntimeManager {
             launcherFile = launcher,
             commandArgs = command
         )
+    }
+
+    /**
+     * Fires a background CDS archive dump if one is needed. Non-blocking and
+     * non-fatal: the server starts immediately regardless of dump outcome.
+     */
+    private fun scheduleCdsArchiveGeneration(
+        context: Context,
+        runtimeHome: java.io.File,
+        javaMajor: Int,
+        launcherFile: java.io.File,
+        onProgress: (String) -> Unit,
+    ) {
+        if (CdsArchiveManager.isArchiveAvailable(runtimeHome)) return
+        cdsScope.launch {
+            CdsArchiveManager.ensureArchive(
+                context = context,
+                runtimeHome = runtimeHome,
+                javaMajor = javaMajor,
+                launcherFile = launcherFile,
+                onLog = onProgress,
+            )
+        }
     }
 
 }

@@ -2,6 +2,7 @@ package com.example.server.engine
 
 import android.content.Context
 import android.util.Log
+import com.example.server.CdsArchiveManager
 import com.example.server.DownloadServiceLeaseController
 import com.example.server.Downloader
 import com.example.server.JavaRuntimeManager
@@ -340,6 +341,10 @@ abstract class JvmServerEngineBase(
                 javaArguments += "-Dfile.encoding=UTF-8"
                 javaArguments += "-Djava.io.tmpdir=${tempDir.absolutePath}"
                 javaArguments += "-Duser.dir=${serverDir.absolutePath}"
+
+                // CDS: use the runtime's class-data archive if one is available.
+                // Non-fatal — if absent the JVM starts normally.
+                javaArguments += CdsArchiveManager.buildLaunchArgs(preparedRuntime.runtimeHome)
 
                 if (spec.terminalMode == TerminalMode.DUMB) {
                     javaArguments += "-Dorg.jline.terminal.provider=dumb"
