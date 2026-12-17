@@ -88,10 +88,20 @@ class ReleaseVerifierTrustedDomainTest {
 
     @Test
     fun isTrustedHostMatchesExactlyTheGivenDomain() {
+        // Exact match, and its trailing-dot spelling.
         assertTrue(ReleaseVerifier.isTrustedHost("github.com", "github.com"))
-        assertTrue(ReleaseVerifier.isTrustedHost("objects.githubusercontent.com", "github.com"))
         assertTrue(ReleaseVerifier.isTrustedHost("github.com.", "github.com"))
-        assertFalse(ReleaseVerifier.isTrustedHost("github.com", "papermc.io"))
+        // A genuine subdomain of the domain being asked about.
+        assertTrue(ReleaseVerifier.isTrustedHost("api.papermc.io", "papermc.io"))
+        assertTrue(ReleaseVerifier.isTrustedHost("cdn.meta.fabricmc.net", "meta.fabricmc.net"))
+        // Matching is on a label boundary: a host that merely ends with the same
+        // letters is not a subdomain and must not inherit the domain's trust.
         assertFalse(ReleaseVerifier.isTrustedHost("notgithub.com", "github.com"))
+        assertFalse(ReleaseVerifier.isTrustedHost("evilpiston-data.mojang.com", "piston-data.mojang.com"))
+        // objects.githubusercontent.com is its own listed host, not a subdomain of
+        // github.com, so asking about github.com must not vouch for it.
+        assertFalse(ReleaseVerifier.isTrustedHost("objects.githubusercontent.com", "github.com"))
+        // A trusted host asked about a different publisher's domain.
+        assertFalse(ReleaseVerifier.isTrustedHost("github.com", "papermc.io"))
     }
 }
