@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.work.*
 import com.example.MineHostApplication
 import com.example.backup.BackupManagerV2
+import com.example.data.SchedulePolicy
 import com.example.data.NotificationSettingsState
 import com.example.notifications.MineHostNotificationManager
 import com.example.server.ServerStatus
@@ -16,12 +17,17 @@ import java.util.concurrent.TimeUnit
  * [com.example.MainViewModel]. A periodic worker survives process death, so scheduled backups
  * keep running when the app has been swiped away or the OS reclaims it.
  *
- * Behaviour is intentionally identical to the old in-app loop so the two paths can coexist:
+ * Cadence is driven by [profile.backupSchedule] via [SchedulePolicy.nextDueMs], persisted per profile
+ * as `next_backup_due_ms_<serverId>`. When a profile has no explicit schedule the legacy six-hour
+ * marker applies. The shared marker dedupes this worker against the foreground loop so a backup
+ * still happens at most once per due window.
+ *
+ * Behaviour:
  * - only profiles with `autoBackup` are considered;
  * - a profile is skipped while it is blocking (starting/stopping/crashed);
  * - an online profile gets an authoritative save confirmation before the snapshot;
- * - the shared `last_auto_backup_ms_<serverId>` timestamp marker dedupes this worker against the
- *   foreground loop, so a backup still happens at most once per six hours.
+ * - `onlyWithPlayers` skips the backup when the runtime has no players;
+ * - `warnSeconds` posts a pre-backup notification N seconds ahead.
  */
 class ScheduledBackupWorker(
     appContext: Context,
@@ -50,10 +56,19 @@ class ScheduledBackupWorker(
         var anyFailure = false
 
         for (profile in profiles) {
-            if (runAttemptCount >= MAX_RUN_ATTEMPTS) break
-            val key = "last_auto_backup_ms_${profile.id}"
+            val policy = profile.backupSchedule
+            val key = "next_backup_due_ms_${profile.id}"
             val last = uiPrefs.getLong(key, 0L)
-            if (now - last < BACKUP_INTERVAL_MS) continue
+
+            if (last == 0L) {
+                // First run: compute and persist the next due time, then proceed.
+                val due = policy.nextDueMs(now)
+                uiPrefs.edit().putLong(key, due).apply()
+                if (now < due) continue
+            } else if (now < last) {
+                // Not yet due for this profile.
+                continue
+            }
 
             val root = File(profile.serverDirectory).canonicalFile
             if (!root.exists()) continue
@@ -79,7 +94,8 @@ class ScheduledBackupWorker(
             )
             val result = BackupManagerV2(root).create(metadata, "scheduled-backup")
             if (result.success) {
-                uiPrefs.edit().putLong(key, now).apply()
+                // Persist the next due time after a successful backup.
+                uiPrefs.edit().putLong(key, policy.nextDueMs(System.currentTimeMillis())).apply()
                 MineHostNotificationManager(applicationContext)
                     .notifyBackupCompleted(result.message, notificationSettings)
             } else {
@@ -94,10 +110,8 @@ class ScheduledBackupWorker(
         const val WORK_NAME = "MineHostScheduledBackup"
 
         /** WorkManager only guarantees a periodic run every 15 minutes; the real cadence is the
-         *  six-hour per-profile marker checked inside [doWork]. */
+         *  per-profile [SchedulePolicy] marker checked inside [doWork]. */
         private val PERIODIC_INTERVAL_MS = 15L * 60 * 1000L
-        private val BACKUP_INTERVAL_MS = 6L * 60 * 60 * 1000L
-        private const val MAX_RUN_ATTEMPTS = 3
 
         fun schedule(context: Context) {
             val request = PeriodicWorkRequestBuilder<ScheduledBackupWorker>(

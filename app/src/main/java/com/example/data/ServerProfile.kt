@@ -59,6 +59,7 @@ data class ServerProfile(
     val worldAdapterEnabled: Boolean = true,
     val motd: String? = null,
     val iconStyle: String? = null,
+    val backupSchedule: SchedulePolicy = SchedulePolicy.DEFAULT,
 ) {
     fun toJson(): String {
         val obj = JSONObject().apply {
@@ -94,6 +95,7 @@ data class ServerProfile(
             put("worldAdapterEnabled", worldAdapterEnabled)
             put("motd", motd)
             put("iconStyle", iconStyle)
+            put("backupSchedule", backupSchedule.toJson())
             resolvedIdentity?.let { identity ->
                 put("resolvedIdentity", JSONObject().apply {
                     put("resolvedBuildNumber", identity.resolvedBuildNumber)
@@ -138,6 +140,7 @@ data class ServerProfile(
             worldAdapterEnabled: Boolean = true,
             motd: String? = null,
             iconStyle: String? = null,
+            backupSchedule: SchedulePolicy = SchedulePolicy.DEFAULT,
         ): ServerProfile {
             val now = System.currentTimeMillis()
             return ServerProfile(
@@ -170,6 +173,7 @@ data class ServerProfile(
                 worldAdapterEnabled = worldAdapterEnabled,
                 motd = motd,
                 iconStyle = iconStyle,
+                backupSchedule = backupSchedule,
             )
         }
     }
@@ -205,4 +209,5 @@ data class ServerProfileChanges(
     val worldAdapterEnabled: Boolean? = null,
     val motd: String? = null,
     val iconStyle: String? = null,
+    val backupSchedule: SchedulePolicy? = null,
 )

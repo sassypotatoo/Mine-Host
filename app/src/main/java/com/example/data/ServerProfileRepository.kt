@@ -215,6 +215,7 @@ class ServerProfileRepository(
                     worldAdapterEnabled = changes.worldAdapterEnabled ?: current.worldAdapterEnabled,
                     motd = changes.motd ?: current.motd,
                     iconStyle = changes.iconStyle ?: current.iconStyle,
+                    backupSchedule = changes.backupSchedule ?: current.backupSchedule,
                 )
 
                 val profileDir = File(current.serverDirectory).canonicalFile
@@ -513,6 +514,7 @@ class ServerProfileRepository(
             worldAdapterEnabled = obj.optBoolean("worldAdapterEnabled", false),
             motd = obj.optString("motd").takeIf(String::isNotBlank),
             iconStyle = obj.optString("iconStyle").takeIf(String::isNotBlank),
+            backupSchedule = SchedulePolicy.fromJson(obj.optJSONObject("backupSchedule")),
         )
     }
 
@@ -569,6 +571,7 @@ class ServerProfileRepository(
         put("worldAdapterEnabled", profile.worldAdapterEnabled)
         put("motd", profile.motd)
         put("iconStyle", profile.iconStyle)
+        put("backupSchedule", profile.backupSchedule.toJson())
         profile.resolvedIdentity?.let { put("resolvedIdentity", serializeResolvedIdentity(it)) }
     }
 

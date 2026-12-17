@@ -520,6 +520,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 .onSuccess { catalog ->
                     _marketplaceCatalog.value = catalog
                     _marketplaceError.value = null
+                    // Surface empty-catalog state: a bundled-empty catalog (no cached catalog,
+                    // no verified items) should be visible to the user rather than silently
+                    // showing an empty marketplace with no explanation.
+                    if (catalog.items.isEmpty()) {
+                        val source = marketplaceCatalogRepository.catalogSource()
+                        _marketplaceError.value = when (source) {
+                            MarketplaceCatalogRepository.CatalogSource.BUNDLED ->
+                                "Marketplace catalog is empty: no verified items are bundled and no signed catalog is cached. Install a signed catalog before using the marketplace."
+                            MarketplaceCatalogRepository.CatalogSource.NONE ->
+                                "Marketplace catalog is empty: no verified catalog is available. Install a signed catalog before using the marketplace."
+                            MarketplaceCatalogRepository.CatalogSource.CACHE ->
+                                null
+                        }
+                    }
                 }
                 .onFailure { error ->
                     _marketplaceError.value = error.message ?: "Marketplace catalog could not be loaded"
@@ -951,6 +965,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 onlineMode = changes.onlineMode ?: profile.onlineMode,
                 autoRestart = changes.autoRestart ?: profile.autoRestart,
                 autoBackup = changes.autoBackup ?: profile.autoBackup,
+                backupSchedule = changes.backupSchedule ?: profile.backupSchedule,
             )
             val selectedVersion = catalogRepository.findVersion(tempProfile.engineVersionId)
             val installability = selectedVersion?.installability() ?: EngineInstallability.UNAVAILABLE
@@ -3050,9 +3065,17 @@ private fun startRuntimeReconciliationLoop() {
                 delay(15 * 60 * 1000L)
                 val now = System.currentTimeMillis()
                 profiles.value.filter { it.autoBackup }.forEach { profile ->
-                    val key = "last_auto_backup_ms_${profile.id}"
-                    val last = uiPrefs.getLong(key, now)
-                    if (now - last < 6 * 60 * 60 * 1000L) return@forEach
+                    val policy = profile.backupSchedule
+                    val key = "next_backup_due_ms_${profile.id}"
+                    val last = uiPrefs.getLong(key, 0L)
+
+                    if (last == 0L) {
+                        val due = policy.nextDueMs(now)
+                        uiPrefs.edit().putLong(key, due).apply()
+                        if (now < due) return@forEach
+                    } else if (now < last) {
+                        return@forEach
+                    }
                     val root = File(profile.serverDirectory).canonicalFile
                     if (!root.exists()) return@forEach
                     val status = serverManager.getStatus(profile.id)
@@ -3072,7 +3095,7 @@ private fun startRuntimeReconciliationLoop() {
                         "scheduled-backup",
                     )
                     if (result.success) {
-                        uiPrefs.edit().putLong(key, now).apply()
+                        uiPrefs.edit().putLong(key, policy.nextDueMs(System.currentTimeMillis())).apply()
                         withContext(Dispatchers.Main) {
                             if (_selectedServerId.value == profile.id) refreshBackups()
                             addActivity("Automatic backup completed", result.message, ActivityType.SUCCESS, profile.id)

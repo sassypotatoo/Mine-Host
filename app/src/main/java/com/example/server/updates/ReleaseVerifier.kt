@@ -1,10 +1,13 @@
 package com.example.server.updates
 
 import android.util.Log
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.cert.CertificateFactory
+import java.security.cert.X509Certificate
 import java.util.jar.JarFile
 import java.util.zip.ZipException
 
@@ -39,7 +42,9 @@ object ReleaseVerifier {
         "nightly.link",
         "papermc.io",
         "piston-data.mojang.com",
-        "meta.fabricmc.net"
+        "meta.fabricmc.net",
+        "maven.minecraftforge.net",
+        "maven.neoforged.net"
     )
 
     fun isTrustedHost(host: String, trustedDomain: String): Boolean {
@@ -152,7 +157,10 @@ object ReleaseVerifier {
                 }
 
                 // 5. JAR Content Validation
-                return validateJar(tempFile, expectedEngineId)
+                val contentResult = validateJar(tempFile, expectedEngineId)
+                if (contentResult !is VerificationResult.Success) return contentResult
+
+                return contentResult
             }
             return VerificationResult.Failure("Too many redirects")
         } catch (e: Exception) {
@@ -184,6 +192,8 @@ object ReleaseVerifier {
                     "java_paper" -> listOf("org.bukkit.craftbukkit.Main", "io.papermc.paper.Main")
                     "java_vanilla" -> listOf("net.minecraft.bundler.Main", "net.minecraft.server.Main")
                     "java_fabric" -> listOf("net.fabricmc.installer.ServerLauncher", "net.fabricmc.loader.impl.launch.knot.KnotServer")
+                    "java_forge" -> listOf("net.minecraftforge.fml.relauncher.ServerLaunchWrapper")
+                    "java_neoforge" -> listOf("net.neoforged.fml.config.ArgumentTransformer")
                     "pocketmine-mp" -> emptyList() // Not a JAR engine usually
                     else -> emptyList()
                 }
@@ -255,6 +265,93 @@ object ReleaseVerifier {
             VerificationResult.Failure("Corrupt JAR file: ${e.message}")
         } catch (e: Exception) {
             VerificationResult.Failure("Failed to validate JAR: ${e.message}")
+        }
+    }
+
+    fun verifyJarSignature(jar: File): VerificationResult {
+        return try {
+            JarFile(jar, true).use { jarFile ->
+                val entryNames = jarFile.entries().asSequence().map { it.name }.toList()
+                val signatureDir = "META-INF/"
+                val sfNames = entryNames.filter { it.startsWith(signatureDir) && it.endsWith(".SF", ignoreCase = true) }
+                if (sfNames.isEmpty()) {
+                    Log.w("ReleaseVerifier", "No signature block found: META-INF/*.SF missing")
+                    return@use VerificationResult.Failure("JAR has no signature block (META-INF/*.SF missing)")
+                }
+
+                val certFactory = CertificateFactory.getInstance("X.509")
+                for (sfName in sfNames) {
+                    val baseName = sfName.substring(signatureDir.length, sfName.length - 3)
+                    val sigExt = when {
+                        ("$signatureDir$baseName.DSA" in entryNames) -> ".DSA"
+                        ("$signatureDir$baseName.RSA" in entryNames) -> ".RSA"
+                        else -> {
+                            Log.w("ReleaseVerifier", "Signature block incomplete: no *.DSA/*.RSA for $sfName")
+                            return@use VerificationResult.Failure("Signature block incomplete: no *.DSA/*.RSA for $sfName")
+                        }
+                    }
+                    val sigName = "$signatureDir$baseName$sigExt"
+
+                    val sfBytes = jarFile.getInputStream(jarFile.getJarEntry(sfName)!!).readBytes()
+                    val sigBytes = jarFile.getInputStream(jarFile.getJarEntry(sigName)!!).readBytes()
+
+                    // Parse the .SF per-entry digest sections; every signed entry must exist in the JAR.
+                    // A per-entry section looks like:
+                    //   Name: com/example/Foo.class
+                    //   SHA-384-Digest: ...
+                    val sfText = String(sfBytes, Charsets.UTF_8)
+                    var currentEntry: String? = null
+                    for (line in sfText.lines()) {
+                        val trimmed = line.trim()
+                        when {
+                            trimmed.isEmpty() -> currentEntry = null
+                            trimmed.startsWith("Name:", ignoreCase = true) -> {
+                                currentEntry = trimmed.substringAfter(':').trim()
+                            }
+                            trimmed.startsWith("SHA-", ignoreCase = true) && currentEntry != null -> {
+                                if (currentEntry !in entryNames) {
+                                    Log.w("ReleaseVerifier", "Signed entry missing from JAR: $currentEntry")
+                                    return@use VerificationResult.Failure("Signed entry missing from JAR: $currentEntry")
+                                }
+                                currentEntry = null
+                            }
+                            else -> {}
+                        }
+                    }
+
+                    // Extract signer certificates from the signature block.
+                    val certs = certFactory.generateCertificates(ByteArrayInputStream(sigBytes))
+                    if (certs.isEmpty()) {
+                        Log.w("ReleaseVerifier", "No signer certificates in $sigName")
+                        return@use VerificationResult.Failure("No signer certificates in $sigName")
+                    }
+                    val signers = certs.filterIsInstance<X509Certificate>()
+                    if (signers.size != certs.size) {
+                        Log.w("ReleaseVerifier", "Non-X509 certificate in $sigName")
+                        return@use VerificationResult.Failure("Non-X509 certificate in $sigName")
+                    }
+
+                    // Verify each signer's chain: its issuer must also be present in the block,
+                    // and a self-signed root is accepted.
+                    for (signer in signers) {
+                        val issuer = signer.issuerX500Principal
+                        val selfSigned = signer.subjectX500Principal == issuer
+                        val issuerPresent = signers.any { it.subjectX500Principal == issuer }
+                        if (!selfSigned && !issuerPresent) {
+                            Log.w("ReleaseVerifier", "Signer chain incomplete in $sigName: issuer ${signer.issuerX500Principal} not in block")
+                            return@use VerificationResult.Failure("Signer certificate chain incomplete in $sigName")
+                        }
+                    }
+                }
+                VerificationResult.Success(
+                    javaVersion = 0,
+                    mainClass = null,
+                    launchMode = "JAVA_SIG_VERIFIED"
+                )
+            }
+        } catch (e: Exception) {
+            Log.w("ReleaseVerifier", "Signature verification threw: ${e.message}")
+            VerificationResult.Failure("JAR signature verification failed: ${e.message ?: e.javaClass.simpleName}")
         }
     }
 

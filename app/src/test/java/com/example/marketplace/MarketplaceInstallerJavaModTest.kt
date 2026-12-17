@@ -1,0 +1,213 @@
+package com.example.marketplace
+
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import io.mockk.any
+import io.mockk.every
+import io.mockk.mockk
+import com.example.data.OperationResult
+import okhttp3.MediaType
+import okhttp3.OkHttpClient
+import okhttp3.Response
+import okhttp3.ResponseBody
+import java.io.File
+import java.io.FileOutputStream
+import java.util.jar.JarEntry
+import java.util.jar.JarOutputStream
+import java.util.jar.Manifest
+
+/**
+ * Tests for JAVA_MOD signature gating in [MarketplaceInstaller.installJavaMod].
+ *
+ * These tests exercise the marketplace install path for a Java Edition mod: after the
+ * downloaded jar passes the catalog SHA-256 check (inside [withDownloadedItem]), the installer
+ * must call [ReleaseVerifier.verifyJarSignature] and fail the install when the jar is unsigned
+ * or has an incomplete signature block.
+ *
+ * Runs under Robolectric because [ReleaseVerifier] touches Android's `Log` API and because
+ * [MarketplaceInstaller] is constructed with an Android [Context]. CI-only — no local SDK.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [33])
+class MarketplaceInstallerJavaModTest {
+
+    private lateinit var tempDir: File
+    private lateinit var context: android.content.Context
+    private lateinit var http: OkHttpClient
+
+    @Before
+    fun setUp() {
+        tempDir = File(java.io.File(System.getProperty("java.io.tmpdir"), "marketplace-installer-javamod-${System.currentTimeMillis()}")).apply { mkdirs() }
+        context = mockk(relaxed = true)
+        http = mockk(relaxed = true)
+    }
+
+    @Test
+    fun unsignedJavaModFailsInstallation() {
+        val jar = buildJar(mapOf("com/example/Mod.class" to classBytes("Mod")))
+        val item = javaModItem(jar)
+        val installer = MarketplaceInstaller(context, http)
+
+        // The download returns the unsigned jar bytes.
+        every { http.newCall(any()).execute() } returns okResponse(jar.readBytes())
+
+        val request = requestContext(serverRoot = tempDir)
+        val result = installer.install(item, catalogOf(item), request)
+
+        assertFalse("Unsigned Java mod must not install", result is MarketplaceInstaller.Result.Success)
+        assertTrue("Unsigned Java mod must fail because its signature is not trusted",
+            result is MarketplaceInstaller.Result.Failure &&
+                result.message.contains("signature is not trusted"))
+    }
+
+    @Test
+    fun signedJavaModInstallsSuccessfully() {
+        val jar = buildJar(mapOf("com/example/Mod.class" to classBytes("Mod")))
+        signJar(jar)
+        val item = javaModItem(jar)
+        val installer = MarketplaceInstaller(context, http)
+
+        // The download returns the signed jar bytes.
+        every { http.newCall(any()).execute() } returns okResponse(jar.readBytes())
+
+        val request = requestContext(serverRoot = tempDir)
+        val result = installer.install(item, catalogOf(item), request)
+
+        assertTrue("Signed Java mod must install: $result", result is MarketplaceInstaller.Result.Success)
+    }
+
+    /* ---------------------------------------------------------------- fixtures */
+
+    private fun javaModItem(jar: File): MarketplaceItem {
+        val sha = sha256(jar)
+        return MarketplaceItem(
+            itemId = "test-java-mod",
+            category = MarketplaceCategory.JAVA_MOD,
+            name = "Test Mod",
+            author = "Test Author",
+            license = "MIT",
+            description = "A test java mod",
+            version = "1.0",
+            downloadUrl = "https://example.com/mod.jar",
+            sha256 = sha,
+            fileSize = jar.length(),
+            compatibility = mapOf("java_paper" to com.example.plugins.EngineCompatibility(
+                engineId = "java_paper",
+                state = com.example.plugins.CompatibilityState.COMPATIBLE,
+                engineVersionRange = "1.20.1",
+                minecraftVersionRange = "1.20.1",
+                javaRange = "17",
+                reason = null,
+            )),
+            minecraftVersions = listOf("1.20.1"),
+            dependencies = emptyList(),
+            conflicts = emptyList(),
+            previewImages = emptyList(),
+            installationInstructions = "Drop into mods/",
+            manifestPath = null,
+        )
+    }
+
+    private fun catalogOf(item: MarketplaceItem): MarketplaceCatalog =
+        MarketplaceCatalog(schemaVersion = 2, revision = "r1", generatedAt = null, items = listOf(item))
+
+    private fun requestContext(serverRoot: File): MarketplaceInstaller.RequestContext =
+        MarketplaceInstaller.RequestContext(
+            serverUuid = serverRoot.name,
+            engineId = "java_paper",
+            engineVersionId = "java_paper_1_20_1",
+            minecraftVersion = "1.20.1",
+            javaVersion = 17,
+            serverRoot = serverRoot,
+            createBackup = { reason -> OperationResult(true, "backed up") },
+            serverStopped = true,
+        )
+
+    /** Builds a JAR from `name -> bytes` entries, including an auto manifest. */
+    private fun buildJar(entries: Map<String, ByteArray>): File {
+        val jar = File(tempDir, "${entries.keys.first().replace('/', '_')}-${System.currentTimeMillis()}.jar")
+        JarOutputStream(FileOutputStream(jar), Manifest()).use { jos ->
+            jos.putNextEntry(JarEntry("META-INF/MANIFEST.MF"))
+            jos.write("Manifest-Version: 1.0\n".toByteArray())
+            jos.closeEntry()
+            for ((name, bytes) in entries) {
+                jos.putNextEntry(JarEntry(name))
+                jos.write(bytes)
+                jos.closeEntry()
+            }
+        }
+        return jar
+    }
+
+    private fun classBytes(simpleName: String): ByteArray =
+        byteArrayOf(
+            0xCA, 0xFE, 0xBA, 0xBE, // magic
+            0x00, 0x2D, // minor version 45
+            0x00, 0x2B, // major version 51 (Java 7)
+            0x00, 0x01 // constant pool count = 1
+        )
+
+    private fun okResponse(bodyBytes: ByteArray): okhttp3.Response {
+        val body = ResponseBody.create(MediaType.get("application/java-archive"), bodyBytes)
+        return okhttp3.Response.Builder()
+            .request(okhttp3.Request.Builder().url("https://example.com/mod.jar").build())
+            .code(200)
+            .protocol(okhttp3.Protocol.HTTP_1_1)
+            .message("OK")
+            .body(body)
+            .build()
+    }
+
+    private fun sha256(file: File): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(8192)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    /** Signs `jar` with a freshly generated self-signed keystore using jarsigner. */
+    private fun signJar(jar: File) {
+        val keystore = File(tempDir, "signing-${System.currentTimeMillis()}.jks")
+        val alias = "modsign"
+        runProcess(
+            "keytool",
+            "-genkeypair",
+            "-alias", alias,
+            "-keystore", keystore.absolutePath,
+            "-storepass", "teststore",
+            "-keypass", "testkey",
+            "-dname", "CN=Mod Test, O=Test",
+            "-keyalg", "RSA",
+            "-keysize", "2048",
+            "-validity", "365",
+        )
+        runProcess(
+            "jarsigner",
+            "-keystore", keystore.absolutePath,
+            "-storepass", "teststore",
+            "-keypass", "testkey",
+            "-signedjar", jar.absolutePath,
+            jar.absolutePath,
+            alias,
+        )
+    }
+
+    private fun runProcess(vararg args: String) {
+        val process = ProcessBuilder(*args).redirectErrorStream(true).start()
+        process.waitFor()
+        if (process.exitValue() != 0) {
+            throw IllegalStateException("Command ${args.joinToString(" ")} exited with code ${process.exitValue()}")
+        }
+    }
+}

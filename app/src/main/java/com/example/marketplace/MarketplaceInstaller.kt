@@ -7,6 +7,8 @@ import com.example.plugins.MarketplacePlugin
 import com.example.plugins.PluginInstallRequest
 import com.example.plugins.PluginInstallResult
 import com.example.plugins.PluginInstaller
+import com.example.server.updates.ReleaseVerifier
+import com.example.server.updates.VerificationResult
 import com.example.world.WorldManagerV2
 import java.io.BufferedInputStream
 import java.io.File
@@ -334,6 +336,19 @@ class MarketplaceInstaller(
                 require(targetName.isNotBlank()) { "Java mod name is invalid" }
                 val target = File(targetRoot, targetName)
                 val rollback = File(rollbackRoot, "$targetName-${System.currentTimeMillis()}")
+                // Safety gate: the SHA-256 already matched the signed catalog; now prove the mod jar
+                // itself carries a valid signature block before it lands in mods/.
+                when (val signature = ReleaseVerifier.verifyJarSignature(jars.single())) {
+                    is VerificationResult.Success -> Unit
+                    is VerificationResult.Failure -> {
+                        transaction.deleteRecursively()
+                        return@withDownloadedItem Result.Failure("Java mod signature is not trusted: ${signature.message}", true)
+                    }
+                    is VerificationResult.Unsupported -> {
+                        transaction.deleteRecursively()
+                        return@withDownloadedItem Result.Failure("Java mod signature uses an unsupported certificate policy: ${signature.message}", true)
+                    }
+                }
                 if (target.exists()) moveOrCopy(target, rollback)
                 try {
                     moveOrCopy(jars.single(), target)

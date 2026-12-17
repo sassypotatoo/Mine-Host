@@ -140,7 +140,7 @@ fun ServerNetworkAccessScreen(
                             text = "Stop",
                             icon = Icons.Outlined.StopCircle,
                             onClick = { viewModel.stopTunnel(serverId) },
-                            enabled = tunnelStatus != TunnelStatus.STOPPED,
+                            enabled = tunnelStatus != TunnelStatus.STOPPED && tunnelStatus != TunnelStatus.STOPPING && tunnelStatus != TunnelStatus.CONNECTING,
                             modifier = Modifier.weight(1f),
                             outlined = true,
                         )

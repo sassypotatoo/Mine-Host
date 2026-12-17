@@ -12,13 +12,33 @@ import org.json.JSONObject
  * only when its externally supplied SHA-256 matches and every item validates.
  */
 class MarketplaceCatalogRepository(private val context: Context) {
+    /** Where the catalog returned by [load] actually came from. */
+    enum class CatalogSource { CACHE, BUNDLED, NONE }
+
     private val cacheDir = File(context.filesDir, "marketplace-catalog").apply { mkdirs() }
     private val cachedCatalog = File(cacheDir, "catalog.json")
+
+    private var lastSource = CatalogSource.NONE
+    private var lastCatalog: MarketplaceCatalog? = null
+
+    /** Where the most recent [load] result came from. */
+    fun catalogSource(): CatalogSource = lastSource
+
+    /**
+     * True when the most recent [load] produced a catalog with no items, or no catalog at all.
+     * Distinguishes a bundled-empty catalog (source == BUNDLED, items empty) from a cache-miss
+     * (source == NONE, no cached or bundled catalog).
+     */
+    fun isCatalogEmpty(): Boolean = lastCatalog?.items?.isEmpty() ?: true
 
     fun load(): Result<MarketplaceCatalog> {
         if (cachedCatalog.isFile) {
             val cached = runCatching { parse(cachedCatalog.readText()) }
-            if (cached.isSuccess) return cached
+            if (cached.isSuccess) {
+                lastSource = CatalogSource.CACHE
+                lastCatalog = cached.getOrNull()
+                return cached
+            }
             val corrupt = File(cacheDir, "catalog.corrupt.${System.currentTimeMillis()}.json")
             runCatching { cachedCatalog.renameTo(corrupt) }
         }
@@ -27,6 +47,9 @@ class MarketplaceCatalogRepository(private val context: Context) {
                 .bufferedReader()
                 .use { it.readText() }
             parse(bundled)
+        }.also { result ->
+            lastSource = CatalogSource.BUNDLED
+            lastCatalog = result.getOrNull()
         }
     }
 

@@ -21,7 +21,7 @@ import java.net.Socket
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
-enum class TunnelStatus { STOPPED, STARTING, RUNNING, RECONNECTING, ERROR }
+enum class TunnelStatus { STOPPED, STARTING, CONNECTING, RUNNING, RECONNECTING, STOPPING, ERROR }
 
 data class FrpTunnelConfig(
     val serverId: String,
@@ -42,17 +42,25 @@ data class TunnelHealth(
 )
 
 /** Real per-server FRPC process owner. No relay or binary means no fake success. */
-class TunnelManager(private val context: Context, private val onLog: (String) -> Unit) {
+class TunnelManager(
+    private val context: Context,
+    private val onLog: (String) -> Unit,
+) {
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-    private val credentialStore = TunnelCredentialStore(context)
+    /** Credential store; replaceable in tests so they avoid the Android Keystore. */
+    internal var credentialStore: TunnelCredentialStore = TunnelCredentialStore(context)
     private val tunnelRoot = File(context.filesDir, "frp").apply { mkdirs() }
     private var process: Process? = null
     private var monitorJob: Job? = null
     private var logJob: Job? = null
     private var activeConfig: FrpTunnelConfig? = null
+    /** Set while an intentional graceful stop is in flight, so log capture does not fail() into ERROR. */
+    private var stopping = false
 
     private val _status = MutableStateFlow(TunnelStatus.STOPPED)
     val status: StateFlow<TunnelStatus> = _status.asStateFlow()
+    /** Hook for tests: replaces spawning a real frpc process with a controllable fake. */
+    var processBuilderStarter: (ProcessBuilder) -> Process = { it.start() }
     private val _publicAddress = MutableStateFlow("")
     val publicAddress: StateFlow<String> = _publicAddress.asStateFlow()
     private val _health = MutableStateFlow(TunnelHealth())
@@ -119,10 +127,11 @@ class TunnelManager(private val context: Context, private val onLog: (String) ->
             val builder = ProcessBuilder(binary.absolutePath, "-c", configFile.absolutePath)
                 .directory(tunnelRoot)
                 .redirectErrorStream(true)
-            process = builder.start()
+            process = processBuilderStarter(builder)
+            _status.value = TunnelStatus.CONNECTING
             startLogCapture(process!!, config, configFile)
             startMonitor(config)
-            val deadline = System.currentTimeMillis() + STARTUP_TIMEOUT_MS
+            val deadline = System.currentTimeMillis() + (startupTimeoutMsOverride ?: STARTUP_TIMEOUT_MS)
             while (System.currentTimeMillis() < deadline && process?.isAlive == true) {
                 when (_status.value) {
                     TunnelStatus.RUNNING -> {
@@ -149,10 +158,12 @@ class TunnelManager(private val context: Context, private val onLog: (String) ->
     }
 
     fun stopTunnel() {
-        monitorJob?.cancel()
-        logJob?.cancel()
         val current = process
         if (current?.isAlive == true) {
+            stopping = true
+            _status.value = TunnelStatus.STOPPING
+            monitorJob?.cancel()
+            logJob?.cancel()
             current.destroy()
             runCatching {
                 if (!current.waitForCompat(5, TimeUnit.SECONDS)) current.destroyForciblyCompat()
@@ -160,6 +171,7 @@ class TunnelManager(private val context: Context, private val onLog: (String) ->
         }
         process = null
         activeConfig = null
+        stopping = false
         _status.value = TunnelStatus.STOPPED
         _publicAddress.value = ""
         _health.value = TunnelHealth()
@@ -189,7 +201,9 @@ class TunnelManager(private val context: Context, private val onLog: (String) ->
             } finally {
                 configFile.delete()
                 val exit = runCatching { started.waitFor() }.getOrDefault(-1)
-                if (_status.value != TunnelStatus.STOPPED) fail("FRPC exited with code $exit")
+                if (!stopping && _status.value != TunnelStatus.STOPPED && _status.value != TunnelStatus.STOPPING) {
+                    fail("FRPC exited with code $exit")
+                }
             }
         }
     }
@@ -229,6 +243,7 @@ class TunnelManager(private val context: Context, private val onLog: (String) ->
     private fun escapeToml(value: String): String = value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "")
     private fun appendLog(line: String) { _logs.value = (_logs.value + line).takeLast(500) }
     private fun fail(message: String) {
+        if (_status.value == TunnelStatus.STOPPING) return
         _status.value = TunnelStatus.ERROR
         _health.value = _health.value.copy(processAlive = process?.isAlive == true, lastError = message, lastUpdatedAt = System.currentTimeMillis())
         onLog("[Tunnel] ERROR: $message")
@@ -259,7 +274,9 @@ class TunnelManager(private val context: Context, private val onLog: (String) ->
     }
 
     companion object {
-        private const val STARTUP_TIMEOUT_MS = 20_000L
+        const val STARTUP_TIMEOUT_MS = 20_000L
+        /** Overridable by tests in the same module to avoid waiting the full startup timeout. */
+        internal var startupTimeoutMsOverride: Long? = null
     }
 
 }

@@ -14,7 +14,7 @@ internal class TunnelCredentialStore(context: Context) {
     private val prefs = context.getSharedPreferences("minehost_tunnel_credentials", Context.MODE_PRIVATE)
     private val keyAlias = "minehost_frp_token_aes_v1"
 
-    fun saveToken(serverId: String, token: String) {
+    open fun saveToken(serverId: String, token: String) {
         if (token.isBlank()) {
             prefs.edit().remove("$serverId.iv").remove("$serverId.data").apply()
             return
@@ -28,7 +28,7 @@ internal class TunnelCredentialStore(context: Context) {
             .apply()
     }
 
-    fun readToken(serverId: String): String? = runCatching {
+    open fun readToken(serverId: String): String? = runCatching {
         val iv = prefs.getString("$serverId.iv", null)?.let { Base64.decode(it, Base64.NO_WRAP) } ?: return null
         val data = prefs.getString("$serverId.data", null)?.let { Base64.decode(it, Base64.NO_WRAP) } ?: return null
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
