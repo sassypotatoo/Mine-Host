@@ -37,10 +37,10 @@ object DatapackPaths {
         val world = resolveWorldDirectory(serverRoot, name)
         val worldRoot = when {
             world != null -> world
-            File(serverRoot, WORLDS_DIRECTORY).isDirectory -> File(serverRoot, WORLDS_DIRECTORY)
-            else -> serverRoot
+            File(serverRoot, WORLDS_DIRECTORY).isDirectory -> File(serverRoot, WORLDS_DIRECTORY, name)
+            else -> File(serverRoot, name)
         }
-        return File(worldRoot, "${name}/${Datapacks.DIRECTORY_NAME}")
+        return File(worldRoot, Datapacks.DIRECTORY_NAME)
     }
 
     /**

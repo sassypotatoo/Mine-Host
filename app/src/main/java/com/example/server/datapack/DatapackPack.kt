@@ -67,9 +67,19 @@ data class DatapackEntry(
     val enabled: Boolean,
     val lastModified: Long,
 ) {
-    /** User-facing name without the extension or the disabled suffix. */
+    /** User-facing name without the extension, the disabled suffix, and the MineHost brand prefix. */
     val displayName: String
-        get() = fileName.removeSuffix(".zip").removeSuffix(".disabled").removeSuffix(".")
+        get() {
+            var base = fileName
+            if (base.endsWith(Datapacks.DISABLED_SUFFIX, ignoreCase = true)) {
+                base = base.removeSuffix(Datapacks.DISABLED_SUFFIX, ignoreCase = true)
+            }
+            if (base.endsWith(Datapacks.ZIP_SUFFIX, ignoreCase = true)) {
+                base = base.removeSuffix(Datapacks.ZIP_SUFFIX, ignoreCase = true)
+            }
+            base = base.removeSuffix(".")
+            return base.removePrefix("MineHost")
+        }
 }
 
 /** Naming and defaults shared by the installer, the wizard and the tests. */
