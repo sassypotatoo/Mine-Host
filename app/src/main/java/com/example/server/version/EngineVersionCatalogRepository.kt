@@ -2,6 +2,7 @@ package com.example.server.version
 
 import android.content.Context
 import android.util.Log
+import com.example.BuildConfig
 import com.example.data.DynamicCatalog
 import com.example.data.StorageResult
 import com.example.server.updates.AtomicJsonFileStore
@@ -10,6 +11,7 @@ import com.example.server.updates.ReleaseVerifier
 import com.example.server.template.TemplateRegistry
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -17,6 +19,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.InputStreamReader
@@ -30,11 +33,44 @@ sealed class CatalogStatus {
     data class Error(val message: String) : CatalogStatus()
 }
 
+/** Outcome of a refresh of the published remote catalog index. */
+sealed class CatalogRefreshResult {
+    /** No index URL is configured for this build. */
+    object NotConfigured : CatalogRefreshResult()
+
+    /** A fresh-enough cached index was applied and no network call was made. */
+    data class Updated(
+        val acceptedEntryCount: Int,
+        val versionCount: Int,
+        val fromCache: Boolean,
+    ) : CatalogRefreshResult()
+
+    /** The index was fetched or read, but nothing in it survived validation. */
+    data class Failed(val message: String) : CatalogRefreshResult()
+}
+
 class EngineVersionCatalogRepository(private val context: Context) {
     private val moshi = Moshi.Builder().add(KotlinJsonAdapterFactory()).build()
     private val catalogAdapter = moshi.adapter(DynamicCatalog::class.java)
     private val catalogDir = File(context.filesDir, "version-catalog")
     private val dynamicCatalogStore = AtomicJsonFileStore(File(catalogDir, "verified_remote_versions.json"))
+
+    /**
+     * Cache of the last successfully fetched published index. Deliberately a separate
+     * store from [dynamicCatalogStore]: refreshRemoteCatalogIndex can read this but
+     * never writes promoted builds into it, and a failed fetch can never delete them.
+     */
+    private val remoteIndexCache = RemoteCatalogIndexCache(
+        AtomicJsonFileStore(File(catalogDir, "remote-index-cache/engine-index.json"))
+    )
+
+    /**
+     * Entries contributed by the published index, held in memory only. They are
+     * re-derived from the cache or the network on the next refresh, so they are never
+     * authoritative: promoted builds in [dynamicCatalogStore] always win an id conflict.
+     */
+    private var remoteIndexVersions: List<EngineVersion> = emptyList()
+
     private val catalogMutex = Mutex()
 
     private val _versions = MutableStateFlow<List<EngineVersion>>(emptyList())
@@ -45,6 +81,9 @@ class EngineVersionCatalogRepository(private val context: Context) {
 
     init {
         reloadRemoteCatalogue()
+        // Disk-only: a previously fetched index contributes immediately, with no
+        // network call in the Application path. Failure here is not fatal.
+        runCatching { loadCachedRemoteCatalogIndex() }
     }
 
     fun getAllVersions(): List<EngineVersion> = _versions.value
@@ -156,6 +195,138 @@ class EngineVersionCatalogRepository(private val context: Context) {
         return _versions.value.find { it.id == versionId }
     }
 
+    /** True when this build was compiled with a published catalog index location. */
+    fun isRemoteCatalogIndexConfigured(): Boolean =
+        BuildConfig.MINEHOST_ENGINE_CATALOG_INDEX_URL.isNotBlank()
+
+    /**
+     * Applies the last fetched index from disk without touching the network. Called at
+     * startup so an already-downloaded index still contributes before any refresh.
+     */
+    fun loadCachedRemoteCatalogIndex(now: Long = System.currentTimeMillis()): CatalogRefreshResult {
+        val snapshot = remoteIndexCache.read()
+            ?: return CatalogRefreshResult.Failed("No cached engine catalog index is available.")
+        if (snapshot.indexUrl.isNotBlank() &&
+            snapshot.indexUrl != BuildConfig.MINEHOST_ENGINE_CATALOG_INDEX_URL.trim()
+        ) {
+            return CatalogRefreshResult.Failed("Cached engine catalog index belongs to a different URL.")
+        }
+        if (!RemoteCatalogIndex.isCacheFresh(snapshot.fetchedAtMillis, now)) {
+            return CatalogRefreshResult.Failed("Cached engine catalog index is stale.")
+        }
+        return applyRemoteIndexBody(snapshot.body, fromCache = true)
+    }
+
+    /**
+     * Fetches the published index and merges it into the catalog.
+     *
+     * The merge is strictly additive and strictly gated:
+     *  - the index URL must be HTTPS on a domain [ReleaseVerifier] already trusts;
+     *  - only entries with a verifiable artifact policy survive
+     *    ([RemoteCatalogIndex.hasVerifiableArtifactPolicy]);
+     *  - every surviving entry is then validated by [parseCatalogJson], the same
+     *    code path the bundled catalog and promoted builds go through;
+     *  - promoted builds and the bundled catalog keep priority on an id conflict, so a
+     *    published index can add builds but never replace or remove one.
+     *
+     * A fetch failure falls back to the cached index; only a device that has neither
+     * gets a failure back. Cancellation is rethrown so structured concurrency holds.
+     */
+    suspend fun refreshRemoteCatalogIndex(
+        fetch: suspend (url: String, timeoutMs: Int) -> Result<String> =
+            { url, timeoutMs -> RemoteCatalogFetcher.fetch(url, timeoutMs) },
+        now: Long = System.currentTimeMillis(),
+    ): CatalogRefreshResult = withContext(Dispatchers.IO) {
+        val configuredUrl = BuildConfig.MINEHOST_ENGINE_CATALOG_INDEX_URL.trim()
+        if (configuredUrl.isEmpty()) {
+            return@withContext CatalogRefreshResult.NotConfigured
+        }
+        val locationError = RemoteCatalogIndex.validateIndexUrl(configuredUrl)
+        if (locationError != null) {
+            return@withContext CatalogRefreshResult.Failed(locationError)
+        }
+
+        val cached = remoteIndexCache.read()
+        val cacheIsForThisUrl = cached?.indexUrl == configuredUrl
+        if (cacheIsForThisUrl && RemoteCatalogIndex.isCacheFresh(cached!!.fetchedAtMillis, now)) {
+            return@withContext applyRemoteIndexBody(cached.body, fromCache = true)
+        }
+
+        val fetched = try {
+            fetch(configuredUrl, RemoteCatalogFetcher.DEFAULT_TIMEOUT_MS)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
+
+        fetched.fold(
+            onSuccess = { body ->
+                if (body.length > RemoteCatalogIndex.MAX_INDEX_BODY_BYTES) {
+                    return@fold CatalogRefreshResult.Failed(
+                        "Published catalog index exceeds " +
+                            "${RemoteCatalogIndex.MAX_INDEX_BODY_BYTES} bytes",
+                    )
+                }
+                remoteIndexCache.write(configuredUrl, now, body)
+                applyRemoteIndexBody(body, fromCache = false)
+            },
+            onFailure = { error ->
+                if (cacheIsForThisUrl) {
+                    return@fold applyRemoteIndexBody(cached!!.body, fromCache = true)
+                }
+                CatalogRefreshResult.Failed(
+                    "Published catalog index fetch failed: ${error.message ?: "unknown error"}",
+                )
+            },
+        )
+    }
+
+    /**
+     * Validates an index body and installs the surviving entries into the catalog.
+     * Returns how many entries were accepted and how many survived full entry validation.
+     */
+    private fun applyRemoteIndexBody(
+        body: String,
+        fromCache: Boolean,
+    ): CatalogRefreshResult {
+        val parsed = RemoteCatalogIndex.parseIndexBody(body)
+
+        // Artifact-policy gate: a published index may only contribute builds MineHost
+        // can verify when it installs them.
+        val accepted = parsed.entries.filter { RemoteCatalogIndex.hasVerifiableArtifactPolicy(it) }
+
+        parsed.rejected.forEach { rejection ->
+            if (rejection.id.isEmpty()) {
+                Log.w("CatalogRepository", "Published catalog index: ${rejection.reason}")
+            } else {
+                Log.w("CatalogRepository", "Published catalog index rejected ${rejection.id}: ${rejection.reason}")
+            }
+        }
+
+        val versions = if (accepted.isEmpty()) {
+            emptyList()
+        } else {
+            val wrapper = JSONObject().apply { put("versions", JSONArray(accepted)) }
+            // Full entry validation, identical to the bundled and promoted paths.
+            parseCatalogJson(wrapper.toString(), CatalogOrigin.DYNAMIC)
+        }
+
+        remoteIndexVersions = versions
+        reloadRemoteCatalogue()
+
+        if (versions.isEmpty()) {
+            val reason = parsed.rejected.firstOrNull()?.reason
+                ?: "Published catalog index has no entries with a verifiable artifact policy"
+            return CatalogRefreshResult.Failed(reason)
+        }
+        return CatalogRefreshResult.Updated(
+            acceptedEntryCount = accepted.size,
+            versionCount = versions.size,
+            fromCache = fromCache,
+        )
+    }
+
     fun getDefaultVersion(engineId: String): EngineVersion? {
         val engineVersions = getVersionsForEngine(engineId)
         return engineVersions.find { it.recommended && it.available }
@@ -169,14 +340,27 @@ class EngineVersionCatalogRepository(private val context: Context) {
     fun reloadRemoteCatalogue() {
         _status.value = CatalogStatus.Loading
         val static = loadStaticCatalog()
-        val remote = loadRemoteCatalog()
-        
-        val merged = mergeVersions(static, remote)
+        val localDynamic = loadRemoteCatalog()
+        val publishedIndex = remoteIndexVersions
+
+        val merged = mergeVersions(static, localDynamic, publishedIndex)
         _versions.value = merged
         _status.value = CatalogStatus.Success
     }
 
-    private fun mergeVersions(static: List<EngineVersion>, remote: List<EngineVersion>): List<EngineVersion> {
+    /**
+     * Merges the three catalog tiers.
+     *
+     * Priority order is fixed: bundled catalog, then locally promoted builds, then the
+     * published index. The index only fills ids nothing else claims; an id it shares
+     * with a higher tier pointing at a different URL is dropped rather than silently
+     * replacing that build.
+     */
+    private fun mergeVersions(
+        static: List<EngineVersion>,
+        localDynamic: List<EngineVersion>,
+        publishedIndex: List<EngineVersion>,
+    ): List<EngineVersion> {
         val result = mutableListOf<EngineVersion>()
         val seenIds = mutableSetOf<String>()
 
@@ -190,8 +374,8 @@ class EngineVersionCatalogRepository(private val context: Context) {
             seenIds.add(v.id)
         }
 
-        // 2. Remote versions
-        for (v in remote) {
+        // 2. Locally promoted versions (written only by promoteRelease)
+        for (v in localDynamic) {
             if (seenIds.contains(v.id)) {
                 val existing = result.find { it.id == v.id }
                 if (existing?.downloadUrl == v.downloadUrl) {
@@ -205,7 +389,24 @@ class EngineVersionCatalogRepository(private val context: Context) {
             seenIds.add(v.id)
         }
 
-        // 3. Final validation: Only one recommended per engine
+        // 3. Published index entries: gap-filling only
+        for (v in publishedIndex) {
+            if (seenIds.contains(v.id)) {
+                val existing = result.find { it.id == v.id }
+                if (existing?.downloadUrl == v.downloadUrl) {
+                    continue
+                }
+                Log.i(
+                    "CatalogRepository",
+                    "Published index entry ${v.id} was not added: a bundled or promoted build already claims that id.",
+                )
+                continue
+            }
+            result.add(v)
+            seenIds.add(v.id)
+        }
+
+        // 4. Final validation: Only one recommended per engine
         val finalResult = mutableListOf<EngineVersion>()
         val recommendedEngines = mutableSetOf<String>()
         

@@ -40,6 +40,18 @@ val mineHostAppLinksHost = configuredNonBlankValue(
     "minehost.app",
 )
 
+// HTTPS location of a published engine-catalog index: a JSON document
+// ({"versions": [...]}) listing extra engine builds MineHost may offer on top of
+// its bundled catalog. Optional and empty by default, so a build with no index
+// configured simply never fetches one. When set, the host must be a domain
+// ReleaseVerifier already trusts (github.com, raw.githubusercontent.com,
+// objects.githubusercontent.com and the other engine publishers), and every
+// entry still has to pass artifact SHA-256 verification before it is installable.
+val mineHostEngineCatalogIndexUrl = configuredNonBlankValue(
+    "MINEHOST_ENGINE_CATALOG_INDEX_URL",
+    "",
+)
+
 val parsedAuthRedirectUri = URI(mineHostAuthRedirectUri)
 val authRedirectScheme = requireNotNull(
     parsedAuthRedirectUri.scheme?.takeIf(String::isNotBlank)
@@ -84,6 +96,13 @@ android {
         manifestPlaceholders["referralScheme"] = "minehost"
 
         buildConfigField("String", "PAPERMC_CONTACT", "\"$paperMcContact\"")
+        // Empty unless MINEHOST_ENGINE_CATALOG_INDEX_URL is supplied to the build.
+        // EngineVersionCatalogRepository.isRemoteCatalogIndexConfigured() gates on it.
+        buildConfigField(
+            "String",
+            "MINEHOST_ENGINE_CATALOG_INDEX_URL",
+            "\"$mineHostEngineCatalogIndexUrl\"",
+        )
         buildConfigField(
             "String",
             "MINEHOST_APP_LINKS_HOST",

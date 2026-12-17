@@ -10,6 +10,7 @@ import com.example.data.StorageResult
 import com.example.server.version.EngineVersion
 import com.example.server.version.VersionSourceType
 import com.example.server.version.LaunchMode
+import com.example.server.version.RemoteCatalogFetcher
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.Types
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
@@ -230,6 +231,25 @@ class EngineUpdateRepository(
             val knownIds = (currentReleases.map { it.sourceId } + baselineIds).toSet()
 
             withContext(Dispatchers.IO) {
+                // Tier 2.2b: refresh the published catalog index additively. A failure
+                // here is not a release-check failure - the index only ever contributes
+                // extra verifiable builds, so the sources below still report on their own.
+                val engineCatalog = catalogRepository
+                if (engineCatalog != null && engineCatalog.isRemoteCatalogIndexConfigured()) {
+                    runCatching {
+                        engineCatalog.refreshRemoteCatalogIndex(
+                            fetch = { url, timeoutMs ->
+                                RemoteCatalogFetcher.fetch(url, timeoutMs)
+                            },
+                        )
+                    }.onFailure { error ->
+                        Log.w(
+                            "EngineUpdateRepository",
+                            "Published catalog index refresh failed: ${error.message}",
+                        )
+                    }
+                }
+
                 for (source in sources) {
                     val result = try {
                         source.checkReleases(knownIds)
