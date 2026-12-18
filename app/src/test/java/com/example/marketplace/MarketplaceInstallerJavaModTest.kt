@@ -7,14 +7,13 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import io.mockk.any
 import io.mockk.every
 import io.mockk.mockk
 import com.example.data.OperationResult
-import okhttp3.MediaType
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Response
-import okhttp3.ResponseBody
+import okhttp3.ResponseBody.Companion.toResponseBody
 import java.io.File
 import java.io.FileOutputStream
 import java.util.jar.JarEntry
@@ -42,7 +41,7 @@ class MarketplaceInstallerJavaModTest {
 
     @Before
     fun setUp() {
-        tempDir = File(java.io.File(System.getProperty("java.io.tmpdir"), "marketplace-installer-javamod-${System.currentTimeMillis()}")).apply { mkdirs() }
+        tempDir = File(System.getProperty("java.io.tmpdir"), "marketplace-installer-javamod-${System.currentTimeMillis()}").apply { mkdirs() }
         context = mockk(relaxed = true)
         http = mockk(relaxed = true)
     }
@@ -96,6 +95,8 @@ class MarketplaceInstallerJavaModTest {
             downloadUrl = "https://example.com/mod.jar",
             sha256 = sha,
             fileSize = jar.length(),
+            seedValue = null,
+            worldType = null,
             compatibility = mapOf("java_paper" to com.example.plugins.EngineCompatibility(
                 engineId = "java_paper",
                 state = com.example.plugins.CompatibilityState.COMPATIBLE,
@@ -146,14 +147,14 @@ class MarketplaceInstallerJavaModTest {
 
     private fun classBytes(simpleName: String): ByteArray =
         byteArrayOf(
-            0xCA, 0xFE, 0xBA, 0xBE, // magic
+            0xCA.toByte(), 0xFE.toByte(), 0xBA.toByte(), 0xBE.toByte(), // magic
             0x00, 0x2D, // minor version 45
             0x00, 0x2B, // major version 51 (Java 7)
             0x00, 0x01 // constant pool count = 1
         )
 
     private fun okResponse(bodyBytes: ByteArray): okhttp3.Response {
-        val body = ResponseBody.create(MediaType.get("application/java-archive"), bodyBytes)
+        val body = bodyBytes.toResponseBody("application/java-archive".toMediaType())
         return okhttp3.Response.Builder()
             .request(okhttp3.Request.Builder().url("https://example.com/mod.jar").build())
             .code(200)

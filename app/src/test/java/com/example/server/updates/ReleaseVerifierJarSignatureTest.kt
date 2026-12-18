@@ -33,7 +33,7 @@ class ReleaseVerifierJarSignatureTest {
 
     @Before
     fun setUp() {
-        tempDir = File(java.io.File(System.getProperty("java.io.tmpdir"), "release-verifier-jar-sig-${System.currentTimeMillis()}")).apply { mkdirs() }
+        tempDir = File(System.getProperty("java.io.tmpdir"), "release-verifier-jar-sig-${System.currentTimeMillis()}").apply { mkdirs() }
         keystore = File(tempDir, "test-keystore.jks")
         keyAlias = "minehost-test"
         generateKeystore()
@@ -54,7 +54,7 @@ class ReleaseVerifierJarSignatureTest {
         val jar = buildJar(mapOf("com/example/Foo.class" to classBytes("Foo")))
         signJar(jar)
         val result = ReleaseVerifier.verifyJarSignature(jar)
-        assertTrue("Signed JAR must pass signature verification: ${result.message}",
+        assertTrue("Signed JAR must pass signature verification: $result",
             result is ReleaseVerifier.VerificationResult.Success)
     }
 
@@ -113,7 +113,7 @@ class ReleaseVerifierJarSignatureTest {
         // A minimal, valid class file for `com.example.<simpleName>` (magic + minor/major + empty
         // constant pool, no methods/fields/interfaces — enough to satisfy the .class presence check).
         return byteArrayOf(
-            0xCA, 0xFE, 0xBA, 0xBE, // magic
+            0xCA.toByte(), 0xFE.toByte(), 0xBA.toByte(), 0xBE.toByte(), // magic
             0x00, 0x2D, // minor version 45
             0x00, 0x2B, // major version 51 (Java 7)
             0x00, 0x01 // constant pool count = 1
