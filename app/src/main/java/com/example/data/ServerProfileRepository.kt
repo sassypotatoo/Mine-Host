@@ -216,6 +216,16 @@ class ServerProfileRepository(
                     motd = changes.motd ?: current.motd,
                     iconStyle = changes.iconStyle ?: current.iconStyle,
                     backupSchedule = changes.backupSchedule ?: current.backupSchedule,
+                    viewDistance = changes.viewDistance ?: current.viewDistance,
+                    simulationDistance = changes.simulationDistance ?: current.simulationDistance,
+                    hardcore = changes.hardcore ?: current.hardcore,
+                    whitelistEnabled = changes.whitelistEnabled ?: current.whitelistEnabled,
+                    whitelistEntries = changes.whitelistEntries ?: current.whitelistEntries,
+                    scheduledTasks = changes.scheduledTasks ?: current.scheduledTasks,
+                    javaStartFlags = changes.javaStartFlags ?: current.javaStartFlags,
+                    javaProgramArgs = changes.javaProgramArgs ?: current.javaProgramArgs,
+                    customJarPath = changes.customJarPath ?: current.customJarPath,
+                    gameRules = changes.gameRules ?: current.gameRules,
                 )
 
                 val profileDir = File(current.serverDirectory).canonicalFile
@@ -515,6 +525,16 @@ class ServerProfileRepository(
             motd = obj.optString("motd").takeIf(String::isNotBlank),
             iconStyle = obj.optString("iconStyle").takeIf(String::isNotBlank),
             backupSchedule = SchedulePolicy.fromJson(obj.optJSONObject("backupSchedule")),
+            viewDistance = if (obj.isNull("viewDistance")) null else obj.optInt("viewDistance").takeIf { it > 0 },
+            simulationDistance = if (obj.isNull("simulationDistance")) null else obj.optInt("simulationDistance").takeIf { it > 0 },
+            hardcore = obj.optBoolean("hardcore", false),
+            whitelistEnabled = obj.optBoolean("whitelistEnabled", false),
+            whitelistEntries = obj.optString("whitelistEntries").takeIf(String::isNotBlank),
+            scheduledTasks = obj.optString("scheduledTasks").takeIf(String::isNotBlank),
+            javaStartFlags = obj.optString("javaStartFlags").takeIf(String::isNotBlank),
+            javaProgramArgs = obj.optString("javaProgramArgs").takeIf(String::isNotBlank),
+            customJarPath = obj.optString("customJarPath").takeIf(String::isNotBlank),
+            gameRules = obj.optString("gameRules").takeIf(String::isNotBlank),
         )
     }
 
@@ -572,6 +592,16 @@ class ServerProfileRepository(
         put("motd", profile.motd)
         put("iconStyle", profile.iconStyle)
         put("backupSchedule", profile.backupSchedule.toJson())
+        put("viewDistance", profile.viewDistance)
+        put("simulationDistance", profile.simulationDistance)
+        put("hardcore", profile.hardcore)
+        put("whitelistEnabled", profile.whitelistEnabled)
+        put("whitelistEntries", profile.whitelistEntries)
+        put("scheduledTasks", profile.scheduledTasks)
+        put("javaStartFlags", profile.javaStartFlags)
+        put("javaProgramArgs", profile.javaProgramArgs)
+        put("customJarPath", profile.customJarPath)
+        put("gameRules", profile.gameRules)
         profile.resolvedIdentity?.let { put("resolvedIdentity", serializeResolvedIdentity(it)) }
     }
 

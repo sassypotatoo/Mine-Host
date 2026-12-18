@@ -60,6 +60,16 @@ data class ServerProfile(
     val motd: String? = null,
     val iconStyle: String? = null,
     val backupSchedule: SchedulePolicy = SchedulePolicy.DEFAULT,
+    val viewDistance: Int? = null,
+    val simulationDistance: Int? = null,
+    val hardcore: Boolean = false,
+    val whitelistEnabled: Boolean = false,
+    val whitelistEntries: String? = null,
+    val scheduledTasks: String? = null,
+    val javaStartFlags: String? = null,
+    val javaProgramArgs: String? = null,
+    val customJarPath: String? = null,
+    val gameRules: String? = null,
 ) {
     fun toJson(): String {
         val obj = JSONObject().apply {
@@ -96,6 +106,16 @@ data class ServerProfile(
             put("motd", motd)
             put("iconStyle", iconStyle)
             put("backupSchedule", backupSchedule.toJson())
+            put("viewDistance", viewDistance)
+            put("simulationDistance", simulationDistance)
+            put("hardcore", hardcore)
+            put("whitelistEnabled", whitelistEnabled)
+            put("whitelistEntries", whitelistEntries)
+            put("scheduledTasks", scheduledTasks)
+            put("javaStartFlags", javaStartFlags)
+            put("javaProgramArgs", javaProgramArgs)
+            put("customJarPath", customJarPath)
+            put("gameRules", gameRules)
             resolvedIdentity?.let { identity ->
                 put("resolvedIdentity", JSONObject().apply {
                     put("resolvedBuildNumber", identity.resolvedBuildNumber)
@@ -210,4 +230,14 @@ data class ServerProfileChanges(
     val motd: String? = null,
     val iconStyle: String? = null,
     val backupSchedule: SchedulePolicy? = null,
+    val viewDistance: Int? = null,
+    val simulationDistance: Int? = null,
+    val hardcore: Boolean? = null,
+    val whitelistEnabled: Boolean? = null,
+    val whitelistEntries: String? = null,
+    val scheduledTasks: String? = null,
+    val javaStartFlags: String? = null,
+    val javaProgramArgs: String? = null,
+    val customJarPath: String? = null,
+    val gameRules: String? = null,
 )
