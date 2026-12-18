@@ -113,15 +113,16 @@ class ReleaseVerifierJarSignatureTest {
         )
     }
 
-    /** Generates a JKS keystore with a self-signed key pair for signing test JARs. */
+    /** Generates a keystore with a self-signed key pair for signing test JARs. */
     private fun generateKeystore() {
+        // No -keypass: the default PKCS12 keystore type does not support a key password
+        // differing from the store password; one password protects both.
         runBlockingProcess(
             "keytool",
             "-genkeypair",
             "-alias", keyAlias,
             "-keystore", keystore.absolutePath,
             "-storepass", "teststore",
-            "-keypass", "testkey",
             "-dname", "CN=MineHost Test, O=Test",
             "-keyalg", "RSA",
             "-keysize", "2048",
@@ -137,7 +138,6 @@ class ReleaseVerifierJarSignatureTest {
             "jarsigner",
             "-keystore", keystore.absolutePath,
             "-storepass", "teststore",
-            "-keypass", "testkey",
             jar.absolutePath,
             keyAlias,
         )

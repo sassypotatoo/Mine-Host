@@ -194,13 +194,15 @@ class MarketplaceInstallerJavaModTest {
     private fun signJar(jar: File) {
         val keystore = File(tempDir, "signing-${System.currentTimeMillis()}.jks")
         val alias = "modsign"
+        // No -keypass: the default PKCS12 keystore type does not support a key password
+        // that differs from the store password (keytool silently ignores it, and jarsigner
+        // then cannot recover the private key). One password protects both.
         runProcess(
             "keytool",
             "-genkeypair",
             "-alias", alias,
             "-keystore", keystore.absolutePath,
             "-storepass", "teststore",
-            "-keypass", "testkey",
             "-dname", "CN=Mod Test, O=Test",
             "-keyalg", "RSA",
             "-keysize", "2048",
@@ -212,7 +214,6 @@ class MarketplaceInstallerJavaModTest {
             "jarsigner",
             "-keystore", keystore.absolutePath,
             "-storepass", "teststore",
-            "-keypass", "testkey",
             jar.absolutePath,
             alias,
         )
