@@ -13,6 +13,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -252,7 +253,7 @@ class ServerProfileB1FieldsTest {
         val file = File(serversDir, "atomic-profile.json")
         AtomicJsonFileStore(file).save(profile.toJson())
 
-        val obj = JSONObject(File(file).readText())
+        val obj = JSONObject(file.readText())
         assertTrue(obj.getBoolean("whitelistEnabled"))
         assertEquals("-Xmx1G", obj.getString("javaStartFlags"))
     }
