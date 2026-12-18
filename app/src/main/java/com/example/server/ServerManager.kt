@@ -555,6 +555,11 @@ class ServerManager(
         }
     }
 
+    /** Emits a console line (e.g. from a scheduled task) into the live log stream for a server. */
+    fun emitConsoleLine(serverId: String, line: String) {
+        emitLog(serverId, "scheduler", line)
+    }
+
     fun sendCommand(command: String) {
         selectedProfile()?.id?.let { sendCommand(it, command) }
     }

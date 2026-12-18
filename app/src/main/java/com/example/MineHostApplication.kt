@@ -1,6 +1,15 @@
 package com.example
 
 import android.app.Application
+import java.io.File
+import com.example.backup.BackupManagerV2
+import com.example.data.ServerProfile
+import com.example.data.ServerProfileRepository
+import com.example.server.players.PlayerStateProvider
+import com.example.server.ServerManager
+import com.example.server.ServerStatus
+import com.example.server.isBlocking
+import com.example.server.scheduling.TaskScheduler
 import com.example.server.updates.EngineUpdateRepository
 import com.example.server.version.EngineVersionCatalogRepository
 import com.example.auth.SupabaseAuthManager
@@ -12,8 +21,6 @@ import com.example.marketplace.MarketplaceCatalogRepository
 import com.example.marketplace.MarketplaceInstaller
 import com.example.referral.ReferralStore
 import com.example.tutorial.TutorialStore
-import com.example.data.ServerProfileRepository
-import com.example.server.ServerManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -41,6 +48,82 @@ class MineHostApplication : Application() {
         ServerManager(this, catalogRepository).apply {
             setProfileRepositoryProvider { profileRepository.profiles.value }
         }
+    }
+
+    /** Owns the Anvil-ported scheduled-task execution engine (port batch B3). */
+    val taskScheduler: TaskScheduler by lazy {
+        TaskScheduler(
+            context = this,
+            scope = applicationScope,
+            callbacks = object : TaskScheduler.TaskSchedulerCallbacks {
+                override fun onLog(serverId: String, message: String) {
+                    // Anvil routed console lines to its n4/b console sink. MineHost exposes
+                    // them through ServerManager's public log stream.
+                    serverManager.emitConsoleLine(serverId, message)
+                }
+
+                override fun sendCommand(serverId: String, command: String) {
+                    serverManager.sendCommand(serverId, command)
+                }
+
+                override fun restartServer(serverId: String) {
+                    serverManager.restartServer(serverId)
+                }
+
+                override suspend fun createBackup(serverId: String) {
+                    // Anvil's LiveBackup job (save-off → zip → upload to Google Drive → save-on)
+                    // is adapted to MineHost's local consistent-save + BackupManagerV2 route.
+                    val profile = profileRepository.profiles.value.firstOrNull { it.id == serverId }
+                        ?: return
+                    val serverRoot = File(profile.serverDirectory).canonicalFile
+                    if (!serverRoot.exists()) return
+
+                    // Request an authoritative save when online, matching ScheduledBackupWorker.
+                    val status = serverManager.getStatus(serverId)
+                    if (status == ServerStatus.ONLINE) {
+                        val saved = serverManager.requestConsistentSave(serverId)
+                        if (saved.isFailure) return
+                    } else if (status.isBlocking()) {
+                        return
+                    }
+
+                    val metadata = BackupManagerV2.Metadata(
+                        serverUuid = profile.id,
+                        engineId = profile.engineId,
+                        engineVersionId = profile.engineVersionId,
+                        javaVersion = catalogRepository
+                            .findVersion(profile.engineVersionId)?.runtimeJavaVersion ?: 17,
+                        levelName = profile.levelName,
+                    )
+                    val result = BackupManagerV2(serverRoot).create(metadata, "scheduled")
+                    if (!result.success) {
+                        // Surface the failure to the console rather than silently swallowing it.
+                        serverManager.emitConsoleLine(serverId, "[Anvil] Scheduled backup failed: ${result.message}")
+                    }
+                }
+
+                override fun getProfiles(): List<ServerProfile> =
+                    profileRepository.profiles.value
+
+                override fun getServerStatus(serverId: String): ServerStatus =
+                    serverManager.getStatus(serverId)
+
+                override fun getPlayerCount(serverId: String): Int? {
+                    val state = PlayerStateProvider.getState(serverId).value
+                    return if (state.isTrackingAvailable) state.onlineNames.size else null
+                }
+
+                override fun getServerStartedAt(serverId: String): Long? =
+                    serverManager.getStartedAtMillis(serverId)
+
+                override fun supportsSaveAll(serverId: String): Boolean =
+                    serverManager.getStatus(serverId) == ServerStatus.ONLINE
+
+                override fun supportsBackup(serverId: String): Boolean = true
+
+                override fun isLegacyTellraw(serverId: String): Boolean = false
+            },
+        )
     }
 
     val authManager: SupabaseAuthManager by lazy { SupabaseAuthManager(this) }
@@ -82,7 +165,16 @@ class MineHostApplication : Application() {
         // Initialize long-lived repositories without coupling them to an Activity.
         serverManager
         authManager
-        applicationScope.launch { profileRepository.loadProfiles() }
+        // Load profiles, then start the scheduled-task engine.
+        applicationScope.launch {
+            profileRepository.loadProfiles()
+            taskScheduler.start()
+        }
+    }
+
+    override fun onTerminate() {
+        super.onTerminate()
+        taskScheduler.stop()
     }
 
     private fun migratePreferences() {
