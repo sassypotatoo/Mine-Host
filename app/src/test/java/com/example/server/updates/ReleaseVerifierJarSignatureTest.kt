@@ -131,12 +131,13 @@ class ReleaseVerifierJarSignatureTest {
 
     /** Signs `jar` with the generated keystore using jarsigner (SHA256withRSA). */
     private fun signJar(jar: File) {
+        // No -signedjar: jarsigner signs in place (it rejects -signedjar whose output
+        // path equals the input path).
         runBlockingProcess(
             "jarsigner",
             "-keystore", keystore.absolutePath,
             "-storepass", "teststore",
             "-keypass", "testkey",
-            "-signedjar", jar.absolutePath,
             jar.absolutePath,
             keyAlias,
         )
@@ -144,9 +145,12 @@ class ReleaseVerifierJarSignatureTest {
 
     private fun runBlockingProcess(vararg args: String) {
         val process = ProcessBuilder(*args).redirectErrorStream(true).start()
+        val output = process.inputStream.bufferedReader().readText()
         process.waitFor()
         if (process.exitValue() != 0) {
-            throw IllegalStateException("Command ${args.joinToString(" ")} exited with code ${process.exitValue()}")
+            throw IllegalStateException(
+                "Command ${args.joinToString(" ")} exited with code ${process.exitValue()}: $output"
+            )
         }
     }
 }

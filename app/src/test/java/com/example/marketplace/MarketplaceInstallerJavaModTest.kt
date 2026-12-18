@@ -49,11 +49,13 @@ class MarketplaceInstallerJavaModTest {
     @Test
     fun unsignedJavaModFailsInstallation() {
         val jar = buildJar(mapOf("com/example/Mod.class" to classBytes("Mod")))
-        val item = javaModItem(jar)
+        // The installer downloads a ZIP archive that contains exactly one .jar at its root.
+        val wrapper = zipOf(jar)
+        val item = javaModItem(wrapper)
         val installer = MarketplaceInstaller(context, http)
 
-        // The download returns the unsigned jar bytes.
-        every { http.newCall(any()).execute() } returns okResponse(jar.readBytes())
+        // The download returns the unsigned archive bytes.
+        every { http.newCall(any()).execute() } returns okResponse(wrapper.readBytes())
 
         val request = requestContext(serverRoot = tempDir)
         val result = installer.install(item, catalogOf(item), request)
@@ -68,11 +70,12 @@ class MarketplaceInstallerJavaModTest {
     fun signedJavaModInstallsSuccessfully() {
         val jar = buildJar(mapOf("com/example/Mod.class" to classBytes("Mod")))
         signJar(jar)
-        val item = javaModItem(jar)
+        val wrapper = zipOf(jar)
+        val item = javaModItem(wrapper)
         val installer = MarketplaceInstaller(context, http)
 
-        // The download returns the signed jar bytes.
-        every { http.newCall(any()).execute() } returns okResponse(jar.readBytes())
+        // The download returns the signed archive bytes.
+        every { http.newCall(any()).execute() } returns okResponse(wrapper.readBytes())
 
         val request = requestContext(serverRoot = tempDir)
         val result = installer.install(item, catalogOf(item), request)
@@ -82,8 +85,8 @@ class MarketplaceInstallerJavaModTest {
 
     /* ---------------------------------------------------------------- fixtures */
 
-    private fun javaModItem(jar: File): MarketplaceItem {
-        val sha = sha256(jar)
+    private fun javaModItem(archive: File): MarketplaceItem {
+        val sha = sha256(archive)
         return MarketplaceItem(
             itemId = "test-java-mod",
             category = MarketplaceCategory.JAVA_MOD,
@@ -94,7 +97,7 @@ class MarketplaceInstallerJavaModTest {
             version = "1.0",
             downloadUrl = "https://example.com/mod.jar",
             sha256 = sha,
-            fileSize = jar.length(),
+            fileSize = archive.length(),
             seedValue = null,
             worldType = null,
             compatibility = mapOf("java_paper" to com.example.plugins.EngineCompatibility(
@@ -128,6 +131,17 @@ class MarketplaceInstallerJavaModTest {
             createBackup = { reason -> OperationResult(true, "backed up") },
             serverStopped = true,
         )
+
+    /** Wraps a JAR in a ZIP archive whose sole entry is that JAR at the root. */
+    private fun zipOf(jar: File): File {
+        val wrapper = File(tempDir, "wrapper-${jar.name}")
+        java.util.zip.ZipOutputStream(FileOutputStream(wrapper)).use { zos ->
+            zos.putNextEntry(java.util.zip.ZipEntry(jar.name))
+            zos.write(jar.readBytes())
+            zos.closeEntry()
+        }
+        return wrapper
+    }
 
     /** Builds a JAR from `name -> bytes` entries, including an auto manifest. */
     private fun buildJar(entries: Map<String, ByteArray>): File {
@@ -192,12 +206,13 @@ class MarketplaceInstallerJavaModTest {
             "-keysize", "2048",
             "-validity", "365",
         )
+        // No -signedjar: jarsigner signs the jar in place (it rejects -signedjar when
+        // the output path equals the input path).
         runProcess(
             "jarsigner",
             "-keystore", keystore.absolutePath,
             "-storepass", "teststore",
             "-keypass", "testkey",
-            "-signedjar", jar.absolutePath,
             jar.absolutePath,
             alias,
         )
@@ -205,9 +220,12 @@ class MarketplaceInstallerJavaModTest {
 
     private fun runProcess(vararg args: String) {
         val process = ProcessBuilder(*args).redirectErrorStream(true).start()
+        val output = process.inputStream.bufferedReader().readText()
         process.waitFor()
         if (process.exitValue() != 0) {
-            throw IllegalStateException("Command ${args.joinToString(" ")} exited with code ${process.exitValue()}")
+            throw IllegalStateException(
+                "Command ${args.joinToString(" ")} exited with code ${process.exitValue()}: $output"
+            )
         }
     }
 }
