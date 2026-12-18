@@ -10,7 +10,7 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-internal class TunnelCredentialStore(context: Context) {
+internal open class TunnelCredentialStore(context: Context) {
     private val prefs = context.getSharedPreferences("minehost_tunnel_credentials", Context.MODE_PRIVATE)
     private val keyAlias = "minehost_frp_token_aes_v1"
 

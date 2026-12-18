@@ -5,14 +5,16 @@ import androidx.test.core.app.ApplicationProvider
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.async
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.runBlocking
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.PipedInputStream
 import java.io.PipedOutputStream
 import java.nio.charset.StandardCharsets
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -27,6 +29,7 @@ class TunnelManagerTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
     private lateinit var manager: TunnelManager
+    private val openStreams = mutableListOf<PipedOutputStream>()
 
     private val config = FrpTunnelConfig(
         serverId = "srv-1",
@@ -40,34 +43,59 @@ class TunnelManagerTest {
     /** Credential store that avoids the Android Keystore, which Robolectric does not provide. */
     private class FakeCredentialStore(context: Context) : TunnelCredentialStore(context) {
         private val tokens = mutableMapOf<String, String>()
-        override fun saveToken(serverId: String, token: String) {
-            tokens[serverId] = token
-        }
+        override fun saveToken(serverId: String, token: String) { tokens[serverId] = token }
         override fun readToken(serverId: String): String? = tokens[serverId]
     }
 
     @Before
     fun setup() {
-        // Provide a fake, executable FRPC binary so startTunnel passes its pre-flight validation.
+        // Provide a fake, executable FRPC binary so startTunnel passes pre-flight validation.
         val tunnelRoot = File(context.filesDir, "frp").apply { mkdirs() }
         File(tunnelRoot, "frpc-arm64").apply {
             createNewFile()
             setExecutable(true)
         }
-
+        TunnelManager.startupTimeoutMsOverride = 5_000L
         manager = TunnelManager(context) { }
-        // Never hit the real Android Keystore in unit tests.
         manager.credentialStore = FakeCredentialStore(context)
-        // Default: spawn a real process; tests override with a fake.
         manager.processBuilderStarter = { it.start() }
     }
 
+    @After
+    fun tearDown() {
+        openStreams.forEach { runCatching { it.close() } }
+        openStreams.clear()
+        runCatching { manager.close() }
+        TunnelManager.startupTimeoutMsOverride = null
+    }
+
+    /** Fake process whose stream hits EOF immediately — safe for failure scenarios only. */
     private fun fakeProcess(vararg lines: String): Process {
         val process = mockk<Process>(relaxed = true)
-        val payload = lines.joinToString("\n") { it }
-        every { process.inputStream } returns ByteArrayInputStream(payload.toByteArray(StandardCharsets.UTF_8))
+        val payload = lines.joinToString("\n")
+        every { process.inputStream } returns
+            ByteArrayInputStream(payload.toByteArray(StandardCharsets.UTF_8))
         every { process.isAlive } returns true
         return process
+    }
+
+    /**
+     * Fake process backed by a pipe that stays open until tearDown.
+     * Prevents the EOF → finally → fail() race that would flip RUNNING to ERROR.
+     */
+    private fun fakeProcessWithPipe(): Pair<Process, PipedOutputStream> {
+        val input = PipedInputStream()
+        val output = PipedOutputStream(input)
+        openStreams.add(output)
+        val process = mockk<Process>(relaxed = true)
+        every { process.inputStream } returns input
+        every { process.isAlive } returns true
+        return process to output
+    }
+
+    private fun PipedOutputStream.writeLine(line: String) {
+        write("$line\n".toByteArray(StandardCharsets.UTF_8))
+        flush()
     }
 
     private fun waitForStatus(target: TunnelStatus, timeoutMillis: Long = 5000) {
@@ -76,16 +104,24 @@ class TunnelManagerTest {
             if (manager.status.value == target) return
             Thread.sleep(20)
         }
-        throw AssertionError("Timed out waiting for $target, current status is ${manager.status.value}")
+        throw AssertionError(
+            "Timed out waiting for $target, current status is ${manager.status.value}"
+        )
     }
+
+    // ── STOPPED → STARTING → RUNNING ──────────────────────────────────────
 
     @Test
     fun stoppedToStartingToRunningOnSuccessfulLogin() = runBlocking {
-        manager.processBuilderStarter = { fakeProcess("login to server success") }
+        val (process, output) = fakeProcessWithPipe()
+        manager.processBuilderStarter = { process }
+        output.writeLine("login to server success")
 
         assertTrue(manager.startTunnel(config))
         assertEquals(TunnelStatus.RUNNING, manager.status.value)
     }
+
+    // ── STARTING → ERROR ──────────────────────────────────────────────────
 
     @Test
     fun startingToErrorOnLoginFailed() = runBlocking {
@@ -107,68 +143,72 @@ class TunnelManagerTest {
     fun startingToErrorOnProcessExitBeforeReady() = runBlocking {
         val process = mockk<Process>(relaxed = true)
         every { process.isAlive } returns false
+        // Empty stream so the log coroutine hits EOF instead of spinning on a mock.
+        every { process.inputStream } returns ByteArrayInputStream(ByteArray(0))
         manager.processBuilderStarter = { process }
 
         assertFalse(manager.startTunnel(config))
         assertEquals(TunnelStatus.ERROR, manager.status.value)
     }
 
+    // ── Graceful stop: STOPPING observed before STOPPED ───────────────────
+
     @Test
     fun stoppingObservedBeforeStoppedDuringGracefulStop() = runBlocking {
-        manager.processBuilderStarter = { fakeProcess("login to server success") }
+        val stopLatch = CountDownLatch(1)
+        val (process, output) = fakeProcessWithPipe()
+        // Hold stopTunnel inside process.waitFor(timeout, unit) so STOPPING stays visible.
+        every { process.waitFor(any<Long>(), any()) } answers {
+            stopLatch.await(5, TimeUnit.SECONDS)
+            true
+        }
+        manager.processBuilderStarter = { process }
+        output.writeLine("login to server success")
         assertTrue(manager.startTunnel(config))
         assertEquals(TunnelStatus.RUNNING, manager.status.value)
 
-        val statuses = mutableListOf<TunnelStatus>()
-        val collector = async {
-            manager.status.onEach { statuses.add(it) }.first { it == TunnelStatus.STOPPED }
-        }
-        manager.stopTunnel()
-        collector.await()
+        // stopTunnel() is synchronous; run it on a background thread so the test
+        // thread can observe STOPPING before the latch releases it to STOPPED.
+        val stopThread = thread { manager.stopTunnel() }
+        waitForStatus(TunnelStatus.STOPPING)
+        stopLatch.countDown()
+        stopThread.join(5000)
 
-        assertTrue(statuses.contains(TunnelStatus.STOPPING))
-        assertEquals(TunnelStatus.STOPPED, statuses.lastOrNull())
-        assertFalse(statuses.contains(TunnelStatus.ERROR))
+        assertEquals(TunnelStatus.STOPPED, manager.status.value)
     }
 
     @Test
     fun gracefulStopDoesNotLeaveError() = runBlocking {
-        manager.processBuilderStarter = { fakeProcess("login to server success") }
+        val (process, output) = fakeProcessWithPipe()
+        manager.processBuilderStarter = { process }
+        output.writeLine("login to server success")
         assertTrue(manager.startTunnel(config))
+
         manager.stopTunnel()
 
         assertEquals(TunnelStatus.STOPPED, manager.status.value)
         assertNotEquals(TunnelStatus.ERROR, manager.status.value)
     }
 
+    // ── RUNNING → RECONNECTING → ERROR (exit path) ────────────────────────
+
     @Test
     fun runningToReconnectingThenErrorOnFailure() = runBlocking {
-        val input = PipedInputStream()
-        val output = PipedOutputStream(input)
-        val process = mockk<Process>(relaxed = true)
-        every { process.inputStream } returns input
-        every { process.isAlive } returns true
+        val (process, output) = fakeProcessWithPipe()
         manager.processBuilderStarter = { process }
 
         val start = async { manager.startTunnel(config) }
-        // First confirm login so startTunnel leaves CONNECTING and returns RUNNING.
-        output.write("login to server success\n".toByteArray(StandardCharsets.UTF_8))
-        output.flush()
+        output.writeLine("login to server success")
         waitForStatus(TunnelStatus.RUNNING)
         assertTrue(start.await())
 
-        // A reconnect line moves RUNNING -> RECONNECTING.
-        output.write("reconnecting to peer\n".toByteArray(StandardCharsets.UTF_8))
-        output.flush()
+        output.writeLine("reconnecting to peer")
         waitForStatus(TunnelStatus.RECONNECTING)
         assertEquals(TunnelStatus.RECONNECTING, manager.status.value)
 
-        // A subsequent failed login moves RECONNECTING -> ERROR (an exit path).
-        output.write("login to server failed\n".toByteArray(StandardCharsets.UTF_8))
-        output.flush()
+        // A subsequent failure is an exit path out of RECONNECTING.
+        output.writeLine("login to server failed")
         waitForStatus(TunnelStatus.ERROR)
         assertEquals(TunnelStatus.ERROR, manager.status.value)
-
-        output.close()
     }
 }
