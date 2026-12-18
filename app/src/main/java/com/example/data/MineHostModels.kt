@@ -109,6 +109,8 @@ data class ServerSettingsState(
     val serverName: String = "",
     val maxPlayers: Int = 10,
     val viewDistance: Int = 10,
+    val simulationDistance: Int = 10,
+    val hardcore: Boolean = false,
     val port: Int = 19132,
     val memoryMb: Int = 600,
     val onlineMode: Boolean = true,

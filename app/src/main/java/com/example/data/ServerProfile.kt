@@ -70,6 +70,7 @@ data class ServerProfile(
     val javaProgramArgs: String? = null,
     val customJarPath: String? = null,
     val gameRules: String? = null,
+    val jreVersion: String? = null,
 ) {
     fun toJson(): String {
         val obj = JSONObject().apply {
@@ -116,6 +117,7 @@ data class ServerProfile(
             put("javaProgramArgs", javaProgramArgs)
             put("customJarPath", customJarPath)
             put("gameRules", gameRules)
+            put("jreVersion", jreVersion)
             resolvedIdentity?.let { identity ->
                 put("resolvedIdentity", JSONObject().apply {
                     put("resolvedBuildNumber", identity.resolvedBuildNumber)
@@ -240,4 +242,5 @@ data class ServerProfileChanges(
     val javaProgramArgs: String? = null,
     val customJarPath: String? = null,
     val gameRules: String? = null,
+    val jreVersion: String? = null,
 )

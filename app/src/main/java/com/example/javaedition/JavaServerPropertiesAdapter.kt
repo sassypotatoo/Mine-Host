@@ -16,7 +16,11 @@ object JavaServerPropertiesAdapter {
         gameMode: String = "survival",
         difficulty: String = "easy",
         maxPlayers: Int = 20,
-        motd: String = "A MineHost Java Server"
+        motd: String = "A MineHost Java Server",
+        viewDistance: Int? = null,
+        simulationDistance: Int? = null,
+        hardcore: Boolean = false,
+        whitelistEnabled: Boolean = false
     ) {
         val propsFile = File(serverDir, "server.properties")
         val properties = Properties()
@@ -55,7 +59,13 @@ object JavaServerPropertiesAdapter {
 
         properties.setProperty("max-players", maxPlayers.coerceIn(1, 100).toString())
         properties.setProperty("motd", motd.ifBlank { "A MineHost Java Server" })
-        
+
+        // Profile-driven launch-time values (explicit overwrite, unlike defaults)
+        viewDistance?.let { properties.setProperty("view-distance", it.toString()) }
+        simulationDistance?.let { properties.setProperty("simulation-distance", it.toString()) }
+        properties.setProperty("hardcore", hardcore.toString())
+        properties.setProperty("white-list", whitelistEnabled.toString())
+
         // Defaults for safe operation
         properties.remove("xbox-auth")
         if (!properties.containsKey("enable-status")) properties.setProperty("enable-status", "true")

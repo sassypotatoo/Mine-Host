@@ -226,6 +226,7 @@ class ServerProfileRepository(
                     javaProgramArgs = changes.javaProgramArgs ?: current.javaProgramArgs,
                     customJarPath = changes.customJarPath ?: current.customJarPath,
                     gameRules = changes.gameRules ?: current.gameRules,
+                    jreVersion = changes.jreVersion ?: current.jreVersion,
                 )
 
                 val profileDir = File(current.serverDirectory).canonicalFile
@@ -535,6 +536,7 @@ class ServerProfileRepository(
             javaProgramArgs = obj.optString("javaProgramArgs").takeIf(String::isNotBlank),
             customJarPath = obj.optString("customJarPath").takeIf(String::isNotBlank),
             gameRules = obj.optString("gameRules").takeIf(String::isNotBlank),
+            jreVersion = obj.optString("jreVersion").takeIf(String::isNotBlank),
         )
     }
 
@@ -602,6 +604,7 @@ class ServerProfileRepository(
         put("javaProgramArgs", profile.javaProgramArgs)
         put("customJarPath", profile.customJarPath)
         put("gameRules", profile.gameRules)
+        put("jreVersion", profile.jreVersion)
         profile.resolvedIdentity?.let { put("resolvedIdentity", serializeResolvedIdentity(it)) }
     }
 

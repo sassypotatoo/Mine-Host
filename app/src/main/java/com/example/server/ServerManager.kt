@@ -456,6 +456,14 @@ class ServerManager(
                 maxPlayers = profile.maxPlayers,
                 motd = profile.name,
                 worldAdapterEnabled = profile.worldAdapterEnabled,
+                viewDistance = profile.viewDistance,
+                simulationDistance = profile.simulationDistance,
+                hardcore = profile.hardcore,
+                whitelistEnabled = profile.whitelistEnabled,
+                javaStartFlags = profile.javaStartFlags,
+                javaProgramArgs = profile.javaProgramArgs,
+                customJarPath = profile.customJarPath,
+                jreVersion = profile.jreVersion,
             )
 
             val engine = ServerFactory.createEngine(

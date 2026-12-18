@@ -83,6 +83,7 @@ class ServerProfileB1FieldsTest {
             javaProgramArgs = "--nogui",
             customJarPath = "/servers/custom/server.jar",
             gameRules = "{\"doDaylightCycle\":false}",
+            jreVersion = "21",
         )
         repository.updateProfile(profile.id, ServerProfileChanges(
             viewDistance = profile.viewDistance,
@@ -95,6 +96,7 @@ class ServerProfileB1FieldsTest {
             javaProgramArgs = profile.javaProgramArgs,
             customJarPath = profile.customJarPath,
             gameRules = profile.gameRules,
+            jreVersion = profile.jreVersion,
         )).getOrThrow()
 
         val reloaded = newRepository()
@@ -111,6 +113,7 @@ class ServerProfileB1FieldsTest {
         assertEquals("--nogui", restored.javaProgramArgs)
         assertEquals("/servers/custom/server.jar", restored.customJarPath)
         assertEquals("{\"doDaylightCycle\":false}", restored.gameRules)
+        assertEquals("21", restored.jreVersion)
     }
 
     @Test
@@ -133,6 +136,7 @@ class ServerProfileB1FieldsTest {
         assertNull(restored.javaProgramArgs)
         assertNull(restored.customJarPath)
         assertNull(restored.gameRules)
+        assertNull(restored.jreVersion)
     }
 
     @Test

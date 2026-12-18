@@ -34,6 +34,16 @@ class PaperEngine(
     override fun getEngineId(): String = "java_paper"
 
     override fun getRequiredJavaMajor(): Int {
+        // B4b: respect the profile's jreVersion override when present.
+        val override = serverConfig.jreVersion?.trim()
+        if (!override.isNullOrBlank()) {
+            val major = override.toIntOrNull()
+                ?: override.removePrefix("jre").toIntOrNull()
+                ?: override.removePrefix("java").toIntOrNull()
+            if (major != null && major in SUPPORTED_JRE_MAJORS) {
+                return major
+            }
+        }
         return PaperResolver.determineRequiredJavaMajor(minecraftVersion)
     }
 

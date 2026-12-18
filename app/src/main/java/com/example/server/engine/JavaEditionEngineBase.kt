@@ -19,6 +19,7 @@ import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.util.Properties
+import com.example.server.JavaRuntimeManager
 
 abstract class JavaEditionEngineBase(
     context: Context,
@@ -100,7 +101,11 @@ abstract class JavaEditionEngineBase(
             gameMode = serverConfig.gameMode,
             difficulty = serverConfig.difficulty,
             maxPlayers = serverConfig.maxPlayers,
-            motd = serverConfig.motd
+            motd = serverConfig.motd,
+            viewDistance = serverConfig.viewDistance,
+            simulationDistance = serverConfig.simulationDistance,
+            hardcore = serverConfig.hardcore,
+            whitelistEnabled = serverConfig.whitelistEnabled
         )
         onLog("[Config] Java server.properties committed successfully.")
     }
@@ -108,6 +113,81 @@ abstract class JavaEditionEngineBase(
     override fun onProcessStartedHook(session: ServerProcessSession) {
         super.onProcessStartedHook(session)
         startJavaStatusProbeLoop(session)
+    }
+
+    // ── B4b: Launch-time profile overrides (Anvil ServerData parity) ──────
+
+    /**
+     * Anvil: `jreVersion` selects the Java runtime. MineHost supports {17, 21, 25}.
+     * Falls back to the engine version's runtimeJavaVersion if the override is
+     * absent or unrecognised — runtime integrity verification still applies.
+     */
+    override fun getRequiredJavaMajor(): Int {
+        val override = serverConfig.jreVersion?.trim()
+        if (!override.isNullOrBlank()) {
+            val major = override.toIntOrNull()
+                ?: override.removePrefix("jre").toIntOrNull()
+                ?: override.removePrefix("java").toIntOrNull()
+            if (major != null && major in SUPPORTED_JRE_MAJORS) {
+                return major
+            }
+            onLog("[Runtime] Ignoring unsupported jreVersion override '$override'; using engine default.")
+        }
+        return super.getRequiredJavaMajor()
+    }
+
+    /**
+     * Anvil: `javaStartFlags` are user-supplied JVM flags tokenised on whitespace.
+     * They are appended after the built-in G1/Aikar-style preset (deduped by the
+     * JVM itself — last flag wins for conflicting options).
+     */
+    override fun additionalJvmArguments(): List<String> {
+        val flags = serverConfig.javaStartFlags?.trim() ?: return emptyList()
+        if (flags.isEmpty()) return emptyList()
+        return flags.split(WHITESPACE_REGEX)
+            .filter { it.isNotBlank() }
+            .also {
+                if (it.isNotEmpty()) {
+                    onLog("[Launch] Applying ${it.size} user JVM flag(s) from javaStartFlags.")
+                }
+            }
+    }
+
+    /**
+     * Anvil: `javaProgramArgs` are appended after `-jar <jar>` as program arguments.
+     * Tokenised on whitespace (same as javaStartFlags).
+     */
+    override fun additionalApplicationArguments(): List<String> {
+        val args = serverConfig.javaProgramArgs?.trim() ?: return emptyList()
+        if (args.isEmpty()) return emptyList()
+        return args.split(WHITESPACE_REGEX)
+            .filter { it.isNotBlank() }
+            .also {
+                if (it.isNotEmpty()) {
+                    onLog("[Launch] Applying ${it.size} program argument(s) from javaProgramArgs.")
+                }
+            }
+    }
+
+    /**
+     * Anvil: `customJarPath` overrides the engine JAR used at launch.
+     * The path may be absolute or relative to the server directory.
+     * Falls back to the provisioned engine JAR if the custom path is absent
+     * or does not exist.
+     */
+    override suspend fun onPrepareWorldAndLaunchJar(serverJar: File): File {
+        val customPath = serverConfig.customJarPath?.trim()
+        if (!customPath.isNullOrBlank()) {
+            val customFile = File(customPath).let {
+                if (it.isAbsolute) it else File(serverDir, customPath)
+            }.canonicalFile
+            if (customFile.isFile && customFile.length() > 0L) {
+                onLog("[Launch] Using custom JAR: ${customFile.absolutePath}")
+                return customFile
+            }
+            onLog("[Launch] customJarPath '$customPath' not found or empty; using provisioned engine JAR.")
+        }
+        return super.onPrepareWorldAndLaunchJar(serverJar)
     }
 
     protected open fun startJavaStatusProbeLoop(session: ServerProcessSession) {
@@ -213,5 +293,11 @@ abstract class JavaEditionEngineBase(
             onlinePlayers = ping.onlinePlayers,
             maxPlayers = ping.maxPlayers
         )
+    }
+
+    companion object {
+        /** Matches [JavaRuntimeManager.SUPPORTED_RUNTIME_MAJORS]. */
+        protected val SUPPORTED_JRE_MAJORS = JavaRuntimeManager.SUPPORTED_RUNTIME_MAJORS
+        private val WHITESPACE_REGEX = Regex("\\s+")
     }
 }

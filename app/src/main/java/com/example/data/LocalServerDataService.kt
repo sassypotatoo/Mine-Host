@@ -268,6 +268,8 @@ class LocalServerDataService(
             whitelistEnabled = p.getProperty("white-list", "off").equals("on", true) || p.getProperty("white-list", "false").toBoolean() || p.getProperty("white-list", "off").equals("true", true),
             onlineMode = onlineModeVal,
             viewDistance = p.getProperty("view-distance", "8").toIntOrNull()?.coerceIn(2, 32) ?: 8,
+            simulationDistance = p.getProperty("simulation-distance", "8").toIntOrNull()?.coerceIn(2, 32) ?: 8,
+            hardcore = p.getProperty("hardcore", "false").toBoolean(),
             port = p.getProperty("server-port", if (isJava) "25565" else "19132").toIntOrNull()?.coerceIn(1024, 65535) ?: (if (isJava) 25565 else 19132),
             levelName = p.getProperty("level-name", "world").ifBlank { "world" }
         )
@@ -283,16 +285,19 @@ class LocalServerDataService(
         p["difficulty"] = settings.difficulty
         p["max-players"] = settings.maxPlayers.toString()
         p["view-distance"] = settings.viewDistance.toString()
+        p["simulation-distance"] = settings.simulationDistance.toString()
         p["server-port"] = settings.port.toString()
         p["server-ip"] = "0.0.0.0"
         p["level-name"] = settings.levelName
         if (isJava) {
             p["white-list"] = if (settings.whitelistEnabled) "true" else "false"
             p["online-mode"] = if (settings.onlineMode) "true" else "false"
+            p["hardcore"] = if (settings.hardcore) "true" else "false"
             p.remove("xbox-auth")
         } else {
             p["white-list"] = if (settings.whitelistEnabled) "on" else "off"
             p["xbox-auth"] = if (settings.onlineMode) "on" else "off"
+            p.remove("hardcore")
         }
         return runCatching {
             file.parentFile?.mkdirs()
