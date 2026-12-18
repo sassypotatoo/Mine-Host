@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import java.io.ByteArrayInputStream
@@ -197,7 +198,10 @@ class TunnelManagerTest {
         val (process, output) = fakeProcessWithPipe()
         manager.processBuilderStarter = { process }
 
-        val start = async { manager.startTunnel(config) }
+        // runBlocking is a single-threaded event loop and waitForStatus busy-waits with
+        // Thread.sleep, so a plain async here would never be scheduled. Start the tunnel
+        // on the IO dispatcher so it runs concurrently with the status polling below.
+        val start = async(Dispatchers.IO) { manager.startTunnel(config) }
         output.writeLine("login to server success")
         waitForStatus(TunnelStatus.RUNNING)
         assertTrue(start.await())

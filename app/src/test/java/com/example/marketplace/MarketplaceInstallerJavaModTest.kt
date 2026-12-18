@@ -132,10 +132,9 @@ class MarketplaceInstallerJavaModTest {
     /** Builds a JAR from `name -> bytes` entries, including an auto manifest. */
     private fun buildJar(entries: Map<String, ByteArray>): File {
         val jar = File(tempDir, "${entries.keys.first().replace('/', '_')}-${System.currentTimeMillis()}.jar")
+        // The Manifest constructor argument already writes META-INF/MANIFEST.MF as the
+        // first entry; writing it again here would throw "duplicate entry".
         JarOutputStream(FileOutputStream(jar), Manifest()).use { jos ->
-            jos.putNextEntry(JarEntry("META-INF/MANIFEST.MF"))
-            jos.write("Manifest-Version: 1.0\n".toByteArray())
-            jos.closeEntry()
             for ((name, bytes) in entries) {
                 jos.putNextEntry(JarEntry(name))
                 jos.write(bytes)

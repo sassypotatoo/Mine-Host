@@ -62,10 +62,8 @@ class ReleaseVerifierJarSignatureTest {
     fun jarWithIncompleteSignatureBlockFails() {
         // A JAR with a .SF file but no matching .DSA/.RSA must fail.
         val jar = File(tempDir, "incomplete.jar")
+        // Manifest is written by the constructor; adding it again would be a duplicate entry.
         JarOutputStream(FileOutputStream(jar), java.util.jar.Manifest()).use { jos ->
-            jos.putNextEntry(JarEntry("META-INF/MANIFEST.MF"))
-            jos.write("Manifest-Version: 1.0\n".toByteArray())
-            jos.closeEntry()
             jos.putNextEntry(JarEntry("META-INF/example.SF"))
             jos.write("Signature-Version: 1.0\nSHA1-Digest-Manifest: abc\n\n".toByteArray())
             jos.closeEntry()
@@ -83,9 +81,7 @@ class ReleaseVerifierJarSignatureTest {
         // validation, never reaching signature verification.
         val jar = File(tempDir, "noclass.jar")
         JarOutputStream(FileOutputStream(jar), java.util.jar.Manifest()).use { jos ->
-            jos.putNextEntry(JarEntry("META-INF/MANIFEST.MF"))
-            jos.write("Manifest-Version: 1.0\n".toByteArray())
-            jos.closeEntry()
+            // Constructor-written manifest only; no class entries at all.
         }
         val result = ReleaseVerifier.verifyJarSignature(jar)
         assertFalse("Class-less JAR must fail", result is ReleaseVerifier.VerificationResult.Success)
@@ -97,9 +93,6 @@ class ReleaseVerifierJarSignatureTest {
     private fun buildJar(entries: Map<String, ByteArray>): File {
         val jar = File(tempDir, "${entries.keys.first().replace('/', '_')}-${System.currentTimeMillis()}.jar")
         JarOutputStream(FileOutputStream(jar), java.util.jar.Manifest()).use { jos ->
-            jos.putNextEntry(JarEntry("META-INF/MANIFEST.MF"))
-            jos.write("Manifest-Version: 1.0\n".toByteArray())
-            jos.closeEntry()
             for ((name, bytes) in entries) {
                 jos.putNextEntry(JarEntry(name))
                 jos.write(bytes)

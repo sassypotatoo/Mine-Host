@@ -58,8 +58,14 @@ class ReleaseVerifierTrustedDomainTest {
     fun publisherSubdomainsAreTrustedButOnlyBeneathAPublisher() {
         assertTrue(ReleaseVerifier.isAnyTrustedHost("api.papermc.io"))
         assertTrue(ReleaseVerifier.isAnyTrustedHost("cdn.meta.fabricmc.net"))
-        assertTrue(ReleaseVerifier.isAnyTrustedHost("files.minecraftforge.net"))
-        assertTrue(ReleaseVerifier.isAnyTrustedHost("repo.neoforged.net"))
+        assertTrue(ReleaseVerifier.isAnyTrustedHost("api.papermc.io"))
+        assertTrue(ReleaseVerifier.isAnyTrustedHost("cdn.meta.fabricmc.net"))
+        // Siblings of a listed host are NOT subdomains of it: files.minecraftforge.net
+        // sits beside maven.minecraftforge.net under the unlisted minecraftforge.net
+        // apex, and repo.neoforged.net beside maven.neoforged.net under neoforged.net.
+        // Only the listed maven hosts (and hosts beneath them) are trusted.
+        assertFalse(ReleaseVerifier.isAnyTrustedHost("files.minecraftforge.net"))
+        assertFalse(ReleaseVerifier.isAnyTrustedHost("repo.neoforged.net"))
         // A trailing dot is a valid FQDN spelling of the same host.
         assertTrue(ReleaseVerifier.isAnyTrustedHost("github.com."))
         // Suffix matching must be on a label boundary, not inside a name.
@@ -103,8 +109,10 @@ class ReleaseVerifierTrustedDomainTest {
         // A genuine subdomain of the domain being asked about.
         assertTrue(ReleaseVerifier.isTrustedHost("api.papermc.io", "papermc.io"))
         assertTrue(ReleaseVerifier.isTrustedHost("cdn.meta.fabricmc.net", "meta.fabricmc.net"))
-        assertTrue(ReleaseVerifier.isTrustedHost("files.minecraftforge.net", "maven.minecraftforge.net"))
-        assertTrue(ReleaseVerifier.isTrustedHost("repo.neoforged.net", "maven.neoforged.net"))
+        // Sibling hosts share only the unlisted apex (minecraftforge.net /
+        // neoforged.net); the listed maven host does not vouch for its siblings.
+        assertFalse(ReleaseVerifier.isTrustedHost("files.minecraftforge.net", "maven.minecraftforge.net"))
+        assertFalse(ReleaseVerifier.isTrustedHost("repo.neoforged.net", "maven.neoforged.net"))
         // Matching is on a label boundary: a host that merely ends with the same
         // letters is not a subdomain and must not inherit the domain's trust.
         assertFalse(ReleaseVerifier.isTrustedHost("notgithub.com", "github.com"))
