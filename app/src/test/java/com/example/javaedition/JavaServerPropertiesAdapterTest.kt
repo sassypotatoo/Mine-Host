@@ -73,6 +73,12 @@ class JavaServerPropertiesAdapterTest {
             FileInputStream(propsFile).use { load(it) }
         }
 
+        assertEquals("keep-me", props.getProperty("custom-paper-key"))
+        assertEquals("true", props.getProperty("online-mode"))
+        assertEquals(null, props.getProperty("xbox-auth"))
+        assertEquals("25565", props.getProperty("server-port"))
+    }
+
     @Test
     fun testB4ProfileDrivenFields() {
         val serverDir = tempFolder.newFolder("java_server_b4")
