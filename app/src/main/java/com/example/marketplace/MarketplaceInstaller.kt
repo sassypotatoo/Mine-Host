@@ -8,7 +8,7 @@ import com.example.plugins.PluginInstallRequest
 import com.example.plugins.PluginInstallResult
 import com.example.plugins.PluginInstaller
 import com.example.server.updates.ReleaseVerifier
-import com.example.server.updates.VerificationResult
+import com.example.server.updates.ReleaseVerifier.VerificationResult
 import com.example.world.WorldManagerV2
 import java.io.BufferedInputStream
 import java.io.File

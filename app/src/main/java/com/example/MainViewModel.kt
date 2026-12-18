@@ -45,6 +45,7 @@ import com.example.performance.ServerOptimizationManager
 import com.example.performance.DeviceHealthMonitor
 import com.example.performance.DeviceHealthSnapshot
 import com.example.marketplace.MarketplaceCatalog
+import com.example.marketplace.MarketplaceCatalogRepository
 import com.example.marketplace.MarketplaceItem
 import com.example.marketplace.MarketplaceInstaller
 import com.example.tunnel.FrpTunnelConfig
