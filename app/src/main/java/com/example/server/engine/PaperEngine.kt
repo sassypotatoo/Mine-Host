@@ -40,7 +40,7 @@ class PaperEngine(
             val major = override.toIntOrNull()
                 ?: override.removePrefix("jre").toIntOrNull()
                 ?: override.removePrefix("java").toIntOrNull()
-            if (major != null && major in SUPPORTED_JRE_MAJORS) {
+            if (major != null && major in com.example.server.JavaRuntimeManager.SUPPORTED_RUNTIME_MAJORS) {
                 return major
             }
         }
