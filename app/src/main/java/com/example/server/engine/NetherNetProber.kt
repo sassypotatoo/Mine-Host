@@ -264,20 +264,22 @@ object NetherNetProber {
         )
 
         // Run all probes concurrently within a coroutine scope
-        val deferredNetherNet = async(Dispatchers.IO) {
-            NetherNetHttpProbe.probe(host, port, timeoutMs).takeIf { it.responded }
-        }
-        val deferredJavaStatus = async(Dispatchers.IO) {
-            com.example.javaedition.JavaStatusPingProbe.ping(host, port, timeoutMs).getOrNull()
-        }
-        val deferredRakNet = async(Dispatchers.IO) {
-            BedrockRakNetProbe.probe(port).takeIf { it.responded }
-        }
+        coroutineScope {
+            val deferredNetherNet = async {
+                NetherNetHttpProbe.probe(host, port, timeoutMs).takeIf { it.responded }
+            }
+            val deferredJavaStatus = async {
+                com.example.javaedition.JavaStatusPingProbe.ping(host, port, timeoutMs).getOrNull()
+            }
+            val deferredRakNet = async {
+                BedrockRakNetProbe.probe(port).takeIf { it.responded }
+            }
 
-        // Wait for all probes
-        result.netherNet = deferredNetherNet.await()
-        result.javaStatus = deferredJavaStatus.await()
-        result.bedrockRakNet = deferredRakNet.await()
+            // Wait for all probes
+            result.netherNet = deferredNetherNet.await()
+            result.javaStatus = deferredJavaStatus.await()
+            result.bedrockRakNet = deferredRakNet.await()
+        }
 
         // Update server type based on response
         if (result.netherNet?.responded == true) {
@@ -315,38 +317,40 @@ object NetherNetProber {
             responded = true
         )
 
-        val deferredNetherNet = if (useNetherNet) async {
-            NetherNetHttpProbe.probe(host, port, timeoutMs).takeIf { it.responded }
-        } else {
-            CompletableDeferred(null)
-        }
+        coroutineScope {
+            val deferredNetherNet = if (useNetherNet) async {
+                NetherNetHttpProbe.probe(host, port, timeoutMs).takeIf { it.responded }
+            } else {
+                CompletableDeferred(null)
+            }
 
-        val deferredJavaStatus = if (useJavaStatus) async {
-            com.example.javaedition.JavaStatusPingProbe.ping(host, port, timeoutMs).getOrNull()
-        } else {
-            CompletableDeferred(null)
-        }
+            val deferredJavaStatus = if (useJavaStatus) async {
+                com.example.javaedition.JavaStatusPingProbe.ping(host, port, timeoutMs).getOrNull()
+            } else {
+                CompletableDeferred(null)
+            }
 
-        val deferredRakNet = if (useBedrockRakNet) async {
-            BedrockRakNetProbe.probe(port).takeIf { it.responded }
-        } else {
-            CompletableDeferred(null)
-        }
+            val deferredRakNet = if (useBedrockRakNet) async {
+                BedrockRakNetProbe.probe(port).takeIf { it.responded }
+            } else {
+                CompletableDeferred(null)
+            }
 
-        result.netherNet = deferredNetherNet.await()
-        result.javaStatus = deferredJavaStatus.await()
-        result.bedrockRakNet = deferredRakNet.await()
+            result.netherNet = deferredNetherNet.await()
+            result.javaStatus = deferredJavaStatus.await()
+            result.bedrockRakNet = deferredRakNet.await()
 
-        // Update server type based on response
-        if (result.netherNet?.responded == true) {
-            result.serverType = ServerType.NETHERNET
-        } else if (result.javaStatus != null) {
-            result.serverType = ServerType.JAVA
-        } else if (result.bedrockRakNet?.responded == true) {
-            result.serverType = ServerType.BEDROCK
-        } else {
-            result.serverType = ServerType.UNKNOWN
-            result.responded = false
+            // Update server type based on response
+            if (result.netherNet?.responded == true) {
+                result.serverType = ServerType.NETHERNET
+            } else if (result.javaStatus != null) {
+                result.serverType = ServerType.JAVA
+            } else if (result.bedrockRakNet?.responded == true) {
+                result.serverType = ServerType.BEDROCK
+            } else {
+                result.serverType = ServerType.UNKNOWN
+                result.responded = false
+            }
         }
 
         result
