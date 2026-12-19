@@ -10,7 +10,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import kotlin.math.fmod
 import kotlin.math.sin
 
 /**
@@ -24,7 +23,7 @@ fun ConfettiView(
     particleCount: Int = 40,
     onAnimationEnd: (() -> Unit)? = null
 ) {
-    val anim by remember {
+    val anim = remember {
         animateFloatAsState(
             targetValue = if (visible) 1f else 0f,
             animationSpec = tween(durationMillis = 3000, delayMillis = 0),
@@ -58,11 +57,11 @@ fun ConfettiView(
             val color = colors[i % colors.size]
 
             // Fall progress: 0 at top, 1 at bottom
-            val fallProgress = (anim * p.fallSpeed).rem(1.0f)
-            val x = p.startX + sin(anim * 3f + p.waveOffset) * p.waveAmplitude
+            val fallProgress = (anim.value * p.fallSpeed).rem(1.0f)
+            val x = p.startX + sin(anim.value * 3f + p.waveOffset) * p.waveAmplitude
             val y = centerY * 0.3f + fallProgress * size.height * 1.2f
             val alpha = if (fallProgress > 0.8f) (1.0f - (fallProgress - 0.8f) / 0.2f) else 1f
-            val rotation = anim * 360f * p.rotationSpeed
+            val rotation = anim.value * 360f * p.rotationSpeed
 
             drawCircle(
                 color = color.copy(alpha = alpha),

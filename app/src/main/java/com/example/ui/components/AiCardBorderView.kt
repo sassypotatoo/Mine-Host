@@ -5,6 +5,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -14,12 +15,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Stroke
-import androidx.compose.ui.graphics.drawRoundRect
-import androidx.compose.ui.unit.CornerRadius
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.unit.*
 import com.example.ui.theme.MineHostBlue
 import com.example.ui.theme.MineHostBackgroundBottom
 import com.example.ui.theme.MineHostPurple
@@ -38,7 +35,7 @@ fun AiCardBorderView(
     content: @Composable () -> Unit,
     strokeWidth: Dp = 2.dp,
     corner: Dp = 16.dp,
-    animationDuration: Long = 3000
+    animationDuration: Int = 3000
 ) {
     val animation = remember {
         animateFloatAsState(
@@ -72,7 +69,7 @@ fun AiCardBorderView(
                 )
                 drawRoundRect(
                     brush = rotated,
-                    cornerRadius = RoundedCornerShape(corner),
+                    cornerRadius = CornerRadius(corner),
                     style = Stroke(width = strokeWidth)
                 )
             }
