@@ -1,10 +1,10 @@
 package com.example.ui.servercreation.steps
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.border.BorderStroke
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.GridCells
-import androidx.compose.foundation.lazy.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -97,11 +97,11 @@ private fun GamemodeCard(
             .height(200.dp)
             .clip(RoundedCornerShape(WizardTheme.OptionCardRadius)),
         color = Color.White,
-        border = androidx.compose.foundation.BorderStroke(
+        border = BorderStroke(
             width = if (selected) 2.dp else 1.dp,
             color = if (selected) WizardTheme.PrimaryBlue else WizardTheme.Border
         ),
-        elevation = if (selected) 4.dp else 0.dp,
+        tonalElevation = if (selected) 4.dp else 0.dp,
         shadowElevation = if (selected) 4.dp else 0.dp
     ) {
         Column(
