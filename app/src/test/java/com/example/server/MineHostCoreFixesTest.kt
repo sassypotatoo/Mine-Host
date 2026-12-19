@@ -391,6 +391,12 @@ class MineHostCoreFixesTest {
         assertTrue("World adapter should default to true", profile.worldAdapterEnabled)
     }
 
+    @Test
+    fun serverSettingsState_worldAdapterEnabled_defaultTrue() {
+        val settings = com.example.data.ServerSettingsState()
+        assertTrue("ServerSettingsState world adapter should default to true", settings.worldAdapterEnabled)
+    }
+
     // ── Helper ──────────────────────────────────────────────────────────
 
     private fun createTestProfile(worldAdapterEnabled: Boolean = true): ServerProfile {
