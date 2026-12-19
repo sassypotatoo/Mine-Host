@@ -104,7 +104,7 @@ class BillingManager private constructor(private val context: Context) : Entitle
     private fun setupBillingClient() {
         billingClient = BillingClient.newBuilder(context.applicationContext)
             .setListener(purchasesUpdatedListener)
-            .enablePendingPurchases(PendingPurchasesParams.newBuilder().enableOneTimeProducts().build())
+            .enablePendingPurchases(PendingPurchasesParams.newBuilder().build())
             .build()
     }
 

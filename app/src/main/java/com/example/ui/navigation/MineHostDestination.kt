@@ -2,6 +2,7 @@ package com.example.ui.navigation
 
 import androidx.compose.runtime.Composable
 import com.example.ui.screens.mapviewer.ServerMapViewerScreen
+import com.example.ui.screens.network.NetworkDiscoveryScreen
 
 sealed class MineHostDestination(val route: String) {
     data object Dashboard : MineHostDestination("dashboard")
@@ -44,6 +45,9 @@ sealed class MineHostDestination(val route: String) {
 
     data object Benchmark : MineHostDestination("benchmark")
     data object Billing : MineHostDestination("billing")
+
+    // Network Discovery (Phase 3 port from Anvil MC)
+    data object NetworkDiscovery : MineHostDestination("network_discovery")
 
     // Map Viewer Composable wrapper (Phase 2 port from Anvil MC)
     @Composable

@@ -15,10 +15,14 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.rememberScrollState
+import androidx.compose.ui.platform.LocalContext
 import com.example.server.engine.DiscoveredServer
 import com.example.server.engine.ServerType
 import com.example.server.engine.NetherNetProber
@@ -31,7 +35,6 @@ import com.example.ui.theme.*
 
 @Composable
 fun NetworkDiscoveryScreen(
-    context: Context,
     onBack: () -> Unit
 ) {
     var discoveredServers by remember { mutableStateOf<List<DiscoveredServer>>(emptyList()) }
@@ -39,8 +42,12 @@ fun NetworkDiscoveryScreen(
     var discoveryError by remember { mutableStateOf<String?>(null) }
     var scanMode by remember { mutableStateOf(ScanMode.LAN) }
 
+    val context = LocalContext.current
+
     // Get WiFi multicast lock capability
-    val wifiManager = context.getSystemService(Context.WIFI_SERVICE) as WifiManager
+    val wifiManager = remember {
+        context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+    }
 
     LaunchedEffect(isDiscovering) {
         if (isDiscovering && discoveredServers.isEmpty()) {
@@ -445,7 +452,7 @@ private fun ServerDiscoveryCard(
  * Discovery coroutine that probes discovered servers.
  */
 private suspend fun discoverServers(
-    context: Context,
+    context: android.content.Context,
     wifiManager: WifiManager?,
     onResult: (servers: List<DiscoveredServer>, error: String?) -> Unit
 ) {
@@ -466,6 +473,26 @@ private suspend fun discoverServers(
             port = 19132,
             timeoutMs = 2000L
         )
+
+        // Filter out loopback and invalid results
+        val validServers = servers.filter { server ->
+            !server.host.startsWith("127.") &&
+            !server.host.startsWith("::1") &&
+            server.responded
+        }
+
+        onResult(validServers, null)
+    } catch (e: Exception) {
+        onResult(emptyList(), "Discovery failed: ${e.message}")
+    }
+}
+
+/**
+ * Scan modes for network discovery.
+ */
+enum class ScanMode {
+    LAN, QUICK
+}
 
         // Filter out loopback and invalid results
         val validServers = servers.filter { server ->
