@@ -129,9 +129,10 @@ object NetherNetProber {
      */
     private suspend fun discoverViaBroadcast(port: Int, timeoutMs: Long): List<DiscoveredServer> = withContext(Dispatchers.IO) {
         val socket = DatagramSocket()
-        socket.broadcastPermission = true
 
         try {
+            // Enable broadcast on the socket
+            socket.broadcast = true
             socket.soTimeout = timeoutMs.toInt()
 
             // Send a simple broadcast to trigger responses

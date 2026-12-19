@@ -32,7 +32,7 @@ fun BillingScreen(
     var pendingProductId by remember { mutableStateOf<String?>(null) }
     val billingResult = remember { mutableStateOf<String?>(null) }
 
-    val isConfigured by billingManager.isBillingAvailable.collectAsState()
+    val isConfigured = billingManager.isConfigured
     val activeSubscriptions by billingManager.activeSubscriptions.collectAsState()
     val billingError by billingManager.billingError.collectAsState()
 
