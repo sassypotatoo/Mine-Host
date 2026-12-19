@@ -2,7 +2,6 @@ package com.example.ui.screens.network
 
 import android.content.Context
 import android.net.wifi.WifiManager
-import android.os.Bundle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -452,7 +451,7 @@ private fun ServerDiscoveryCard(
  * Discovery coroutine that probes discovered servers.
  */
 private suspend fun discoverServers(
-    context: android.content.Context,
+    context: Context,
     wifiManager: WifiManager?,
     onResult: (servers: List<DiscoveredServer>, error: String?) -> Unit
 ) {
@@ -473,26 +472,6 @@ private suspend fun discoverServers(
             port = 19132,
             timeoutMs = 2000L
         )
-
-        // Filter out loopback and invalid results
-        val validServers = servers.filter { server ->
-            !server.host.startsWith("127.") &&
-            !server.host.startsWith("::1") &&
-            server.responded
-        }
-
-        onResult(validServers, null)
-    } catch (e: Exception) {
-        onResult(emptyList(), "Discovery failed: ${e.message}")
-    }
-}
-
-/**
- * Scan modes for network discovery.
- */
-enum class ScanMode {
-    LAN, QUICK
-}
 
         // Filter out loopback and invalid results
         val validServers = servers.filter { server ->

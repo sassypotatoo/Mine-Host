@@ -248,56 +248,57 @@ object NetherNetProber {
     /**
      * Probe a single server with all available protocols.
      */
-    suspend fun probeServer(host: String, port: Int, timeoutMs: Int = PROBE_TIMEOUT_MS): DiscoveredServer {
+    suspend fun probeServer(host: String, port: Int, timeoutMs: Int = PROBE_TIMEOUT_MS): DiscoveredServer =
+        coroutineScope {
         val cacheKey = "$host:$port"
 
         // Check cache first
         val cachedEntry = probeCache[cacheKey]
         if (cachedEntry != null && cachedEntry.cacheExpiryAt > System.currentTimeMillis()) {
-            return cachedEntry.result
+            return@coroutineScope cachedEntry.result
         }
+
+        // Run all probes concurrently within a coroutine scope
+        val deferredNetherNet = async {
+            NetherNetHttpProbe.probe(host, port, timeoutMs).takeIf { it.responded }
+        }
+        val deferredJavaStatus = async {
+            com.example.javaedition.JavaStatusPingProbe.ping(host, port, timeoutMs).getOrNull()
+        }
+        val deferredRakNet = async {
+            BedrockRakNetProbe.probe(port).takeIf { it.responded }
+        }
+
+        // Wait for all probes
+        val netherNet = deferredNetherNet.await()
+        val javaStatus = deferredJavaStatus.await()
+        val bedrockRakNet = deferredRakNet.await()
+
+        // Determine server type based on response
+        val serverType = when {
+            netherNet?.responded == true -> ServerType.NETHERNET
+            javaStatus != null -> ServerType.JAVA
+            bedrockRakNet?.responded == true -> ServerType.BEDROCK
+            else -> ServerType.UNKNOWN
+        }
+
+        val responded = netherNet?.responded == true || javaStatus != null || bedrockRakNet?.responded == true
 
         val result = DiscoveredServer(
             host = host,
             port = port,
-            serverType = serverTypeFromPort(port),
-            responded = true
+            serverType = serverType,
+            responded = responded,
+            netherNet = netherNet,
+            javaStatus = javaStatus,
+            bedrockRakNet = bedrockRakNet
         )
-
-        // Run all probes concurrently within a coroutine scope
-        coroutineScope {
-            val deferredNetherNet = async {
-                NetherNetHttpProbe.probe(host, port, timeoutMs).takeIf { it.responded }
-            }
-            val deferredJavaStatus = async {
-                com.example.javaedition.JavaStatusPingProbe.ping(host, port, timeoutMs).getOrNull()
-            }
-            val deferredRakNet = async {
-                BedrockRakNetProbe.probe(port).takeIf { it.responded }
-            }
-
-            // Wait for all probes
-            result.netherNet = deferredNetherNet.await()
-            result.javaStatus = deferredJavaStatus.await()
-            result.bedrockRakNet = deferredRakNet.await()
-        }
-
-        // Update server type based on response
-        if (result.netherNet?.responded == true) {
-            result.serverType = ServerType.NETHERNET
-        } else if (result.javaStatus != null) {
-            result.serverType = ServerType.JAVA
-        } else if (result.bedrockRakNet?.responded == true) {
-            result.serverType = ServerType.BEDROCK
-        } else {
-            result.serverType = ServerType.UNKNOWN
-        }
 
         // Update cache
         val cacheEntry = ProbeCacheEntry(result, System.currentTimeMillis() + CACHE_TTL_MS)
         probeCache[cacheKey] = cacheEntry
 
-        return result
+        result
     }
 
     /**
@@ -310,51 +311,48 @@ object NetherNetProber {
         useJavaStatus: Boolean = true,
         useBedrockRakNet: Boolean = true,
         timeoutMs: Int = PROBE_TIMEOUT_MS
-    ): DiscoveredServer = withContext(Dispatchers.IO) {
-        val result = DiscoveredServer(
-            host = host,
-            port = port,
-            serverType = serverTypeFromPort(port),
-            responded = true
-        )
-
-        coroutineScope {
-            val deferredNetherNet = if (useNetherNet) async {
-                NetherNetHttpProbe.probe(host, port, timeoutMs).takeIf { it.responded }
-            } else {
-                CompletableDeferred(null)
-            }
-
-            val deferredJavaStatus = if (useJavaStatus) async {
-                com.example.javaedition.JavaStatusPingProbe.ping(host, port, timeoutMs).getOrNull()
-            } else {
-                CompletableDeferred(null)
-            }
-
-            val deferredRakNet = if (useBedrockRakNet) async {
-                BedrockRakNetProbe.probe(port).takeIf { it.responded }
-            } else {
-                CompletableDeferred(null)
-            }
-
-            result.netherNet = deferredNetherNet.await()
-            result.javaStatus = deferredJavaStatus.await()
-            result.bedrockRakNet = deferredRakNet.await()
-
-            // Update server type based on response
-            if (result.netherNet?.responded == true) {
-                result.serverType = ServerType.NETHERNET
-            } else if (result.javaStatus != null) {
-                result.serverType = ServerType.JAVA
-            } else if (result.bedrockRakNet?.responded == true) {
-                result.serverType = ServerType.BEDROCK
-            } else {
-                result.serverType = ServerType.UNKNOWN
-                result.responded = false
-            }
+    ): DiscoveredServer = coroutineScope {
+        val netherNetDeferred = if (useNetherNet) async {
+            NetherNetHttpProbe.probe(host, port, timeoutMs).takeIf { it.responded }
+        } else {
+            CompletableDeferred<NetherNetJoinResult?>(null)
         }
 
-        result
+        val javaStatusDeferred = if (useJavaStatus) async {
+            com.example.javaedition.JavaStatusPingProbe.ping(host, port, timeoutMs).getOrNull()
+        } else {
+            CompletableDeferred<JavaStatusResult?>(null)
+        }
+
+        val rakNetDeferred = if (useBedrockRakNet) async {
+            BedrockRakNetProbe.probe(port).takeIf { it.responded }
+        } else {
+            CompletableDeferred<BedrockServerPingResult?>(null)
+        }
+
+        val netherNet = netherNetDeferred.await()
+        val javaStatus = javaStatusDeferred.await()
+        val bedrockRakNet = rakNetDeferred.await()
+
+        // Determine server type based on responses
+        val serverType = when {
+            netherNet?.responded == true -> ServerType.NETHERNET
+            javaStatus != null -> ServerType.JAVA
+            bedrockRakNet?.responded == true -> ServerType.BEDROCK
+            else -> ServerType.UNKNOWN
+        }
+
+        val responded = netherNet?.responded == true || javaStatus != null || bedrockRakNet?.responded == true
+
+        DiscoveredServer(
+            host = host,
+            port = port,
+            serverType = serverType,
+            responded = responded,
+            netherNet = netherNet,
+            javaStatus = javaStatus,
+            bedrockRakNet = bedrockRakNet
+        )
     }
 
     /**
