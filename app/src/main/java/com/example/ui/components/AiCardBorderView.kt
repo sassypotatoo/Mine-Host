@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,7 +69,7 @@ fun AiCardBorderView(
                 )
                 drawRoundRect(
                     brush = rotated,
-                    cornerRadius = CornerRadius(corner, corner),
+                    cornerRadius = CornerRadius(corner.toPx(), corner.toPx()),
                     style = Stroke(width = strokeWidth)
                 )
             }
