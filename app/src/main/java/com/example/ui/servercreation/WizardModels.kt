@@ -9,6 +9,8 @@ import java.security.SecureRandom
 
 enum class WizardStep(val title: String) {
     BASICS("Basics"),
+    MOTD("MOTD"),
+    GAMEMODE("Gamemode"),
     EDITION("Edition"),
     VERSION("Version"),
     ENGINE("Engine"),
@@ -79,6 +81,22 @@ data class CreateServerDraft(
     val manualEngineJarUri: Uri? = null,
     val manualEngineSha256: String = "",
     val edition: ServerEdition? = null,
+    /**
+     * The server MOTD line 1 (displayed in the server list).
+     */
+    val motdLine1: String = "",
+    /**
+     * The server MOTD line 2 (displayed below line 1).
+     */
+    val motdLine2: String = "",
+    /**
+     * MOTD color code (§-style), e.g. "§a" for green.
+     */
+    val motdColor: String = "§f",
+    /**
+     * The selected gamemode type (AcidIsland/OneBlock/SkyBlock/CaveBlock).
+     */
+    val gamemodeType: String? = null,
     /**
      * Whether the generated first-join welcome datapack is written into the new world on create.
      * Defaults to true: a brand-new server is exactly when a welcome pack is useful, and the user

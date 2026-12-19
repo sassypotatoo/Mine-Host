@@ -44,7 +44,17 @@ import com.example.ui.components.MineHostBrandHeader
 import com.example.ui.servercreation.components.WizardBottomBar
 import com.example.ui.servercreation.components.WizardCard
 import com.example.ui.servercreation.components.WizardProgressIndicator
-import com.example.ui.servercreation.steps.*
+import com.example.ui.servercreation.steps.BasicsStep
+import com.example.ui.servercreation.steps.DatapackStep
+import com.example.ui.servercreation.steps.EditionStep
+import com.example.ui.servercreation.steps.EngineStep
+import com.example.ui.servercreation.steps.GamemodeSelectionStep
+import com.example.ui.servercreation.steps.MotdStep
+import com.example.ui.servercreation.steps.NetworkStep
+import com.example.ui.servercreation.steps.PerformanceStep
+import com.example.ui.servercreation.steps.ReviewStep
+import com.example.ui.servercreation.steps.VersionStep
+import com.example.ui.servercreation.steps.WorldStep
 
 @Composable
 fun CreateServerWizardScreen(
@@ -228,6 +238,8 @@ fun CreateServerWizardScreen(
                 ) {
                     when (currentStep) {
                         WizardStep.BASICS -> BasicsStep(draft, wizardViewModel::setDraft)
+                        WizardStep.MOTD -> MotdStep(draft, wizardViewModel::setDraft)
+                        WizardStep.GAMEMODE -> GamemodeSelectionStep(draft, wizardViewModel::setDraft)
                         WizardStep.EDITION -> EditionStep(draft, wizardViewModel::setDraft)
                         WizardStep.VERSION -> {
                             val dynamicVersionState by wizardViewModel.dynamicVersionState.collectAsState()

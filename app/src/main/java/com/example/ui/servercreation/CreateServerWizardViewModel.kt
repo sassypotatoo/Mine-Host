@@ -553,6 +553,8 @@ class CreateServerWizardViewModel(application: Application) : AndroidViewModel(a
     val canContinue = combine(_currentStep, _draft) { step, draft ->
         when (step) {
             WizardStep.BASICS -> draft.serverName.isNotBlank()
+            WizardStep.MOTD -> draft.motdLine1.isNotBlank()
+            WizardStep.GAMEMODE -> draft.gamemodeType != null
             WizardStep.EDITION -> draft.edition != null
             WizardStep.ENGINE -> draft.engine?.id?.let(::isEngineAvailable) == true
             WizardStep.VERSION -> {
@@ -594,6 +596,17 @@ class CreateServerWizardViewModel(application: Application) : AndroidViewModel(a
             else -> true
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    /**
+     * Builds the MOTD string from line 1, line 2, and color code.
+     * Format: §<color><line1>\n<line2> (matching Anvil's MOTD format)
+     */
+    private fun buildMOTD(draft: CreateServerDraft): String {
+        val color = draft.motdColor
+        val line1 = draft.motdLine1.takeIf { it.isNotBlank() } ?: "Welcome to my server!"
+        val line2 = draft.motdLine2.takeIf { it.isNotBlank() }
+        return if (line2.isNullOrBlank()) "$color$line1" else "$color$line1\n$line2"
+    }
 
     fun createServer(mainViewModel: MainViewModel) {
         val currentDraft = _draft.value
@@ -690,6 +703,7 @@ class CreateServerWizardViewModel(application: Application) : AndroidViewModel(a
             networkType = if (isJava) com.example.data.ServerNetworkType.JAVA_TCP else com.example.data.ServerNetworkType.BEDROCK_RAKNET_UDP,
             minecraftVersion = bedrockVersion,
             minecraftEulaAccepted = currentDraft.minecraftEulaAccepted,
+            motd = buildMOTD(currentDraft),
             installWelcomePack = currentDraft.installWelcomePack
         )
         mainViewModel.createServer(

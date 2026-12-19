@@ -38,4 +38,6 @@ sealed class MineHostDestination(val route: String) {
     data object CrashAnalysis : MineHostDestination("crash_analysis/{serverId}") { fun createRoute(serverId: String) = "crash_analysis/$serverId" }
     data object ServerHealth : MineHostDestination("server_health/{serverId}") { fun createRoute(serverId: String) = "server_health/$serverId" }
     data object AutoOptimization : MineHostDestination("auto_optimization/{serverId}") { fun createRoute(serverId: String) = "auto_optimization/$serverId" }
+
+    data object Benchmark : MineHostDestination("benchmark")
 }

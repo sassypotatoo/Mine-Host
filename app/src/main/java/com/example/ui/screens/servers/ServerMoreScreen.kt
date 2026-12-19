@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.dp
 import com.example.MainViewModel
 import com.example.ui.components.ToolCard
 import com.example.ui.components.SectionTitle
+import com.example.ui.navigation.MineHostDestination
 import com.example.ui.theme.*
 
 @Composable
@@ -29,6 +30,7 @@ fun ServerMoreScreen(
     onNavigateToNetwork: () -> Unit,
     onNavigateToMapViewer: () -> Unit,
     onNavigateToDatapacks: () -> Unit,
+    onNavigateToBenchmark: () -> Unit,
     onNavigateToEdit: () -> Unit,
     onDeleteServer: () -> Unit
 ) {
@@ -96,5 +98,6 @@ fun ServerMoreScreen(
         ToolCard("Network & Friends", "Configure real FRP UDP tunnel and role-based access", Icons.Outlined.Router, MineHostBlue, BlueSoft, onNavigateToNetwork)
         ToolCard("Map Viewer", "Open the server's live web map in an in-app browser", Icons.Outlined.Map, MineHostCyan, GreenSoft, onNavigateToMapViewer)
         ToolCard("Datapacks", "Install, enable and remove world datapacks", Icons.Outlined.Inventory2, MineHostPurple, PurpleSoft, onNavigateToDatapacks)
+        ToolCard("Benchmark", "Measure CPU, RAM, storage, and TPS performance", Icons.Outlined.BarChart, MineHostBlue, BlueSoft, onNavigateToBenchmark)
     }
 }

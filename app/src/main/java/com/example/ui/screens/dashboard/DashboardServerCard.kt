@@ -42,6 +42,7 @@ fun DashboardServerCard(
     onClick: (String) -> Unit,
     onFiles: (String) -> Unit = {},
     onSettings: (String) -> Unit = {},
+    onMap: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -298,6 +299,7 @@ fun DashboardServerCard(
                 // Secondary Action Buttons
                 ActionIconButton(Icons.Outlined.Folder, "Files", BlueSoft, MineHostBlue) { onFiles(server.serverId) }
                 ActionIconButton(Icons.Outlined.Settings, "Settings", BlueSoft, MineHostBlue) { onSettings(server.serverId) }
+                ActionIconButton(Icons.Outlined.Map, "Map", BlueSoft, MineHostBlue) { onMap(server.serverId) }
                 
                 // Delete Button - Disabled if running
                 ActionIconButton(

@@ -308,6 +308,10 @@ fun DashboardScreen(
                         onSettings = { serverId ->
                             viewModel.selectServer(serverId)
                             onNavigate(MineHostDestination.ServerEdit.createRoute(serverId))
+                        },
+                        onMap = { serverId ->
+                            viewModel.selectServer(serverId)
+                            onNavigate(MineHostDestination.ServerMapViewer.createRoute(serverId))
                         }
                     )
                 }

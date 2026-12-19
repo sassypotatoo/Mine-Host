@@ -62,7 +62,8 @@ fun ProfileScreen(
     viewModel: MainViewModel,
     onNavigateToAppSettings: () -> Unit,
     onNavigateToAccount: () -> Unit,
-    onNavigateToNotifications: () -> Unit
+    onNavigateToNotifications: () -> Unit,
+    onRequestTutorialReplay: () -> Unit = {}
 ) {
     val plugins by viewModel.plugins.collectAsState()
     val metrics by viewModel.metrics.collectAsState()
@@ -164,6 +165,15 @@ fun ProfileScreen(
                     accent = MineHostOrange,
                     soft = OrangeSoft,
                     onClick = onNavigateToNotifications
+                )
+                HorizontalDivider(color = MineHostDivider)
+                SettingsRow(
+                    title = "Guided tour",
+                    subtitle = "Replay the creation wizard walkthrough",
+                    icon = Icons.Outlined.PlayCircleOutline,
+                    accent = MineHostPurple,
+                    soft = PurpleSoft,
+                    onClick = onRequestTutorialReplay
                 )
             }
         }

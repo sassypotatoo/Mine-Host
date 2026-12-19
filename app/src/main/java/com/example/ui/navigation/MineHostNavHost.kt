@@ -83,7 +83,15 @@ fun MineHostNavHost(appState: MineHostAppState, viewModel: MainViewModel, modifi
                 arguments = listOf(navArgument("serverId") { type = NavType.StringType })
             ) { entry -> FileManagerScreen(viewModel, entry.arguments?.getString("serverId")) }
             composable(MineHostDestination.Profile.route) {
-                ProfileScreen(viewModel, { appState.navController.navigate(MineHostDestination.AppSettings.route) }, { appState.navController.navigate(MineHostDestination.Account.route) }, { appState.navController.navigate(MineHostDestination.Notifications.route) })
+                ProfileScreen(
+                    viewModel,
+                    { appState.navController.navigate(MineHostDestination.AppSettings.route) },
+                    { appState.navController.navigate(MineHostDestination.Account.route) },
+                    { appState.navController.navigate(MineHostDestination.Notifications.route) },
+                    onRequestTutorialReplay = {
+                        appState.navController.navigate(MineHostDestination.ServerCreation.route)
+                    }
+                )
             }
 
             composable(MineHostDestination.ServerCreation.route) { 
@@ -131,6 +139,7 @@ fun MineHostNavHost(appState: MineHostAppState, viewModel: MainViewModel, modifi
             composable(MineHostDestination.Account.route) { AccountScreen(viewModel) { appState.navController.popBackStack() } }
             composable(MineHostDestination.Notifications.route) { NotificationsScreen(viewModel) { appState.navController.popBackStack() } }
             composable(MineHostDestination.LegacyServer.route) { LegacyServerScreen(viewModel) }
+            composable(MineHostDestination.Benchmark.route) { BenchmarkResultScreen(onBack = { appState.navController.popBackStack() }) }
 
             composable(
                 MineHostDestination.ServerOverview.route,
@@ -151,6 +160,7 @@ fun MineHostNavHost(appState: MineHostAppState, viewModel: MainViewModel, modifi
                     { appState.navController.navigate(MineHostDestination.ServerNetworkAccess.createRoute(serverId)) },
                     { appState.navController.navigate(MineHostDestination.ServerMapViewer.createRoute(serverId)) },
                     { appState.navController.navigate(MineHostDestination.ServerDatapacks.createRoute(serverId)) },
+                    { appState.navController.navigate(MineHostDestination.Benchmark.route) },
                     { appState.navController.navigate(MineHostDestination.ServerEdit.createRoute(serverId)) }
                 )
             }
