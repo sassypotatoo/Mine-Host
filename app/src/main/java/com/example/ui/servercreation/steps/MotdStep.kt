@@ -273,12 +273,14 @@ private fun MOTDColorPicker(
         "§0" to "Black",
     )
 
+    val colorEntries = colors.toList()
     LazyHorizontalGrid(
         rows = GridCells.Fixed(1),
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        items(items = colors.toList()) { (code, label) ->
+        items(colorEntries.size) { index ->
+            val (code, label) = colorEntries[index]
             val isSelected = selectedColor == code
             Box(
                 modifier = Modifier
