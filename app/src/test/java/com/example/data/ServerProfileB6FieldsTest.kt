@@ -82,9 +82,9 @@ class ServerProfileB6FieldsTest {
         val restored = reloaded.profiles.value.first { it.id == profile.id }
 
         assertEquals("drive-backup-uid-123", restored.backupUid)
-        assertTrue(restored.joinNotifications)
-        assertTrue(restored.joinRequests)
-        assertTrue(restored.autoBackupOnStop)
+        assertEquals(true, restored.joinNotifications)
+        assertEquals(true, restored.joinRequests)
+        assertEquals(true, restored.autoBackupOnStop)
         assertEquals(10, restored.autoBackupKeep)
         assertEquals("jre-21-bundled", restored.libraryKey)
     }
@@ -103,7 +103,7 @@ class ServerProfileB6FieldsTest {
         assertNull(restored.backupUid)
         assertNull(restored.joinNotifications)
         assertNull(restored.joinRequests)
-        assertFalse(restored.autoBackupOnStop)
+        assertEquals(false, restored.autoBackupOnStop)
         assertNull(restored.autoBackupKeep)
         assertNull(restored.libraryKey)
     }

@@ -95,12 +95,12 @@ class ServerProfileB5FieldsTest {
         reloaded.loadProfiles()
         val restored = reloaded.profiles.value.first { it.id == profile.id }
 
-        assertTrue(restored.geyserEnabled)
-        assertTrue(restored.mapEnabled)
-        assertTrue(restored.skinsRestorerEnabled)
-        assertTrue(restored.optimizedConfig)
-        assertTrue(restored.performanceMode)
-        assertTrue(restored.pregenEnabled)
+        assertEquals(true, restored.geyserEnabled)
+        assertEquals(true, restored.mapEnabled)
+        assertEquals(true, restored.skinsRestorerEnabled)
+        assertEquals(true, restored.optimizedConfig)
+        assertEquals(true, restored.performanceMode)
+        assertEquals(true, restored.pregenEnabled)
         assertEquals(5000, restored.pregenRadius)
         assertEquals(30, restored.idleSleepMinutes)
         assertEquals("Server is sleeping", restored.sleepMotd)
@@ -121,12 +121,12 @@ class ServerProfileB5FieldsTest {
         val restored = reloaded.profiles.value.first { it.id == profile.id }
 
         // B5 booleans default to false; Int? fields default to null unless set.
-        assertFalse(restored.geyserEnabled)
-        assertFalse(restored.mapEnabled)
-        assertFalse(restored.skinsRestorerEnabled)
-        assertFalse(restored.optimizedConfig)
-        assertFalse(restored.performanceMode)
-        assertFalse(restored.pregenEnabled)
+        assertEquals(false, restored.geyserEnabled)
+        assertEquals(false, restored.mapEnabled)
+        assertEquals(false, restored.skinsRestorerEnabled)
+        assertEquals(false, restored.optimizedConfig)
+        assertEquals(false, restored.performanceMode)
+        assertEquals(false, restored.pregenEnabled)
         assertNull(restored.pregenRadius)
         assertEquals(0, restored.idleSleepMinutes)
         assertNull(restored.sleepMotd)
