@@ -70,7 +70,7 @@ fun AiCardBorderView(
                 drawRoundRect(
                     brush = rotated,
                     cornerRadius = CornerRadius(corner.toPx(), corner.toPx()),
-                    style = Stroke(width = strokeWidth)
+                    style = Stroke(width = strokeWidth.toPx())
                 )
             }
     ) {
