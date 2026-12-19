@@ -71,6 +71,27 @@ data class ServerProfile(
     val customJarPath: String? = null,
     val gameRules: String? = null,
     val jreVersion: String? = null,
+    // B5 service-backed fields (ported from Anvil ServerData)
+    val geyserEnabled: Boolean? = false,
+    val mapEnabled: Boolean? = false,
+    val skinsRestorerEnabled: Boolean? = false,
+    val optimizedConfig: Boolean? = false,
+    val performanceMode: Boolean? = false,
+    val pregenEnabled: Boolean? = false,
+    val pregenRadius: Int? = null,
+    val idleSleepMinutes: Int? = 0,
+    val sleepMotd: String? = null,
+    val sleepKickMessage: String? = null,
+    val armMrpJarPath: String? = null,
+    val gamemodeType: String? = null,
+    val iconSeed: Int? = null,
+    // B6 backend-adapted fields (ported from Anvil ServerData)
+    val backupUid: String? = null,
+    val joinNotifications: Boolean? = null,
+    val joinRequests: Boolean? = null,
+    val autoBackupOnStop: Boolean? = false,
+    val autoBackupKeep: Int? = null,
+    val libraryKey: String? = null,
 ) {
     fun toJson(): String {
         val obj = JSONObject().apply {
@@ -118,6 +139,27 @@ data class ServerProfile(
             put("customJarPath", customJarPath)
             put("gameRules", gameRules)
             put("jreVersion", jreVersion)
+            // B5 service-backed fields
+            put("geyserEnabled", geyserEnabled)
+            put("mapEnabled", mapEnabled)
+            put("skinsRestorerEnabled", skinsRestorerEnabled)
+            put("optimizedConfig", optimizedConfig)
+            put("performanceMode", performanceMode)
+            put("pregenEnabled", pregenEnabled)
+            put("pregenRadius", pregenRadius)
+            put("idleSleepMinutes", idleSleepMinutes)
+            put("sleepMotd", sleepMotd)
+            put("sleepKickMessage", sleepKickMessage)
+            put("armMrpJarPath", armMrpJarPath)
+            put("gamemodeType", gamemodeType)
+            put("iconSeed", iconSeed)
+            // B6 backend-adapted fields
+            put("backupUid", backupUid)
+            put("joinNotifications", joinNotifications)
+            put("joinRequests", joinRequests)
+            put("autoBackupOnStop", autoBackupOnStop)
+            put("autoBackupKeep", autoBackupKeep)
+            put("libraryKey", libraryKey)
             resolvedIdentity?.let { identity ->
                 put("resolvedIdentity", JSONObject().apply {
                     put("resolvedBuildNumber", identity.resolvedBuildNumber)
@@ -243,4 +285,25 @@ data class ServerProfileChanges(
     val customJarPath: String? = null,
     val gameRules: String? = null,
     val jreVersion: String? = null,
+    // B5 service-backed fields
+    val geyserEnabled: Boolean? = null,
+    val mapEnabled: Boolean? = null,
+    val skinsRestorerEnabled: Boolean? = null,
+    val optimizedConfig: Boolean? = null,
+    val performanceMode: Boolean? = null,
+    val pregenEnabled: Boolean? = null,
+    val pregenRadius: Int? = null,
+    val idleSleepMinutes: Int? = null,
+    val sleepMotd: String? = null,
+    val sleepKickMessage: String? = null,
+    val armMrpJarPath: String? = null,
+    val gamemodeType: String? = null,
+    val iconSeed: Int? = null,
+    // B6 backend-adapted fields
+    val backupUid: String? = null,
+    val joinNotifications: Boolean? = null,
+    val joinRequests: Boolean? = null,
+    val autoBackupOnStop: Boolean? = null,
+    val autoBackupKeep: Int? = null,
+    val libraryKey: String? = null,
 )

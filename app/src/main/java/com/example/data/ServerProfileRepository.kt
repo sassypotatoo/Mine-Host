@@ -537,6 +537,27 @@ class ServerProfileRepository(
             customJarPath = obj.optString("customJarPath").takeIf(String::isNotBlank),
             gameRules = obj.optString("gameRules").takeIf(String::isNotBlank),
             jreVersion = obj.optString("jreVersion").takeIf(String::isNotBlank),
+            // B5 service-backed fields
+            geyserEnabled = if (obj.isNull("geyserEnabled")) null else obj.optBoolean("geyserEnabled"),
+            mapEnabled = if (obj.isNull("mapEnabled")) null else obj.optBoolean("mapEnabled"),
+            skinsRestorerEnabled = if (obj.isNull("skinsRestorerEnabled")) null else obj.optBoolean("skinsRestorerEnabled"),
+            optimizedConfig = if (obj.isNull("optimizedConfig")) null else obj.optBoolean("optimizedConfig"),
+            performanceMode = if (obj.isNull("performanceMode")) null else obj.optBoolean("performanceMode"),
+            pregenEnabled = if (obj.isNull("pregenEnabled")) null else obj.optBoolean("pregenEnabled"),
+            pregenRadius = if (obj.isNull("pregenRadius")) null else obj.optInt("pregenRadius"),
+            idleSleepMinutes = if (obj.isNull("idleSleepMinutes")) null else obj.optInt("idleSleepMinutes"),
+            sleepMotd = obj.optString("sleepMotd").takeIf(String::isNotBlank),
+            sleepKickMessage = obj.optString("sleepKickMessage").takeIf(String::isNotBlank),
+            armMrpJarPath = obj.optString("armMrpJarPath").takeIf(String::isNotBlank),
+            gamemodeType = obj.optString("gamemodeType").takeIf(String::isNotBlank),
+            iconSeed = if (obj.isNull("iconSeed")) null else obj.optInt("iconSeed"),
+            // B6 backend-adapted fields
+            backupUid = obj.optString("backupUid").takeIf(String::isNotBlank),
+            joinNotifications = if (obj.isNull("joinNotifications")) null else obj.optBoolean("joinNotifications"),
+            joinRequests = if (obj.isNull("joinRequests")) null else obj.optBoolean("joinRequests"),
+            autoBackupOnStop = if (obj.isNull("autoBackupOnStop")) null else obj.optBoolean("autoBackupOnStop"),
+            autoBackupKeep = if (obj.isNull("autoBackupKeep")) null else obj.optInt("autoBackupKeep"),
+            libraryKey = obj.optString("libraryKey").takeIf(String::isNotBlank),
         )
     }
 
