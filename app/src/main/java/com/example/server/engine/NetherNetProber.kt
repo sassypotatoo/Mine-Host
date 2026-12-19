@@ -3,6 +3,7 @@ package com.example.server.engine
 import android.content.Context
 import android.net.wifi.WifiManager
 import android.util.Log
+import com.example.javaedition.JavaStatusResult
 import kotlinx.coroutines.*
 import java.net.*
 import java.util.concurrent.ConcurrentHashMap

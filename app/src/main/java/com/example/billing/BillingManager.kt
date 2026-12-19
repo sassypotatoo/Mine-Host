@@ -3,36 +3,25 @@ package com.example.billing
 import android.app.Activity
 import android.content.Context
 import android.util.Log
-import androidx.lifecycle.lifecycleScope
+import com.android.billingclient.api.AcknowledgePurchaseParams
 import com.android.billingclient.api.BillingClient
-import com.android.billingclient.api.BillingClient.BillingClientStateListener
+import com.android.billing.client.api.BillingClient.BillingClientStateListener
 import com.android.billing.client.api.BillingClient.ProductType
-import com.android.billing.client.api.BillingClientStateListener
 import com.android.billing.client.api.BillingFlowParams
-import com.android.billing.client.api.BillingFlowParams.ProductDetailsParams
-import com.android.billing.client.api.BillingResult
-import com.android.billing.client.api.ProductDetails
+import com.android.billing.client.api.BillingResponseCode
 import com.android.billing.client.api.PendingPurchasesParams
+import com.android.billing.client.api.Product
+import com.android.billing.client.api.ProductDetails
 import com.android.billing.client.api.Purchase
 import com.android.billing.client.api.QueryProductDetailsParams
 import com.android.billing.client.api.QueryPurchasesParams
-import com.android.billing.client.api.Product
-import com.android.billing.client.api.AcknowledgePurchaseParams
-import com.android.billing.client.api.BillingResponseCode
+import com.android.billing.client.api.SubscriptionUpdateParams
 import com.example.entitlement.EntitlementFeature
 import com.example.entitlement.EntitlementProvider
 import com.example.entitlement.EntitlementResult
-import kotlinx.coroutines.channels.awaitCancellation
-import kotlinx.coroutines.channels.tryReceive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.selects
-import java.util.concurrent.CompletableFuture
-import java.util.concurrent.Executor
-import java.util.concurrent.Executors
 
 /**
  * Billing manager for Google Play Billing Library v5 integration.
@@ -86,12 +75,14 @@ class BillingManager private constructor(private val context: Context) : Entitle
 
     private var billingClient: BillingClient? = null
     private val productDetailsMap = mutableMapOf<String, ProductDetails>()
-    private val executor: Executor = Executors.newSingleThreadExecutor()
 
     // State flows for reactive UI updates
     private val _isBillingAvailable = MutableStateFlow(false)
     override val isConfigured: Boolean
         get() = _isBillingAvailable.value
+
+    override val unavailableReason: String?
+        get() = if (isConfigured) null else "Google Play Billing not configured or not connected"
 
     private val _activeSubscriptions = MutableStateFlow<List<String>>(emptyList())
     val activeSubscriptions: StateFlow<List<String>> = _activeSubscriptions.asStateFlow()
@@ -99,7 +90,6 @@ class BillingManager private constructor(private val context: Context) : Entitle
     private val _billingError = MutableStateFlow<String?>(null)
     val billingError: StateFlow<String?> = _billingError.asStateFlow()
 
-    private var currentActivity: Activity? = null
     private var purchaseListener: ((EntitlementResult) -> Unit)? = null
 
     // PurchasesUpdatedListener callback wrapper
@@ -254,7 +244,7 @@ class BillingManager private constructor(private val context: Context) : Entitle
                 return
             }
 
-        val productDetailsParams = ProductDetailsParams.newBuilder()
+        val productDetailsParams = BillingFlowParams.ProductDetailsParams.newBuilder()
             .setProductDetails(productDetails)
             .setOfferToken(offerToken)
             .build()
@@ -305,14 +295,14 @@ class BillingManager private constructor(private val context: Context) : Entitle
             }
 
         // Build subscription update params
-        val subscriptionUpdateParams = com.android.billing.client.api.SubscriptionUpdateParams.newBuilder()
+        val subscriptionUpdateParams = SubscriptionUpdateParams.newBuilder()
             .setOldPurchaseToken(oldPurchaseToken)
             .build()
 
         val billingFlowParams = BillingFlowParams.newBuilder()
             .setSubscriptionUpdateParams(subscriptionUpdateParams)
             .setProductDetailsParamsList(listOf(
-                ProductDetailsParams.newBuilder()
+                BillingFlowParams.ProductDetailsParams.newBuilder()
                     .setProductDetails(productDetails)
                     .setOfferToken(offerToken)
                     .build()
