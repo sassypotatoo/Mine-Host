@@ -1,5 +1,8 @@
 package com.example.ui.navigation
 
+import androidx.compose.runtime.Composable
+import com.example.ui.screens.mapviewer.ServerMapViewerScreen
+
 sealed class MineHostDestination(val route: String) {
     data object Dashboard : MineHostDestination("dashboard")
     data object Plugins : MineHostDestination("plugins")
@@ -40,4 +43,20 @@ sealed class MineHostDestination(val route: String) {
     data object AutoOptimization : MineHostDestination("auto_optimization/{serverId}") { fun createRoute(serverId: String) = "auto_optimization/$serverId" }
 
     data object Benchmark : MineHostDestination("benchmark")
+
+    // Map Viewer Composable wrapper (Phase 2 port from Anvil MC)
+    @Composable
+    fun MapViewerContent(
+        serverId: String,
+        onReload: () -> Unit,
+        onHideCoordinates: (Boolean) -> Unit,
+        onError: (String) -> Unit
+    ) {
+        ServerMapViewerScreen(
+            serverId = serverId,
+            onReload = onReload,
+            onHideCoordinates = onHideCoordinates,
+            onError = onError
+        )
+    }
 }
