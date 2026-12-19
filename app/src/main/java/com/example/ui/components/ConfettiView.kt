@@ -23,13 +23,10 @@ fun ConfettiView(
     particleCount: Int = 40,
     onAnimationEnd: (() -> Unit)? = null
 ) {
-    val anim = remember {
-        animateFloatAsState(
-            targetValue = if (visible) 1f else 0f,
-            animationSpec = tween(durationMillis = 3000, delayMillis = 0),
-            finishListener = { if (visible) onAnimationEnd?.invoke() }
-        )
-    }
+    val anim = animateFloatAsState(
+        targetValue = if (visible) 1f else 0f,
+        animationSpec = tween(durationMillis = 3000, delayMillis = 0)
+    )
 
     Canvas(
         modifier = modifier.fillMaxSize(),

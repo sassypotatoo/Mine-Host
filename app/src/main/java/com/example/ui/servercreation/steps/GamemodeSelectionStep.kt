@@ -1,7 +1,7 @@
 package com.example.ui.servercreation.steps
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border.BorderStroke
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -69,7 +69,7 @@ fun GamemodeSelectionStep(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(horizontal = 16.dp)
         ) {
-            items(GamemodeType.entries) { gamemode ->
+            items(GamemodeType.entries.toList()) { gamemode ->
                 GamemodeCard(
                     gamemode = gamemode,
                     selected = draft.gamemodeType == gamemode.id,
@@ -192,7 +192,7 @@ enum class GamemodeType(
         id = "oneblock",
         label = "OneBlock",
         description = "Start on a single block and expand your world one block at a time.",
-        icon = Icons.Outlined.Core,
+        icon = Icons.Outlined.School,
         gradientLeft = Color(0xFFFF6F00),
         gradientRight = Color(0xFFFF9100)
     ),

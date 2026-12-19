@@ -1,7 +1,7 @@
 package com.example.ui.servercreation.steps
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -13,7 +13,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FormatColorText
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,10 +33,6 @@ fun MotdStep(
     draft: CreateServerDraft,
     onDraftUpdate: (CreateServerDraft) -> Unit
 ) {
-    val motdColor by remember {
-        mutableStateOf(draft.motdColor)
-    }
-
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -283,7 +278,7 @@ private fun MOTDColorPicker(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        items(colors) { (code, label) ->
+        items(colors.toList()) { (code, label) ->
             val isSelected = selectedColor == code
             Box(
                 modifier = Modifier

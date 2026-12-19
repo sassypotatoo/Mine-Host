@@ -5,7 +5,8 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border.BorderStroke
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Stroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -16,6 +17,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
+import androidx.compose.foundation.shape.CornerRadius
 import androidx.compose.ui.unit.*
 import com.example.ui.theme.MineHostBlue
 import com.example.ui.theme.MineHostBackgroundBottom
@@ -37,15 +39,13 @@ fun AiCardBorderView(
     corner: Dp = 16.dp,
     animationDuration: Int = 3000
 ) {
-    val animation = remember {
-        animateFloatAsState(
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = animationDuration),
-                repeatMode = RepeatMode.Restart
-            )
+    val animation = animateFloatAsState(
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = animationDuration),
+            repeatMode = RepeatMode.Restart
         )
-    }
+    )
 
     Box(
         modifier = modifier
