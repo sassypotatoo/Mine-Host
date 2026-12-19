@@ -4,14 +4,9 @@ import android.content.Context
 import android.net.wifi.WifiManager
 import android.util.Log
 import kotlinx.coroutines.*
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import java.net.*
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Semaphore
-import kotlin.text.toByteArray
-import kotlin.math.min
 
 /**
  * Represents a discovered Minecraft server on the LAN.
@@ -61,9 +56,6 @@ object NetherNetProber {
 
     // Discovery configuration
     private const val BEDROCK_PORT = 19132
-    private const val RAKNET_PING_PORT = 19132
-    private const val JAVA_QUERY_PORT = 25565
-    private const val JELLY_PONG_PORT = 19132  // Used by some Bedrock servers
 
     // Discovery timeouts
     private const val DISCOVERY_TIMEOUT_MS = 1500L
@@ -72,19 +64,6 @@ object NetherNetProber {
 
     // Cache configuration
     private const val CACHE_TTL_MS = 10_000L  // 10 seconds cache
-
-    // IP ranges for LAN discovery (private networks)
-    private val PRIVATE_NETWORKS = listOf(
-        NetworkRange("10.0.0.0", 8),
-        NetworkRange("172.16.0.0", 12),
-        NetworkRange("192.168.0.0", 16),
-        NetworkRange("127.0.0.0", 8),
-        NetworkRange("169.254.0.0", 16),  // Link-local
-        NetworkRange("::1", 128),          // IPv6 loopback
-        NetworkRange("fe80::", 64),         // IPv6 link-local
-        NetworkRange("fc00::", 7),          // IPv6 unique local
-        NetworkRange("fd00::", 8),          // IPv6 unique local
-    )
 
     // Cache for probe results
     private val probeCache = ConcurrentHashMap<String, ProbeCacheEntry>()
@@ -123,7 +102,7 @@ object NetherNetProber {
                 discovered[key] = server
             }
 
-            // Also discover via mDNS (if available) or direct port scan
+            // Also discover via port scan of local subnets
             val localSubnets = getLocalSubnets(localAddresses)
             localSubnets.forEach { subnet ->
                 val scanResults = discoverViaPortScan(subnet, port, timeoutMs)
@@ -148,7 +127,6 @@ object NetherNetProber {
      * Discover servers via UDP broadcast.
      */
     private suspend fun discoverViaBroadcast(port: Int, timeoutMs: Long): List<DiscoveredServer> = withContext(Dispatchers.IO) {
-        val results = mutableListOf<DiscoveredServer>()
         val socket = DatagramSocket()
         socket.broadcastPermission = true
 
@@ -285,14 +263,14 @@ object NetherNetProber {
             responded = true
         )
 
-        // Run all probes concurrently
-        val deferredNetherNet = async {
+        // Run all probes concurrently within a coroutine scope
+        val deferredNetherNet = async(Dispatchers.IO) {
             NetherNetHttpProbe.probe(host, port, timeoutMs).takeIf { it.responded }
         }
-        val deferredJavaStatus = async {
-            JavaStatusPingProbe.ping(host, port, timeoutMs).getOrNull()
+        val deferredJavaStatus = async(Dispatchers.IO) {
+            com.example.javaedition.JavaStatusPingProbe.ping(host, port, timeoutMs).getOrNull()
         }
-        val deferredRakNet = async {
+        val deferredRakNet = async(Dispatchers.IO) {
             BedrockRakNetProbe.probe(port).takeIf { it.responded }
         }
 
@@ -329,51 +307,49 @@ object NetherNetProber {
         useJavaStatus: Boolean = true,
         useBedrockRakNet: Boolean = true,
         timeoutMs: Int = PROBE_TIMEOUT_MS
-    ): DiscoveredServer {
-        return withContext(Dispatchers.IO) {
-            val result = DiscoveredServer(
-                host = host,
-                port = port,
-                serverType = serverTypeFromPort(port),
-                responded = true
-            )
+    ): DiscoveredServer = withContext(Dispatchers.IO) {
+        val result = DiscoveredServer(
+            host = host,
+            port = port,
+            serverType = serverTypeFromPort(port),
+            responded = true
+        )
 
-            val deferredNetherNet = if (useNetherNet) async {
-                NetherNetHttpProbe.probe(host, port, timeoutMs).takeIf { it.responded }
-            } else {
-                CompletableDeferred(null)
-            }
-
-            val deferredJavaStatus = if (useJavaStatus) async {
-                JavaStatusPingProbe.ping(host, port, timeoutMs).getOrNull()
-            } else {
-                CompletableDeferred(null)
-            }
-
-            val deferredRakNet = if (useBedrockRakNet) async {
-                BedrockRakNetProbe.probe(port).takeIf { it.responded }
-            } else {
-                CompletableDeferred(null)
-            }
-
-            result.netherNet = deferredNetherNet.await()
-            result.javaStatus = deferredJavaStatus.await()
-            result.bedrockRakNet = deferredRakNet.await()
-
-            // Update server type based on response
-            if (result.netherNet?.responded == true) {
-                result.serverType = ServerType.NETHERNET
-            } else if (result.javaStatus != null) {
-                result.serverType = ServerType.JAVA
-            } else if (result.bedrockRakNet?.responded == true) {
-                result.serverType = ServerType.BEDROCK
-            } else {
-                result.serverType = ServerType.UNKNOWN
-                result.responded = false
-            }
-
-            result
+        val deferredNetherNet = if (useNetherNet) async {
+            NetherNetHttpProbe.probe(host, port, timeoutMs).takeIf { it.responded }
+        } else {
+            CompletableDeferred(null)
         }
+
+        val deferredJavaStatus = if (useJavaStatus) async {
+            com.example.javaedition.JavaStatusPingProbe.ping(host, port, timeoutMs).getOrNull()
+        } else {
+            CompletableDeferred(null)
+        }
+
+        val deferredRakNet = if (useBedrockRakNet) async {
+            BedrockRakNetProbe.probe(port).takeIf { it.responded }
+        } else {
+            CompletableDeferred(null)
+        }
+
+        result.netherNet = deferredNetherNet.await()
+        result.javaStatus = deferredJavaStatus.await()
+        result.bedrockRakNet = deferredRakNet.await()
+
+        // Update server type based on response
+        if (result.netherNet?.responded == true) {
+            result.serverType = ServerType.NETHERNET
+        } else if (result.javaStatus != null) {
+            result.serverType = ServerType.JAVA
+        } else if (result.bedrockRakNet?.responded == true) {
+            result.serverType = ServerType.BEDROCK
+        } else {
+            result.serverType = ServerType.UNKNOWN
+            result.responded = false
+        }
+
+        result
     }
 
     /**

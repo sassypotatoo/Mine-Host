@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -312,7 +313,7 @@ private fun ServerDiscoveryCard(
                     ServerType.BEDROCK -> Icons.Default.Cube
                     ServerType.JAVA -> Icons.Default.Code
                     ServerType.NETHERNET -> Icons.Default.UsbDial
-                    ServerType.UNKNOWN -> Icons.Default.Unknown
+                    ServerType.UNKNOWN -> Icons.Outlined.Help
                 }
                 val typeColor = when (server.serverType) {
                     ServerType.BEDROCK -> MineHostGreen
