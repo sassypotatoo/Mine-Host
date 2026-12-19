@@ -109,7 +109,7 @@ object UnavailablePushProvider : PushProvider {
 
     override val registrationToken: String? = null
 
-    override suspend fun register(topics: Set<String> = emptySet()): PushResult =
+    override suspend fun register(topics: Set<String>): PushResult =
         PushResult.Unavailable(unavailableReason)
 
     override suspend fun subscribe(topic: String): PushResult =
