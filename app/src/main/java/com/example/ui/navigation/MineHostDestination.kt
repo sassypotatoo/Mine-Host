@@ -49,6 +49,18 @@ sealed class MineHostDestination(val route: String) {
     // Network Discovery (Phase 3 port from Anvil MC)
     data object NetworkDiscovery : MineHostDestination("network_discovery")
 
+    /**
+     * Network Discovery Composable wrapper.
+     */
+    @Composable
+    fun NetworkDiscoveryContent(
+        onBack: () -> Unit
+    ) {
+        NetworkDiscoveryScreen(
+            onBack = onBack
+        )
+    }
+
     // Map Viewer Composable wrapper (Phase 2 port from Anvil MC)
     @Composable
     fun MapViewerContent(
