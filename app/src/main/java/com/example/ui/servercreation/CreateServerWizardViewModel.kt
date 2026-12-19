@@ -13,6 +13,9 @@ import com.example.server.template.TemplateRegistry
 import com.example.server.version.BedrockVersionOption
 import com.example.server.version.EngineVersion
 import com.example.server.version.EngineInstallability
+import com.example.server.version.LiveCatalogStatus
+import com.example.server.version.LiveEngineCatalogEntry
+import com.example.server.version.LiveEngineCatalogRepository
 import com.example.server.version.installability
 import com.example.server.version.EngineVersionCatalogRepository
 import com.example.server.version.VersionSourceType
@@ -26,6 +29,18 @@ import kotlinx.coroutines.launch
 
 class CreateServerWizardViewModel(application: Application) : AndroidViewModel(application) {
     private val catalogRepository = (application as MineHostApplication).catalogRepository
+    private val liveCatalogRepository = LiveEngineCatalogRepository(application)
+
+    // Live Engine Catalog state
+    val catalogStatus: StateFlow<LiveCatalogStatus> = liveCatalogRepository.status
+    val catalogEntries: StateFlow<List<LiveEngineCatalogEntry>> = liveCatalogRepository.entries
+    private val _catalogSearchQuery = MutableStateFlow("")
+    val catalogSearchQuery: StateFlow<String> = _catalogSearchQuery.asStateFlow()
+    private val _catalogSelectedEngineId = MutableStateFlow<String?>(null)
+    val catalogSelectedEngineId: StateFlow<String?> = _catalogSelectedEngineId.asStateFlow()
+    private val _catalogSelectedEdition = MutableStateFlow<ServerEdition?>(null)
+    val catalogSelectedEdition: StateFlow<ServerEdition?> = _catalogSelectedEdition.asStateFlow()
+
     private val _dynamicVersions = MutableStateFlow<List<BedrockVersionOption>>(emptyList())
 
     sealed class DynamicVersionState {
@@ -712,5 +727,115 @@ class CreateServerWizardViewModel(application: Application) : AndroidViewModel(a
             manualEngineJarUri = currentDraft.manualEngineJarUri,
             manualEngineSha256 = currentDraft.manualEngineSha256.takeIf { it.isNotBlank() },
         )
+    }
+
+    // ============== Live Engine Catalog Management ==============
+
+    /**
+     * Refreshes the live engine catalog from remote APIs.
+     */
+    fun refreshCatalog() {
+        viewModelScope.launch {
+            liveCatalogRepository.refreshCatalog()
+        }
+    }
+
+    /**
+     * Updates the search query for filtering the catalog.
+     */
+    fun updateCatalogSearchQuery(query: String) {
+        _catalogSearchQuery.value = query
+    }
+
+    /**
+     * Sets the engine filter for the catalog.
+     */
+    fun setCatalogEngineFilter(engineId: String?) {
+        _catalogSelectedEngineId.value = engineId
+    }
+
+    /**
+     * Sets the edition filter for the catalog.
+     */
+    fun setCatalogEditionFilter(edition: ServerEdition?) {
+        _catalogSelectedEdition.value = edition
+    }
+
+    /**
+     * Clears all catalog filters.
+     */
+    fun clearCatalogFilters() {
+        _catalogSearchQuery.value = ""
+        _catalogSelectedEngineId.value = null
+        _catalogSelectedEdition.value = null
+    }
+
+    /**
+     * Selects an engine version from the live catalog.
+     */
+    fun selectEngineVersionFromCatalog(entry: LiveEngineCatalogEntry) {
+        val template = TemplateRegistry.getTemplate(entry.engineId) ?: return
+
+        // Determine compatible bedrock version
+        val bedrockVersion = when (entry.compatibilityMode) {
+            com.example.server.version.CompatibilityMode.MULTI_VERSION -> "AUTO"
+            else -> entry.recommendedBedrockVersion ?: entry.supportedBedrockVersions.firstOrNull()
+        }
+
+        // Create a live engine version from the catalog entry
+        val liveVersion = EngineVersion(
+            id = entry.versionId,
+            engineId = entry.engineId,
+            versionName = entry.versionName,
+            displayName = entry.displayName,
+            channel = com.example.server.version.ReleaseChannel.STABLE,
+            releaseChannel = com.example.server.version.EngineReleaseChannel.STABLE,
+            downloadUrl = entry.downloadUrl,
+            jarFileName = entry.jarFileName,
+            requiredJavaVersion = entry.requiredJavaVersion,
+            runtimeJavaVersion = entry.runtimeJavaVersion,
+            compatibilityLabel = entry.compatibilityLabel,
+            recommended = entry.recommended,
+            supportedBedrockVersions = entry.supportedBedrockVersions,
+            recommendedBedrockVersion = entry.recommendedBedrockVersion,
+            compatibilityMode = entry.compatibilityMode,
+            compatibilitySummary = entry.compatibilitySummary,
+            historical = entry.historical,
+            deprecated = entry.deprecated,
+            releaseTag = null,
+            buildNumber = null,
+            sourceType = entry.sourceType,
+            artifactName = null,
+            launchMode = entry.launchMode,
+            mainClass = entry.mainClass,
+            manifestMainClass = entry.manifestMainClass,
+            availabilityCheckUrl = null,
+            minimumSupportedBedrockVersion = entry.minimumSupportedBedrockVersion,
+            maximumSupportedBedrockVersion = entry.maximumSupportedBedrockVersion,
+            dynamic = true,
+            available = entry.available,
+            unavailableReason = entry.unavailableReason,
+            sha256 = entry.sha256,
+            fileSize = entry.fileSize,
+            protocolVersions = entry.protocolVersions,
+            releaseDateEpochMillis = entry.releaseDateEpochMillis,
+            minimumMineHostVersionCode = 1,
+            deprecationReason = entry.deprecationReason,
+            generatorId = null,
+            generatorRevision = null
+        )
+
+        // Check if this is a Paper dynamic resolution
+        val isPaperDynamic = entry.sourceType == VersionSourceType.PAPER_API
+
+        // Update the draft with selected engine
+        updateDraft {
+            it.copy(
+                engine = template,
+                engineVersionId = if (isPaperDynamic) "java_paper:api" else liveVersion.id,
+                bedrockVersion = bedrockVersion,
+                edition = if (TemplateRegistry.isJavaEditionEngine(entry.engineId)) ServerEdition.JAVA else ServerEdition.BEDROCK
+            )
+        }
     }
 }
