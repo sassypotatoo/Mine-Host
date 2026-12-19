@@ -69,7 +69,7 @@ fun GamemodeSelectionStep(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(horizontal = 16.dp)
         ) {
-            items(GamemodeType.entries.toList()) { gamemode ->
+            items(items = GamemodeType.entries.toList()) { gamemode ->
                 GamemodeCard(
                     gamemode = gamemode,
                     selected = draft.gamemodeType == gamemode.id,

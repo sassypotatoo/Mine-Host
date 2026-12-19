@@ -278,7 +278,7 @@ private fun MOTDColorPicker(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        items(colors.toList()) { (code, label) ->
+        items(items = colors.toList()) { (code, label) ->
             val isSelected = selectedColor == code
             Box(
                 modifier = Modifier
