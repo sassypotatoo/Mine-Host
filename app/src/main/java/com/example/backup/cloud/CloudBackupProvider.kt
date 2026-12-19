@@ -1,5 +1,7 @@
 package com.example.backup.cloud
 
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
 import com.example.backup.BackupManagerV2
 import java.io.File
 
@@ -109,5 +111,150 @@ object UnavailableCloudBackupProvider : CloudBackupProvider {
 
     override fun bindBackupUid(serverId: String, backupUid: String) {
         // No-op: no cloud backend to persist the binding to.
+    }
+}
+
+/**
+ * Cloud sync state enumeration.
+ */
+enum class CloudSyncState {
+    DISCONNECTED, CONNECTING, CONNECTED, ERROR, SYNCING, STOPPING
+}
+
+/**
+ * Progress callback interface for file transfers.
+ */
+interface CloudTransferProgress {
+    fun onProgress(bytesTransferred: Long, totalBytes: Long)
+    fun onComplete()
+    fun onError(error: Exception)
+}
+
+/**
+ * Cloud sync manager for handling backup/restore operations with Google Drive.
+ * Ported from Anvil MC's cloud integration.
+ */
+class CloudSyncManager(
+    private val backupProvider: CloudBackupProvider
+) {
+    private val _syncState = mutableStateOf(CloudSyncState.DISCONNECTED)
+    val syncState: State<CloudSyncState> = _syncState
+
+    /**
+     * Uploads a backup archive to the cloud.
+     */
+    suspend fun uploadBackup(
+        serverId: String,
+        archive: File,
+        progressCallback: CloudTransferProgress? = null
+    ): CloudBackupResult {
+        if (!backupProvider.isConfigured) {
+            return CloudBackupResult.Unavailable(backupProvider.unavailableReason ?: "Provider not configured")
+        }
+
+        _syncState.value = CloudSyncState.SYNCING
+        try {
+            val result = backupProvider.upload(serverId, archive)
+            _syncState.value = if (result is CloudBackupResult.Uploaded) {
+                CloudSyncState.CONNECTED
+            } else {
+                CloudSyncState.ERROR
+            }
+            return result
+        } catch (e: Exception) {
+            _syncState.value = CloudSyncState.ERROR
+            return CloudBackupResult.Failure("Upload failed: ${e.message}", e)
+        }
+    }
+
+    /**
+     * Downloads a backup from the cloud.
+     */
+    suspend fun downloadBackup(
+        serverId: String,
+        backupId: String,
+        destination: File,
+        progressCallback: CloudTransferProgress? = null
+    ): CloudBackupResult {
+        if (!backupProvider.isConfigured) {
+            return CloudBackupResult.Unavailable(backupProvider.unavailableReason ?: "Provider not configured")
+        }
+
+        _syncState.value = CloudSyncState.SYNCING
+        try {
+            val result = backupProvider.download(serverId, backupId, destination)
+            _syncState.value = if (result is CloudBackupResult.Restored) {
+                CloudSyncState.CONNECTED
+            } else {
+                CloudSyncState.ERROR
+            }
+            return result
+        } catch (e: Exception) {
+            _syncState.value = CloudSyncState.ERROR
+            return CloudBackupResult.Failure("Download failed: ${e.message}", e)
+        }
+    }
+
+    /**
+     * Lists available backups in the cloud.
+     */
+    suspend fun listBackups(serverId: String): CloudBackupResult {
+        if (!backupProvider.isConfigured) {
+            return CloudBackupResult.Unavailable(backupProvider.unavailableReason ?: "Provider not configured")
+        }
+
+        return backupProvider.list(serverId)
+    }
+
+    /**
+     * Deletes a backup from the cloud.
+     */
+    suspend fun deleteBackup(serverId: String, backupId: String): CloudBackupResult {
+        if (!backupProvider.isConfigured) {
+            return CloudBackupResult.Unavailable(backupProvider.unavailableReason ?: "Provider not configured")
+        }
+
+        return backupProvider.delete(serverId, backupId)
+    }
+
+    /**
+     * Binds a backup UID to a server.
+     */
+    fun bindBackup(serverId: String, backupUid: String) {
+        backupProvider.bindBackupUid(serverId, backupUid)
+    }
+
+    /**
+     * Gets the backup UID for a server.
+     */
+    fun getBackupUid(serverId: String): String? = backupProvider.backupUidFor(serverId)
+
+    /**
+     * Initiates connection to the cloud service.
+     */
+    fun connect() {
+        if (_syncState.value == CloudSyncState.CONNECTED) {
+            return
+        }
+        _syncState.value = CloudSyncState.CONNECTING
+    }
+
+    /**
+     * Stops the sync process.
+     */
+    fun stop() {
+        when (_syncState.value) {
+            CloudSyncState.SYNCING, CloudSyncState.CONNECTING -> {
+                _syncState.value = CloudSyncState.STOPPING
+            }
+            else -> {}
+        }
+    }
+
+    /**
+     * Resets the sync state to disconnected.
+     */
+    fun reset() {
+        _syncState.value = CloudSyncState.DISCONNECTED
     }
 }
