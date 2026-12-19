@@ -5,17 +5,17 @@ import android.content.Context
 import android.util.Log
 import com.android.billingclient.api.AcknowledgePurchaseParams
 import com.android.billingclient.api.BillingClient
-import com.android.billing.client.api.BillingClient.BillingClientStateListener
-import com.android.billing.client.api.BillingClient.ProductType
-import com.android.billing.client.api.BillingFlowParams
-import com.android.billing.client.api.BillingResponseCode
-import com.android.billing.client.api.PendingPurchasesParams
-import com.android.billing.client.api.Product
-import com.android.billing.client.api.ProductDetails
-import com.android.billing.client.api.Purchase
-import com.android.billing.client.api.QueryProductDetailsParams
-import com.android.billing.client.api.QueryPurchasesParams
-import com.android.billing.client.api.SubscriptionUpdateParams
+import com.android.billingclient.api.BillingClient.BillingClientStateListener
+import com.android.billingclient.api.BillingClient.ProductType
+import com.android.billingclient.api.BillingFlowParams
+import com.android.billingclient.api.BillingResponseCode
+import com.android.billingclient.api.PendingPurchasesParams
+import com.android.billingclient.api.Product
+import com.android.billingclient.api.ProductDetails
+import com.android.billingclient.api.Purchase
+import com.android.billingclient.api.QueryProductDetailsParams
+import com.android.billingclient.api.QueryPurchasesParams
+import com.android.billingclient.api.SubscriptionUpdateParams
 import com.example.entitlement.EntitlementFeature
 import com.example.entitlement.EntitlementProvider
 import com.example.entitlement.EntitlementResult
@@ -93,7 +93,7 @@ class BillingManager private constructor(private val context: Context) : Entitle
     private var purchaseListener: ((EntitlementResult) -> Unit)? = null
 
     // PurchasesUpdatedListener callback wrapper
-    private val purchasesUpdatedListener = com.android.billing.client.api.PurchasesUpdatedListener { billingResult, purchases ->
+    private val purchasesUpdatedListener = com.android.billingclient.api.PurchasesUpdatedListener { billingResult, purchases ->
         handlePurchasesUpdated(billingResult, purchases)
     }
 

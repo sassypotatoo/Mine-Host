@@ -43,6 +43,7 @@ sealed class MineHostDestination(val route: String) {
     data object AutoOptimization : MineHostDestination("auto_optimization/{serverId}") { fun createRoute(serverId: String) = "auto_optimization/$serverId" }
 
     data object Benchmark : MineHostDestination("benchmark")
+    data object Billing : MineHostDestination("billing")
 
     // Map Viewer Composable wrapper (Phase 2 port from Anvil MC)
     @Composable
