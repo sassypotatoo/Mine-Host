@@ -44,6 +44,18 @@ object WizardTutorialScript {
             anchorKey = TutorialAnchor.WIZARD_CARD,
         ),
         TutorialStep(
+            stepId = "MOTD",
+            title = "Set your MOTD",
+            message = "The message players see in the multiplayer server list — add a welcome line, an optional second line, and a color code.",
+            anchorKey = TutorialAnchor.WIZARD_CARD,
+        ),
+        TutorialStep(
+            stepId = "GAMEMODE",
+            title = "Choose a gamemode",
+            message = "Pick the world type for your server: OneBlock, SkyBlock, CaveBlock, or Acid Island.",
+            anchorKey = TutorialAnchor.WIZARD_CARD,
+        ),
+        TutorialStep(
             stepId = "EDITION",
             title = "Pick an edition",
             message = "Bedrock works on phones, consoles and Windows. Java Edition is needed for most PC mods and plugins.",

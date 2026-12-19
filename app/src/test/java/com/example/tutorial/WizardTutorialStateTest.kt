@@ -14,8 +14,8 @@ class WizardTutorialStateTest {
 
     @Test fun scriptCoversEveryWizardStepInOrder() {
         val expected = listOf(
-            "BASICS", "EDITION", "VERSION", "ENGINE", "WORLD", "DATAPACKS",
-            "PERFORMANCE", "NETWORK", "REVIEW"
+            "BASICS", "MOTD", "GAMEMODE", "EDITION", "VERSION", "ENGINE",
+            "WORLD", "DATAPACKS", "PERFORMANCE", "NETWORK", "REVIEW"
         )
         assertEquals(expected, WizardTutorialScript.steps.map { it.stepId })
     }
@@ -56,9 +56,9 @@ class WizardTutorialStateTest {
         val state = resolveTourUiState(WizardTutorialScript.steps, "PERFORMANCE", active = true)
         assertTrue(state.hasStep)
         assertEquals("PERFORMANCE", state.step?.stepId)
-        // DATAPACKS sits between WORLD and PERFORMANCE, so PERFORMANCE is index 6 of 9.
-        assertEquals(6, state.stepIndex)
-        assertEquals(9, state.totalSteps)
+        // DATAPACKS sits between WORLD and PERFORMANCE, so PERFORMANCE is index 8 of 11.
+        assertEquals(8, state.stepIndex)
+        assertEquals(11, state.totalSteps)
         assertFalse(state.isFirstStep)
         assertFalse(state.isLastStep)
     }
@@ -78,7 +78,7 @@ class WizardTutorialStateTest {
 
     @Test fun nextAdvancesThroughTheScriptThenEndsIt() {
         val script = WizardTutorialScript.steps
-        assertEquals("EDITION", nextTourStepId(script, "BASICS"))
+        assertEquals("MOTD", nextTourStepId(script, "BASICS"))
         assertEquals("NETWORK", nextTourStepId(script, "PERFORMANCE"))
         assertNull(nextTourStepId(script, "REVIEW"))
     }

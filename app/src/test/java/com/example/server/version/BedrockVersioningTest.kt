@@ -61,7 +61,7 @@ class BedrockVersioningTest {
 
     @Test
     fun wizardStepCountUnchanged() {
-        assertEquals("Wizard must have exactly 9 steps", 9, WizardStep.entries.size)
+        assertEquals("Wizard must have exactly 11 steps", 11, WizardStep.entries.size)
     }
 
     // ================================================================
