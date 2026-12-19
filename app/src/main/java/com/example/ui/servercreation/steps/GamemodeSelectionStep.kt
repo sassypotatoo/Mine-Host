@@ -1,6 +1,13 @@
 package com.example.ui.servercreation.steps
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.GridCells
+import androidx.compose.foundation.lazy.LazyVerticalGrid
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -10,11 +17,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.servercreation.CreateServerDraft
+import com.example.ui.servercreation.components.WizardInfoBanner
 import com.example.ui.servercreation.WizardTheme
 
 @Composable
@@ -35,7 +42,7 @@ fun GamemodeSelectionStep(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Default.Gamepad,
+                    imageVector = Icons.Outlined.Gamepad,
                     contentDescription = "Gamemode",
                     modifier = Modifier.size(32.dp),
                     tint = WizardTheme.PrimaryBlue
@@ -92,8 +99,7 @@ private fun GamemodeCard(
         color = Color.White,
         border = androidx.compose.foundation.BorderStroke(
             width = if (selected) 2.dp else 1.dp,
-            color = if (selected) WizardTheme.PrimaryBlue else WizardTheme.Border,
-            shape = RoundedCornerShape(WizardTheme.OptionCardRadius)
+            color = if (selected) WizardTheme.PrimaryBlue else WizardTheme.Border
         ),
         elevation = if (selected) 4.dp else 0.dp,
         shadowElevation = if (selected) 4.dp else 0.dp
@@ -131,7 +137,7 @@ private fun GamemodeCard(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Check,
+                        imageVector = Icons.Outlined.Check,
                         contentDescription = null,
                         modifier = Modifier.size(12.dp),
                         tint = Color.White
@@ -178,7 +184,7 @@ enum class GamemodeType(
         id = "acid_island",
         label = "Acid Island",
         description = "A challenging skyblock with custom generators and limited resources.",
-        icon = Icons.Default.Warning,
+        icon = Icons.Outlined.Warning,
         gradientLeft = Color(0xFF00C853),
         gradientRight = Color(0xFF64FFDA)
     ),
@@ -186,7 +192,7 @@ enum class GamemodeType(
         id = "oneblock",
         label = "OneBlock",
         description = "Start on a single block and expand your world one block at a time.",
-        icon = Icons.Default.Core,
+        icon = Icons.Outlined.Core,
         gradientLeft = Color(0xFFFF6F00),
         gradientRight = Color(0xFFFF9100)
     ),
@@ -194,7 +200,7 @@ enum class GamemodeType(
         id = "skyblock",
         label = "SkyBlock",
         description = "Survive on a floating island in the sky with limited starting resources.",
-        icon = Icons.Default.Public,
+        icon = Icons.Outlined.Public,
         gradientLeft = Color(0xFF2979FF),
         gradientRight = Color(0xFF56CCF2)
     ),
@@ -202,7 +208,7 @@ enum class GamemodeType(
         id = "caveblock",
         label = "CaveBlock",
         description = "Survive underground in a cave-based skyblock variant.",
-        icon = Icons.Default.Terrain,
+        icon = Icons.Outlined.Terrain,
         gradientLeft = Color(0xFF795548),
         gradientRight = Color(0xFF9E9E9E)
     )

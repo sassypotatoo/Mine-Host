@@ -1,6 +1,9 @@
 package com.example.ui.components
 
-import androidx.compose.animation.*
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -9,9 +12,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Stroke
+import androidx.compose.ui.graphics.drawRoundRect
+import androidx.compose.ui.unit.CornerRadius
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.MineHostBlue
 import com.example.ui.theme.MineHostBackgroundBottom
@@ -66,7 +73,7 @@ fun AiCardBorderView(
                 drawRoundRect(
                     brush = rotated,
                     cornerRadius = RoundedCornerShape(corner),
-                    style = androidx.compose.ui.graphics.Stroke(width = strokeWidth.toPx())
+                    style = Stroke(width = strokeWidth)
                 )
             }
     ) {

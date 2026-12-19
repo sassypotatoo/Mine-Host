@@ -2,12 +2,14 @@ package com.example.ui.screens.tools
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.GridCells
+import androidx.compose.foundation.lazy.LazyVerticalGrid
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,7 +39,7 @@ fun BenchmarkResultScreen(
     fasterThanPercent: Int = 78,
     globalRank: Int = 1240
 ) {
-    val gradeColor by remember {
+    val gradeColor = remember {
         when (overallGrade) {
             "S" -> MineHostGreen
             "A" -> Color(0xFF4CAF50)

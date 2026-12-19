@@ -1,12 +1,21 @@
 package com.example.ui.servercreation.steps
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.GridCells
+import androidx.compose.foundation.lazy.LazyHorizontalGrid
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FormatColorText
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -14,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.servercreation.CreateServerDraft
+import com.example.ui.servercreation.components.WizardInfoBanner
 import com.example.ui.servercreation.WizardTheme
 
 @Composable
@@ -38,7 +48,7 @@ fun MotdStep(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Default.FormatColorText,
+                    imageVector = Icons.Outlined.FormatColorText,
                     contentDescription = "MOTD",
                     modifier = Modifier.size(32.dp),
                     tint = WizardTheme.PrimaryBlue
@@ -219,6 +229,9 @@ fun MotdStep(
     }
 }
 
+private fun luminance(color: Color): Float =
+    0.299f * color.red + 0.587f * color.green + 0.114f * color.blue
+
 private fun motdColorToColor(color: String): Color {
     return when (color.lowercase()) {
         "§0" -> Color(0xFF000000) // Black
@@ -286,7 +299,7 @@ private fun MOTDColorPicker(
                     text = label,
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontWeight = FontWeight.Bold,
-                        color = if (motdColorToColor(code).computeLuminance() > 0.5f) Color.Black else Color.White
+                        color = if (luminance(motdColorToColor(code)) > 0.5f) Color.Black else Color.White
                     ),
                     maxLines = 1
                 )
