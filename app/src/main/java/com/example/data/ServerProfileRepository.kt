@@ -227,6 +227,27 @@ class ServerProfileRepository(
                     customJarPath = changes.customJarPath ?: current.customJarPath,
                     gameRules = changes.gameRules ?: current.gameRules,
                     jreVersion = changes.jreVersion ?: current.jreVersion,
+                    // B5 service-backed fields
+                    geyserEnabled = changes.geyserEnabled ?: current.geyserEnabled,
+                    mapEnabled = changes.mapEnabled ?: current.mapEnabled,
+                    skinsRestorerEnabled = changes.skinsRestorerEnabled ?: current.skinsRestorerEnabled,
+                    optimizedConfig = changes.optimizedConfig ?: current.optimizedConfig,
+                    performanceMode = changes.performanceMode ?: current.performanceMode,
+                    pregenEnabled = changes.pregenEnabled ?: current.pregenEnabled,
+                    pregenRadius = changes.pregenRadius ?: current.pregenRadius,
+                    idleSleepMinutes = changes.idleSleepMinutes ?: current.idleSleepMinutes,
+                    sleepMotd = changes.sleepMotd ?: current.sleepMotd,
+                    sleepKickMessage = changes.sleepKickMessage ?: current.sleepKickMessage,
+                    armMrpJarPath = changes.armMrpJarPath ?: current.armMrpJarPath,
+                    gamemodeType = changes.gamemodeType ?: current.gamemodeType,
+                    iconSeed = changes.iconSeed ?: current.iconSeed,
+                    // B6 backend-adapted fields
+                    backupUid = changes.backupUid ?: current.backupUid,
+                    joinNotifications = changes.joinNotifications ?: current.joinNotifications,
+                    joinRequests = changes.joinRequests ?: current.joinRequests,
+                    autoBackupOnStop = changes.autoBackupOnStop ?: current.autoBackupOnStop,
+                    autoBackupKeep = changes.autoBackupKeep ?: current.autoBackupKeep,
+                    libraryKey = changes.libraryKey ?: current.libraryKey,
                 )
 
                 val profileDir = File(current.serverDirectory).canonicalFile
@@ -626,6 +647,27 @@ class ServerProfileRepository(
         put("customJarPath", profile.customJarPath)
         put("gameRules", profile.gameRules)
         put("jreVersion", profile.jreVersion)
+        // B5 service-backed fields
+        put("geyserEnabled", profile.geyserEnabled)
+        put("mapEnabled", profile.mapEnabled)
+        put("skinsRestorerEnabled", profile.skinsRestorerEnabled)
+        put("optimizedConfig", profile.optimizedConfig)
+        put("performanceMode", profile.performanceMode)
+        put("pregenEnabled", profile.pregenEnabled)
+        put("pregenRadius", profile.pregenRadius)
+        put("idleSleepMinutes", profile.idleSleepMinutes)
+        put("sleepMotd", profile.sleepMotd)
+        put("sleepKickMessage", profile.sleepKickMessage)
+        put("armMrpJarPath", profile.armMrpJarPath)
+        put("gamemodeType", profile.gamemodeType)
+        put("iconSeed", profile.iconSeed)
+        // B6 backend-adapted fields
+        put("backupUid", profile.backupUid)
+        put("joinNotifications", profile.joinNotifications)
+        put("joinRequests", profile.joinRequests)
+        put("autoBackupOnStop", profile.autoBackupOnStop)
+        put("autoBackupKeep", profile.autoBackupKeep)
+        put("libraryKey", profile.libraryKey)
         profile.resolvedIdentity?.let { put("resolvedIdentity", serializeResolvedIdentity(it)) }
     }
 
