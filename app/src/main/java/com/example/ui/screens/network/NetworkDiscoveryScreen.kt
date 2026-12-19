@@ -421,7 +421,7 @@ private fun ServerDiscoveryCard(
 
             // Error
             server.error?.let { error ->
-                Row(verticalAlignment = Alignment.CenterVertously) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         Icons.Default.Error,
                         contentDescription = null,
