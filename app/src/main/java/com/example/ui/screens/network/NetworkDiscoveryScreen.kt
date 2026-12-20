@@ -138,7 +138,7 @@ fun NetworkDiscoveryScreen(
                     modifier = Modifier.padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val icon = if (isDiscovering) Icons.Default.Hourglasses else Icons.Default.Search
+                    val icon = if (isDiscovering) Icons.Default.HourglassEmpty else Icons.Default.Search
                     Icon(
                         icon,
                         contentDescription = null,
@@ -316,9 +316,9 @@ private fun ServerDiscoveryCard(
             ) {
                 // Type icon
                 val typeIcon = when (server.serverType) {
-                    ServerType.BEDROCK -> Icons.Default.Cube
-                    ServerType.JAVA -> Icons.Default.Code
-                    ServerType.NETHERNET -> Icons.Default.UsbDial
+                    ServerType.BEDROCK -> Icons.Filled.Dashboard
+                    ServerType.JAVA -> Icons.Filled.Code
+                    ServerType.NETHERNET -> Icons.Filled.Wifi
                     ServerType.UNKNOWN -> Icons.Outlined.Help
                 }
                 val typeColor = when (server.serverType) {

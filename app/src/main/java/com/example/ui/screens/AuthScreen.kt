@@ -1,7 +1,5 @@
 package com.example.ui.screens
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -9,13 +7,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.example.MainViewModel
 import com.example.auth.AuthState
-import com.example.auth.AuthResult
 import com.example.ui.components.GlassCard
 import com.example.ui.components.MineHostButton
 import com.example.ui.components.MineHostPageTitle
@@ -63,6 +61,7 @@ fun AuthScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                                 icon = Icons.Outlined.Login,
                                 modifier = Modifier.fillMaxWidth(),
                                 onClick = {
+                                    // Google auth needs to be configured through GoogleAuthManager
                                     viewModel.createGoogleLoginIntent().fold(
                                         onSuccess = { intent -> context.startActivity(intent) },
                                         onFailure = { viewModel.showMessage(it.message ?: "Unable to configure Google auth") }
@@ -83,13 +82,10 @@ fun AuthScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                     }
 
                     is AuthState.SignedIn -> {
-                        val email = state.session.user.email
+                        val email = state.session.user.email ?: "Signed in user"
                         Column {
-                            Text(
-                                email ?: "Signed in",
-                                style = MaterialTheme.typography.titleLarge
-                            )
-                            Text(email, color = MineHostTextSecondary)
+                            Text(email, style = MaterialTheme.typography.titleLarge)
+                            state.session.user.email?.let { Text(it, color = MineHostTextSecondary) }
 
                             MineHostButton(
                                 text = "Sign out",
@@ -103,7 +99,7 @@ fun AuthScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                         }
                     }
 
-                    is AuthState.SignedOut -> {
+                    AuthState.SignedOut -> {
                         Column {
                             Text("Not signed in", style = MaterialTheme.typography.titleLarge)
                             Text(

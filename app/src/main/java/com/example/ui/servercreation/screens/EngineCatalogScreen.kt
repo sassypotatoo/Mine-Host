@@ -25,6 +25,7 @@ import com.example.server.version.LiveEngineCatalogEntry
 import com.example.ui.servercreation.CreateServerDraft
 import com.example.ui.servercreation.CreateServerWizardViewModel
 import com.example.ui.servercreation.WizardTheme
+import com.example.ui.components.GlassCard
 import kotlinx.coroutines.launch
 
 /**
@@ -133,7 +134,7 @@ fun EngineCatalogScreen(
                 enabled = catalogStatus !is LiveCatalogStatus.Loading
             ) {
                 val icon = when (catalogStatus) {
-                    is LiveCatalogStatus.Loading -> Icons.Default.CircularProgressIndicators
+                    is LiveCatalogStatus.Loading -> Icons.Default.HourglassEmpty
                     else -> Icons.Default.Refresh
                 }
                 Icon(icon, contentDescription = "Refresh catalog")
@@ -395,7 +396,7 @@ private fun EngineCatalogEntryCard(
             }
 
             // Compatibility Info
-            Row(verticalAlignment = Alignment.CenterVertices) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = if (isJava) "Java Edition ${entry.recommendedBedrockVersion ?: entry.versionName}"
                     else "Bedrock ${entry.recommendedBedrockVersion ?: entry.versionName}",
@@ -431,9 +432,9 @@ private fun EngineCatalogEntryCard(
 
             // Java Version Info (for Java engines)
             if (isJava && entry.sha256 != null) {
-                Row(verticalAlignment = Alignment.CenterVertices) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        Icons.Default.Language,
+                        Icons.Default.Code,
                         contentDescription = "Java",
                         tint = WizardTheme.SecondaryText,
                         modifier = Modifier.size(16.dp)
@@ -456,9 +457,9 @@ private fun EngineCatalogEntryCard(
 
             // File Size (if available)
             entry.fileSize?.let { size ->
-                Row(verticalAlignment = Alignment.CenterVertices) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        Icons.Default.InsertDrivenFileFolder,
+                        Icons.Default.InsertDriveFile,
                         contentDescription = "File size",
                         tint = WizardTheme.SecondaryText,
                         modifier = Modifier.size(16.dp)

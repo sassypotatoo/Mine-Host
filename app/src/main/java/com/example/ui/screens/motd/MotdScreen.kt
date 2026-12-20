@@ -1,18 +1,29 @@
 package com.example.ui.screens.motd
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Colors
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.ToggleButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.example.ui.theme.MineHostGreen
+import com.example.ui.theme.MineHostBlue
+import com.example.ui.theme.MineHostRed
+import com.example.ui.theme.MineHostYellow
+import com.example.ui.theme.MineHostCyan
+import com.example.ui.theme.MineHostPurple
 
 @Composable
 fun MotdScreen(
@@ -26,32 +37,32 @@ fun MotdScreen(
     // Default color if not specified
     val defaultColorCode = if (colorCode.isEmpty()) "a" else colorCode
     val color = when (defaultColorCode) {
-        "a" -> Colors.green
-        "b" -> Colors.blue
-        "c" -> Colors.red
-        "d" -> Colors.pink
-        "e" -> Colors.yellow
-        "f" -> Colors.white
-        "g" -> Colors.gray
-        "h" -> Colors.darkGray
-        "i" -> Colors.cyan
-        "j" -> Colors.lightGray
-        "k" -> Colors.gray
-        "l" -> Colors.black
-        "m" -> Colors.transparent
-        "n" -> Colors.transparent
-        "o" -> Colors.black
-        "p" -> Colors.red
-        "q" -> Colors.red
-        "r" -> Colors.transparent
-        "s" -> Colors.green
-        "t" -> Colors.transparent
-        "u" -> Colors.blue
-        "v" -> Colors.red
-        "x" -> Colors.aqua
-        "y" -> Colors.yellow
-        "z" -> Colors.black
-        else -> Colors.gray
+        "a" -> MineHostGreen
+        "b" -> MineHostBlue
+        "c" -> MineHostRed
+        "d" -> MineHostGreen // pink - use green as approximation
+        "e" -> MineHostYellow
+        "f" -> Color.White
+        "g" -> Color.Gray
+        "h" -> Color.DarkGray
+        "i" -> MineHostCyan
+        "j" -> Color.LightGray
+        "k" -> Color.Gray
+        "l" -> Color.Black
+        "m" -> Color.Transparent
+        "n" -> Color.Transparent
+        "o" -> Color.Black
+        "p" -> MineHostRed
+        "q" -> MineHostRed
+        "r" -> Color.Transparent
+        "s" -> MineHostGreen
+        "t" -> Color.Transparent
+        "u" -> MineHostBlue
+        "v" -> MineHostRed
+        "x" -> MineHostCyan
+        "y" -> MineHostYellow
+        "z" -> Color.Black
+        else -> Color.Gray
     }
 
     // State for color selection
@@ -61,34 +72,29 @@ fun MotdScreen(
         modifier = Modifier
             .fillMaxWidth()
             .padding(8.dp),
-        verticalArrangement = androidx.compose.foundation.layout.Arrangement.Top
     ) {
         // MOTD Text with color
         Text(
-            text = "$color${line1}\n$line2",
-            style = MaterialTheme.typography.titleMedium
+            text = "$line1\n$line2",
+            style = MaterialTheme.typography.titleMedium,
+            color = color
         )
 
-        // Color picker dropdown
-        ToggleButton(
-            checked = false,
-            onCheckedChange = { isChecked ->
-                // For simplicity, we'll use a text-based color picker
-                // In a real implementation, this would open a color selection dialog
-                if (isChecked) {
-                    // Show a simple color code input
-                    // For now, we'll just set a default and allow user to type
-                    // In practice, this would be a proper color picker UI
+        // Color picker button (replaces ToggleButton)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable {
                     selectedColorCode = if (selectedColorCode == "a") "e" else "a"
                     onColorChange(selectedColorCode)
                 }
-            },
-            modifier = Modifier
-                .padding(vertical = 4.dp)
+                .padding(vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
                 text = "Set MOTD Color",
-                style = MaterialTheme.typography.bodySmall
+                style = MaterialTheme.typography.bodyMedium
             )
         }
 

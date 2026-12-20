@@ -820,7 +820,7 @@ class CreateServerWizardViewModel(application: Application) : AndroidViewModel(a
             protocolVersions = entry.protocolVersions,
             releaseDateEpochMillis = entry.releaseDateEpochMillis,
             minimumMineHostVersionCode = 1,
-            deprecationReason = entry.deprecationReason,
+            deprecationReason = entry.deprecatedReason,
             generatorId = null,
             generatorRevision = null
         )
