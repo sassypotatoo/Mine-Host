@@ -2,9 +2,8 @@ package com.example.server.updates
 
 import android.content.Context
 import android.util.Log
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import com.example.data.AppSettingsState
+import com.example.notifications.MineHostNotificationManager
 import com.example.data.NotificationSettingsState
 import com.example.data.StorageResult
 import com.example.server.version.EngineVersionCatalogRepository
@@ -23,6 +22,7 @@ import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
+import okhttp3.OkHttpClient
 
 class SelfHostedUpdateManager(
     private val context: Context,
