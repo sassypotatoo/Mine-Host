@@ -134,7 +134,7 @@ fun AuthScreen(viewModel: MainViewModel, onBack: () -> Unit) {
         GlassCard(Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier.padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp
+               verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
