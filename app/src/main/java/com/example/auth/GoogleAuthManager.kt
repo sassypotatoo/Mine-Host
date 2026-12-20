@@ -3,7 +3,6 @@ package com.example.auth
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.util.Base64
 import com.example.BuildConfig
 import com.example.security.EncryptedPreferences
 import com.google.android.gms.auth.api.signin.GoogleSignIn
@@ -27,8 +26,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.security.MessageDigest
 import java.security.SecureRandom
-import java.util.concurrent.TimeUnit
 import java.util.Base64
+import java.util.concurrent.TimeUnit
 
 /**
  * Generates a random base64url-encoded string of the specified length in bytes.
