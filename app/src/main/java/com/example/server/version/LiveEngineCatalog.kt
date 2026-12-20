@@ -593,7 +593,7 @@ class LiveEngineCatalogRepository(private val context: Context) {
                         deprecated = obj.optBoolean("deprecated", false),
                         available = obj.optBoolean("available", true),
                         unavailableReason = obj.optString("unavailableReason", "").takeIf { it.isNotEmpty() },
-                        deprecatedReason = obj.optString("deprecationReason", "").takeIf { it.isNotEmpty() },
+                        deprecatedReason = obj.optString("deprecationReason", "").takeIf({ it.isNotEmpty() }),
                         sha256 = obj.optString("sha256", "").takeIf { it.isNotEmpty() },
                         fileSize = obj.optLong("fileSize", -1L).takeIf { it > 0 },
                         sourceType = try {
@@ -606,7 +606,7 @@ class LiveEngineCatalogRepository(private val context: Context) {
                         } catch (e: Exception) {
                             LaunchMode.JAVA_JAR
                         },
-                        mainClass = obj.optString("mainClass", "").takeIf { it.isNotEmpty() },
+                        mainClass = obj.optString("mainClass", "").takeIf({ it.isNotEmpty() }),
                         manifestMainClass = obj.optString("manifestMainClass", "").takeIf { it.isNotEmpty() },
                         protocolVersions = parseIntArray(obj.optJSONArray("protocolVersions")),
                         releaseDateEpochMillis = if (obj.has("releaseDateEpochMillis") && !obj.isNull("releaseDateEpochMillis")) {

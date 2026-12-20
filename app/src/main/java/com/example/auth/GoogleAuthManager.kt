@@ -28,6 +28,19 @@ import org.json.JSONObject
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.concurrent.TimeUnit
+import java.util.Base64
+
+/**
+ * Generates a random base64url-encoded string of the specified length in bytes.
+ * Used for PKCE (Proof Key for Code Exchange) flow.
+ */
+fun generateRandomBase64Url(length: Int): String {
+    val random = SecureRandom(length)
+    return Base64.encodeToString(
+        random.generateSeed(length),
+        Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP
+    ).trim()
+}
 
 /**
  * Google Sign-In integration using Google Play Services + Firebase Auth.

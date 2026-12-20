@@ -6,12 +6,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.BorderStroke
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
+import androidx.compose.material3.BorderStroke
+import androidx.compose.material3.RoundedCornerShape
 import androidx.compose.material3.Arrangement
+import androidx.compose.material3.ChipDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -103,7 +102,7 @@ fun EngineCatalogScreen(
             var engineFilterDialogOpen by remember { mutableStateOf(false) }
             FilterChip(
                 selected = engineFilterDialogOpen,
-                onSelected = engineFilterDialogOpen,
+                onSelected = { engineFilterDialogOpen = it },
                 label = {
                     Text(
                         selectedEngineId?.let {
@@ -120,9 +119,7 @@ fun EngineCatalogScreen(
             var editionFilterDialogOpen by remember { mutableStateOf(false) }
             FilterChip(
                 selected = editionFilterDialogOpen,
-                onSelectedChange = { selected ->
-                    editionFilterDialogOpen = selected
-                },
+                onSelected = { editionFilterDialogOpen = selected },
                 label = {
                     Text(when (selectedEdition) {
                         ServerEdition.JAVA -> "Java Edition"
@@ -323,7 +320,7 @@ private fun EngineCatalogEntryCard(
         color = Color.White,
         border = BorderStroke(1.dp, WizardTheme.Border)
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp))
             // Header Row
             Row(
                 Modifier.fillMaxWidth(),
