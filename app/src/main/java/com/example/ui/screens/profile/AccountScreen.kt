@@ -4,7 +4,7 @@ import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.rememberScrollState()
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountCircle
@@ -52,7 +52,7 @@ fun AccountScreen(viewModel: MainViewModel, onBack: () -> Unit) {
     ) {
         MineHostBrandHeader(showBack = true, onBack = onBack, compact = true)
         Column(
-            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
+            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             MineHostPageTitle("Account", "Real Supabase and Google authentication status.")
