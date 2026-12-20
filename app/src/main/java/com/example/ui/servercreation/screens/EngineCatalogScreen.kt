@@ -11,7 +11,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material3.Arrangement
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -104,9 +103,7 @@ fun EngineCatalogScreen(
             var engineFilterDialogOpen by remember { mutableStateOf(false) }
             FilterChip(
                 selected = engineFilterDialogOpen,
-                onSelectedChange = { selected ->
-                    engineFilterDialogOpen = selected
-                },
+                onSelected = engineFilterDialogOpen,
                 label = {
                     Text(
                         selectedEngineId?.let {
