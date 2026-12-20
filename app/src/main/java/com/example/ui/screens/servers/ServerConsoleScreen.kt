@@ -294,13 +294,7 @@ fun ServerConsoleScreen(viewModel: MainViewModel, serverId: String) {
                     listOf("list", "say ", "help", "save-all").forEach { quickCommand ->
                         FilterChip(
                             selected = command.startsWith("/$quickCommand"),
-                            onSelectedChange = {
-                                if (it) {
-                                    command = "/$quickCommand"
-                                } else {
-                                    command = command.replace("/$quickCommand", "")
-                                }
-                            },
+                            onSelected = command.startsWith("/$quickCommand"),
                             enabled = canSendCommands,
                             label = { Text("/$quickCommand") },
                             colors = FilterChipDefaults.filterChipColors(
