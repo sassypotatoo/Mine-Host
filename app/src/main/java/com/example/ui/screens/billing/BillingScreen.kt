@@ -132,7 +132,7 @@ fun BillingScreen(
         billingError?.let { error ->
             Text(
                 text = error,
-                color = Material3Theme.colorScheme.error,
+                color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(bottom = 8.dp)
             )

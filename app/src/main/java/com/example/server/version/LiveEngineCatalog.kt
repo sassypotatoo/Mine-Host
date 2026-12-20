@@ -581,7 +581,7 @@ class LiveEngineCatalogRepository(private val context: Context) {
                         deprecated = obj.optBoolean("deprecated", false),
                         available = obj.optBoolean("available", true),
                         unavailableReason = obj.optString("unavailableReason", "").takeIf { it.isNotEmpty() },
-                        deprecatedReason = obj.optString("deprecationReason", "").takeIf { it.isNotEmpty() },
+                        deprecatedReason = obj.optString("deprecatedReason", "").takeIf { it.isNotEmpty() },
                         sha256 = obj.optString("sha256", "").takeIf { it.isNotEmpty() },
                         fileSize = obj.optLong("fileSize", -1L).takeIf { it > 0 },
                         sourceType = try {
