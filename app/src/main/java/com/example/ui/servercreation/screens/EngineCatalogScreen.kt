@@ -166,7 +166,7 @@ fun EngineCatalogScreen(
                         } else {
                             Text(
                                 "Search and filter engines below",
-                                color: WizardTheme.SecondaryText,
+                                color = WizardTheme.SecondaryText,
                                 style = MaterialTheme.typography.bodyMedium
                             )
                         }
