@@ -1,14 +1,13 @@
 package com.example.ui.screens.mapviewer
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ProgressBar
-import androidx.compose.material3.Text
-import androidx.compose.material3.ToggleButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -17,7 +16,6 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.webkit.WebSettings
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.Remember
 
 @Composable
 fun MapViewerScreen(
@@ -49,13 +47,6 @@ fun MapViewerScreen(
                     isLoading = false
                 }
             }
-            WebSettings().apply {
-                javaScriptEnabled = true
-                domStorageEnabled = true
-                useWideViewPort = true
-                loadWithOverviewMode = true
-                builtInZoomControls = true
-            }
             webView
         },
         modifier = Modifier
@@ -67,19 +58,20 @@ fun MapViewerScreen(
         }
     )
 
+    var hideCoordinates by remember { mutableStateOf(false) }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .padding(8.dp),
-        contentAlignment = androidx.compose.ui.Alignment.Center
+        contentAlignment = Alignment.Center
     ) {
         if (isLoading) {
             // Show loading indicator
-            ProgressBar(
+            CircularProgressIndicator(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(8.dp),
-                showIndeterminate = true
+                    .padding(8.dp)
             )
         } else if (errorMessage.isNotEmpty()) {
             // Show error UI with retry button
@@ -87,12 +79,13 @@ fun MapViewerScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(8.dp),
-                verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
+                verticalArrangement = Arrangement.Center
             ) {
                 Text(
                     text = "Error: ${errorMessage}",
                     style = MaterialTheme.typography.bodyLarge
                 )
+                Spacer(Modifier.height(8.dp))
                 Button(onClick = onReload) {
                     Text("Retry")
                 }
@@ -106,7 +99,7 @@ fun MapViewerScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(vertical = 8.dp),
-            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
                 text = "Server: ${serverId}",
@@ -115,15 +108,11 @@ fun MapViewerScreen(
             Button(onClick = onReload) {
                 Text("Reload")
             }
-            ToggleButton(
-                checked = false,
-                onCheckedChange = { hide ->
-                    onHideCoordinates(hide)
-                },
-                modifier = Modifier
-                    .padding(start = 8.dp)
+            TextButton(
+                onClick = { onHideCoordinates(!hideCoordinates) },
+                modifier = Modifier.padding(start = 8.dp)
             ) {
-                Text("Hide Coordinates")
+                Text(if (hideCoordinates) "Show Coordinates" else "Hide Coordinates")
             }
         }
     }

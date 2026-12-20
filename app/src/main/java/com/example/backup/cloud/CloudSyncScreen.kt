@@ -14,6 +14,7 @@ import com.example.ui.components.UnavailableFeatureCard
 import com.example.ui.theme.MineHostBlue
 
 /**
+
  * Composable screen for cloud sync operations.
  * Displays cloud backup status and provides actions for sync operations.
  */
@@ -160,7 +161,7 @@ private fun SyncStateChip(syncState: CloudSyncState) {
         CloudSyncState.STOPPING -> "Stopping" to ChipDefaults.chipColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
     }
 
-    AssistChip(
+    Chip(
         onClick = {},
         label = { Text(label) },
         colors = colors,

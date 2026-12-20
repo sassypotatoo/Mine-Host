@@ -25,8 +25,8 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -292,11 +292,20 @@ fun ServerConsoleScreen(viewModel: MainViewModel, serverId: String) {
                     horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     listOf("list", "say ", "help", "save-all").forEach { quickCommand ->
-                        AssistChip(
-                            onClick = { command = quickCommand },
+                        FilterChip(
+                            selected = command.startsWith("/$quickCommand"),
+                            onSelectedChange = {
+                                if (it) {
+                                    command = "/$quickCommand"
+                                } else {
+                                    command = command.replace("/$quickCommand", "")
+                                }
+                            },
                             enabled = canSendCommands,
                             label = { Text("/$quickCommand") },
-                            colors = AssistChipDefaults.assistChipColors(
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MineHostBlue,
+                                selectedLabelColor = Color.White,
                                 containerColor = ConsoleSurface,
                                 labelColor = ConsoleText
                             )

@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign.Center
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.verticalScroll
@@ -31,6 +32,13 @@ import com.example.ui.components.MineHostPageTitle
 import com.example.ui.components.PastelIcon
 import com.example.ui.components.StatusBadge
 import com.example.ui.theme.*
+
+/**
+ * Scan modes for network discovery.
+ */
+enum class ScanMode {
+    LAN, QUICK
+}
 
 @Composable
 fun NetworkDiscoveryScreen(
@@ -120,7 +128,7 @@ fun NetworkDiscoveryScreen(
                         selectedContainerColor = MineHostBlue,
                         selectedLabelColor = Color.White
                     )
-                )
+                }
             }
 
             Spacer(Modifier.height(12.dp))
@@ -262,7 +270,7 @@ fun NetworkDiscoveryScreen(
                                 "Make sure you're connected to the same WiFi network.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MineHostTextSecondary,
-                            textAlign = androidx.compose.ui.text.TextAlign.Center
+                            textAlign = Center
                         )
                     }
                 }
@@ -445,50 +453,4 @@ private fun ServerDiscoveryCard(
             }
         }
     }
-}
-
-/**
- * Discovery coroutine that probes discovered servers.
- */
-private suspend fun discoverServers(
-    context: Context,
-    wifiManager: WifiManager?,
-    onResult: (servers: List<DiscoveredServer>, error: String?) -> Unit
-) {
-    try {
-        // Acquire multicast lock for discovery
-        var acquiredLock = false
-        wifiManager?.let {
-            val lock = it.createMulticastLock("NetherNetProberDiscovery")
-            if (lock?.isHeld == false) {
-                lock.acquire()
-                acquiredLock = true
-            }
-        }
-
-        // Perform LAN discovery
-        val servers = NetherNetProber.discoverOnLan(
-            context = context,
-            port = 19132,
-            timeoutMs = 2000L
-        )
-
-        // Filter out loopback and invalid results
-        val validServers = servers.filter { server ->
-            !server.host.startsWith("127.") &&
-            !server.host.startsWith("::1") &&
-            server.responded
-        }
-
-        onResult(validServers, null)
-    } catch (e: Exception) {
-        onResult(emptyList(), "Discovery failed: ${e.message}")
-    }
-}
-
-/**
- * Scan modes for network discovery.
- */
-enum class ScanMode {
-    LAN, QUICK
 }

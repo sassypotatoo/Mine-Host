@@ -98,8 +98,10 @@ fun EngineCatalogScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             // Engine Filter Chip
-            AssistChip(
-                onClick = { showEngineFilter = true },
+            var engineFilterDialogOpen by remember { mutableStateOf(false) }
+            FilterChip(
+                selected = engineFilterDialogOpen,
+                onClick = { engineFilterDialogOpen = true },
                 label = {
                     Text(
                         selectedEngineId?.let {
@@ -113,8 +115,10 @@ fun EngineCatalogScreen(
             )
 
             // Edition Filter Chip
-            AssistChip(
-                onClick = { showEditionFilter = true },
+            var editionFilterDialogOpen by remember { mutableStateOf(false) }
+            FilterChip(
+                selected = editionFilterDialogOpen,
+                onClick = { editionFilterDialogOpen = true },
                 label = {
                     Text(when (selectedEdition) {
                         ServerEdition.JAVA -> "Java Edition"
@@ -162,7 +166,7 @@ fun EngineCatalogScreen(
                         } else {
                             Text(
                                 "Search and filter engines below",
-                                color = WizardTheme.SecondaryText,
+                                color: WizardTheme.SecondaryText,
                                 style = MaterialTheme.typography.bodyMedium
                             )
                         }
@@ -263,27 +267,27 @@ fun EngineCatalogScreen(
         }
 
         // Engine Filter Dialog
-        if (showEngineFilter) {
+        if (engineFilterDialogOpen) {
             EngineFilterDialog(
                 selectedEngine = selectedEngineId,
                 engineNames = TemplateRegistry.ALL_TEMPLATES.associate { it.id to it.name },
                 onEngineSelected = {
                     viewModel.setCatalogEngineFilter(it)
-                    showEngineFilter = false
+                    engineFilterDialogOpen = false
                 },
-                onDismiss = { showEngineFilter = false }
+                onDismiss = { engineFilterDialogOpen = false }
             )
         }
 
         // Edition Filter Dialog
-        if (showEditionFilter) {
+        if (editionFilterDialogOpen) {
             EditionFilterDialog(
                 selectedEdition = selectedEdition,
                 onEditionSelected = {
                     viewModel.setCatalogEditionFilter(it)
-                    showEditionFilter = false
+                    editionFilterDialogOpen = false
                 },
-                onDismiss = { showEditionFilter = false }
+                onDismiss = { editionFilterDialogOpen = false }
             )
         }
     }
@@ -472,7 +476,7 @@ private fun EngineCatalogEntryCard(
                     )
                 }
             }
-        }
+        })
     }
 }
 
