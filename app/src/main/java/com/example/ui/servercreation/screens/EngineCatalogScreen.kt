@@ -11,6 +11,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.Arrangement
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,7 +57,7 @@ fun EngineCatalogScreen(
 
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp)
     ) {
         // Header
         Column {
@@ -102,7 +104,9 @@ fun EngineCatalogScreen(
             var engineFilterDialogOpen by remember { mutableStateOf(false) }
             FilterChip(
                 selected = engineFilterDialogOpen,
-                onSelected = true,
+                onSelectedChange = { selected ->
+                    engineFilterDialogOpen = selected
+                },
                 label = {
                     Text(
                         selectedEngineId?.let {
@@ -119,7 +123,9 @@ fun EngineCatalogScreen(
             var editionFilterDialogOpen by remember { mutableStateOf(false) }
             FilterChip(
                 selected = editionFilterDialogOpen,
-                onSelected = true,
+                onSelectedChange = { selected ->
+                    editionFilterDialogOpen = selected
+                },
                 label = {
                     Text(when (selectedEdition) {
                         ServerEdition.JAVA -> "Java Edition"

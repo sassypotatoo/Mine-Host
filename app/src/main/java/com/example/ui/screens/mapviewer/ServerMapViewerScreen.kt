@@ -4,6 +4,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import android.webkit.WebResourceError
+import android.webkit.WebView
+import android.webkit.WebViewClient
 
 @Composable
 fun ServerMapViewerScreen(
@@ -19,16 +22,16 @@ fun ServerMapViewerScreen(
                 val webView = WebView(ctx)
                 webView.settings.javaScriptEnabled = true
                 webView.settings.domStorageEnabled = true
-                webView.webViewClient = object : android.webkit.WebViewClient() {
+                webView.webViewClient = object : WebViewClient() {
                     override fun onReceivedError(
-                        view: android.webkit.WebView?,
-                        request: android.webkit.WebResourceRequest?,
-                        error: android.webkit.WebResourceError?
+                        view: WebView?,
+                        request: WebResourceRequest?,
+                        error: WebResourceError?
                     ) {
                         if (error != null) {
-                            onError(error.description ?: failingUrl ?: "Unknown error")
+                            onError(error.description ?: "Unknown error")
                         } else {
-                            onError(failingUrl ?: "Unknown error")
+                            onError("Unknown error")
                         }
                     }
                 }

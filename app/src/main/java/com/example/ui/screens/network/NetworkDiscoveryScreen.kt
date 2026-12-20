@@ -11,6 +11,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
+import androidx.compose.material3.Chip
+import androidx.compose.material3.ChipDefaults
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -20,8 +22,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign.Center
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.Arrangement
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.runtime.rememberScrollState
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import com.example.server.engine.DiscoveredServer
 import com.example.server.engine.ServerType
@@ -103,15 +107,13 @@ fun NetworkDiscoveryScreen(
                 // LAN Scan
                 Chip(
                     selected = scanMode == ScanMode.LAN,
-                    onSelectedChange = {
-                        scanMode = ScanMode.LAN
-                        discoveredServers = emptyList()
-                        discoveryError = null
-                    },
+                    onSelected = scanMode == ScanMode.LAN,
                     label = { Text("LAN Scan") },
-                    colors = ChipDefaults.chipColors(
+                    colors = ChipDefaults.filterChipColors(
                         selectedContainerColor = MineHostBlue,
-                        selectedLabelColor = Color.White
+                        selectedLabelColor = Color.White,
+                        containerColor = MineHostTextSecondary.copy(alpha = 0.2f).color,
+                        labelColor = MineHostTextPrimary.color
                     )
                 )
 
@@ -124,7 +126,7 @@ fun NetworkDiscoveryScreen(
                         discoveryError = null
                     },
                     label = { Text("Quick Scan") },
-                    colors = ChipDefaults.chipColors(
+                    colors = ChipDefaults.filterChipColors(
                         selectedContainerColor = MineHostBlue,
                         selectedLabelColor = Color.White
                     )
