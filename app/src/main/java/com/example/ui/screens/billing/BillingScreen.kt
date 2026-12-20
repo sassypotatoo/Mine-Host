@@ -98,7 +98,7 @@ fun BillingScreen(
                         )
                     }
                     Spacer(Modifier.height(12.dp))
-                    items(activeSubscriptions) { productId ->
+                    items(activeSubscriptions.toList()) { productId ->
                         SubscriptionCard(
                             productId = productId,
                             billingManager = billingManager

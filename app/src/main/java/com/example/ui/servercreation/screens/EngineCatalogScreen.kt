@@ -95,13 +95,13 @@ fun EngineCatalogScreen(
         // Filter Chips Row
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
         ) {
             // Engine Filter Chip
             var engineFilterDialogOpen by remember { mutableStateOf(false) }
             FilterChip(
                 selected = engineFilterDialogOpen,
-                onClick = { engineFilterDialogOpen = true },
+                onSelected = true,
                 label = {
                     Text(
                         selectedEngineId?.let {
@@ -118,7 +118,7 @@ fun EngineCatalogScreen(
             var editionFilterDialogOpen by remember { mutableStateOf(false) }
             FilterChip(
                 selected = editionFilterDialogOpen,
-                onClick = { editionFilterDialogOpen = true },
+                onSelected = true,
                 label = {
                     Text(when (selectedEdition) {
                         ServerEdition.JAVA -> "Java Edition"

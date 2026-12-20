@@ -39,11 +39,13 @@ fun MapViewerScreen(
                 override fun onReceivedError(
                     view: WebView?,
                     request: android.webkit.WebResourceRequest?,
-                    errorCode: Int,
-                    description: String?,
-                    failingUrl: String?
+                    error: android.webkit.WebResourceError?
                 ) {
-                    errorMessage = failingUrl ?: "Unknown error"
+                    if (error != null) {
+                        errorMessage = error.description ?: failingUrl ?: "Unknown error"
+                    } else {
+                        errorMessage = failingUrl ?: "Unknown error"
+                    }
                     isLoading = false
                 }
             }
@@ -64,7 +66,7 @@ fun MapViewerScreen(
         modifier = Modifier
             .fillMaxSize()
             .padding(8.dp),
-        contentAlignment = Alignment.Center
+        contentAlignment = androidx.compose.ui.Alignment.Center
     ) {
         if (isLoading) {
             // Show loading indicator
@@ -79,7 +81,7 @@ fun MapViewerScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(8.dp),
-                verticalArrangement = Arrangement.Center
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
             ) {
                 Text(
                     text = "Error: ${errorMessage}",

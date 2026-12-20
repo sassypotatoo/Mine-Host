@@ -101,7 +101,7 @@ fun NetworkDiscoveryScreen(
                 )
 
                 // LAN Scan
-                AssistChip(
+                Chip(
                     selected = scanMode == ScanMode.LAN,
                     onSelectedChange = {
                         scanMode = ScanMode.LAN
@@ -109,14 +109,14 @@ fun NetworkDiscoveryScreen(
                         discoveryError = null
                     },
                     label = { Text("LAN Scan") },
-                    colors = AssistChipDefaults.assistChipColors(
+                    colors = ChipDefaults.chipColors(
                         selectedContainerColor = MineHostBlue,
                         selectedLabelColor = Color.White
                     )
                 )
 
                 // Quick Scan
-                AssistChip(
+                Chip(
                     selected = scanMode == ScanMode.QUICK,
                     onSelectedChange = {
                         scanMode = ScanMode.QUICK
@@ -124,7 +124,7 @@ fun NetworkDiscoveryScreen(
                         discoveryError = null
                     },
                     label = { Text("Quick Scan") },
-                    colors = AssistChipDefaults.assistChipColors(
+                    colors = ChipDefaults.chipColors(
                         selectedContainerColor = MineHostBlue,
                         selectedLabelColor = Color.White
                     )

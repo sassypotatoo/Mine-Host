@@ -23,11 +23,13 @@ fun ServerMapViewerScreen(
                     override fun onReceivedError(
                         view: android.webkit.WebView?,
                         request: android.webkit.WebResourceRequest?,
-                        errorCode: Int,
-                        description: String?,
-                        failingUrl: String?
+                        error: android.webkit.WebResourceError?
                     ) {
-                        onError(failingUrl ?: "Unknown error")
+                        if (error != null) {
+                            onError(error.description ?: failingUrl ?: "Unknown error")
+                        } else {
+                            onError(failingUrl ?: "Unknown error")
+                        }
                     }
                 }
                 android.webkit.WebSettings().apply {
