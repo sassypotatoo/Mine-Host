@@ -39,9 +39,9 @@ secretsGradlePlugin = "2.0.1"
 credentials = "1.5.0"
 googleid = "1.1.1"
 billing = "5.0.0"
-firebaseAuth = "21.3.0"
-firebaseCore = "21.3.0"
-playServicesAuth = "21.3.0"
+firebaseAuth = "21.1.1"
+firebaseCore = "21.1.1"
+playServicesAuth = "21.1.1"
 
 
 [libraries]
