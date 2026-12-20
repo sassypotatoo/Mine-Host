@@ -10,16 +10,21 @@ import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInAccount
 import com.google.android.gms.auth.api.signin.GoogleSignInClient
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
-import com.google.android.gms.common.api.ApiException
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.GoogleAuthProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.concurrent.TimeUnit
@@ -30,7 +35,7 @@ import java.util.concurrent.TimeUnit
  * Flow:
  *   1. `signInWithGoogleIntent()` creates a Google Sign-In intent
  *   2. User selects account and consents
- *   2. `handleSignInResult()` extracts the Google ID token
+ *   3. `handleSignInResult()` extracts the Google ID token
  *   4. `signInWithCredential()` signs in with Firebase Auth
  *
  * Anvil MC reference: Google ID token via Google Play Services; no email/password paths.
@@ -44,100 +49,148 @@ class GoogleAuthManager(
         .writeTimeout(30, TimeUnit.SECONDS)
         .build(),
     private val firebaseAuth: FirebaseAuth = FirebaseAuth.getInstance(),
-    private val googleSignInOptions: GoogleSignInOptions = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
-        .requestEmail()
-        .build(),
-) {
+    private val googleSignInClient: GoogleSignInClient = GoogleSignIn.getClient(
+        context.applicationContext,
+        GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+            .requestEmail()
+            .requestIdToken(BuildConfig.SUPABASE_PUBLISHABLE_KEY.trim())
+            .build(),
+    ),
+) : AuthProvider {
     private val applicationContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val secureStore = EncryptedPreferences(applicationContext, "google_auth")
 
+    private val projectUrl: String = BuildConfig.SUPABASE_URL.trim().trimEnd('/')
+    private val publishableKey: String = BuildConfig.SUPABASE_PUBLISHABLE_KEY.trim()
+    private val configuredRedirectUri: Uri = Uri.parse(BuildConfig.MINEHOST_AUTH_REDIRECT_URI.trim())
+
     private val _state = MutableStateFlow<GoogleAuthState>(initialState())
     val state: StateFlow<GoogleAuthState> = _state.asStateFlow()
 
-    /** Whether this provider is configured and ready to operate. */
-    val isConfigured: Boolean
+    val redirectUri: String = configuredRedirectUri.toString()
+
+    override val isConfigured: Boolean
         get() = missingConfiguration().isEmpty() && isGooglePlayServicesAvailable()
 
-    /** A human-readable reason why the provider is unavailable, or null when configured. */
-    val unavailableReason: String?
+    override val unavailableReason: String?
         get() = missingConfiguration().firstOrNull() ?: "Google Play Services not available on this device"
+
+    override val currentAccountId: String?
+        get() = (_state.value as? GoogleAuthState.SignedIn)?.accountId
 
     init {
         if (isConfigured) restoreSession()
     }
 
-    /** Returns the currently signed-in external account id, or null when unsigned. */
-    val currentAccountId: String?
-        get() = (_state.value as? GoogleAuthState.SignedIn)?.accountId
+    /** Creates a one-time PKCE URL for Google OAuth flow. */
+    @Suppress("MemberVisibilityCanBePrivate")
+    fun createGoogleLoginUri(): Result<String> {
+        val missing = missingConfiguration()
+        if (missing.isNotEmpty()) {
+            _state.value = GoogleAuthState.NotConfigured(missing)
+            return Result.failure(IllegalStateException(missing.joinToString()))
+        }
 
-    /**
-     * Starts a Google sign-in flow. Returns the launch intent,
-     * or throws IllegalStateException when Google credentials are not configured.
-     */
-    fun signInWithGoogleIntent(): Intent =
-        GoogleSignIn.getClient(applicationContext, googleSignInOptions).signInIntent()
+        val verifier = generateRandomBase64Url(64)
+        val oauthState = generateRandomBase64Url(32)
+        val challenge = Base64.encodeToString(
+            MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII)),
+            Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP,
+        )
+
+        secureStore.putString(KEY_PKCE_VERIFIER, verifier)
+        secureStore.putString(KEY_OAUTH_STATE, oauthState)
+        secureStore.putString(KEY_PKCE_CREATED_AT, System.currentTimeMillis().toString())
+        _state.value = GoogleAuthState.Authorizing()
+
+        val authUrl = "${projectUrl}/auth/v1/authorize" +
+            "?provider=google" +
+            "&redirect_to=${Uri.encode(redirectUri)}" +
+            "&code_challenge=${Uri.encode(challenge)}" +
+            "&code_challenge_method=s256" +
+            "&state=${Uri.encode(oauthState)}"
+
+        return Result.success(authUrl)
+    }
+
+    /** Creates an intent to launch the Google sign-in flow. */
+    override fun signInWithGoogleIntent(): Result<Intent> = runCatching {
+        ensureConfigured()
+        googleSignInClient.signInIntent
+    }
 
     /** Handles the signed-in result from the Google Sign-In activity. */
     fun handleSignInResult(requestCode: Int, resultData: Intent?): Result<GoogleAuthState> = runCatching {
         val signInResult = GoogleSignIn.getSignInResultFromIntent(resultData)
             ?: throw IllegalArgumentException("No sign-in result data")
 
-        when (signInResult.isSuccess) {
-            is GoogleSignInAccount -> {
-                val idToken = signInResult.account.idToken
+        when (val status = signInResult.status.statusCode) {
+            com.google.android.gms.common.api.Status.SUCCESS -> {
+                val account: GoogleSignInAccount = signInResult.signInAccount
+                    ?: throw FirebaseAuthException(
+                        FirebaseAuthException.ERROR_USER_NULL,
+                        "Google Sign-In account is null",
+                        null,
+                    )
+
+                val idToken = account.idToken
                     ?: throw FirebaseAuthException(
                         FirebaseAuthException.ERROR_MISSING_TOKEN,
                         "Google Sign-In account has no ID token",
-                        null
+                        null,
                     )
 
                 val credential = GoogleAuthProvider.getCredential(idToken, null)
-                val authResult = firebaseAuth.signInWithCredential(credential).await()
+                firebaseAuth.signInWithCredential(credential).addOnSuccessListener { authResult ->
+                    val user = authResult.user
+                    if (user != null) {
+                        _state.value = GoogleAuthState.SignedIn(
+                            accountId = user.email ?: "unknown",
+                            displayName = user.displayName,
+                            photoUrl = user.photoUrl?.toString(),
+                            idToken = idToken,
+                        )
+                    }
+                }.addOnFailureListener { error ->
+                    _state.value = GoogleAuthState.Error(error.userMessage())
+                }
 
-                _state.value = GoogleAuthState.SignedIn(
-                    accountId = signInResult.account.email ?: "unknown",
-                    displayName = signInResult.account.displayName,
-                    photoUrl = signInResult.account.photoUrl?.toString(),
+                GoogleAuthState.SignedIn(
+                    accountId = account.email ?: "unknown",
+                    displayName = account.displayName,
+                    photoUrl = account.photoUrl?.toString(),
                     idToken = idToken,
-                ]
-
-                authResult.user?.uid ?: throw FirebaseAuthException(
-                    FirebaseAuthException.ERROR_INVALID_CREDENTIAL,
-                    "Firebase sign-in succeeded but no user uid returned",
-                    null
                 )
             }
-            false -> throw IllegalStateException("Google Sign-In failed: ${signInResult.status.message}")
+            else -> throw IllegalStateException("Google Sign-In failed: ${signInResult.status.statusCode}")
         }.onFailure { error ->
             _state.value = GoogleAuthState.Error(error.userMessage())
         }
-
-    /** Signs the current user out of Google and Firebase. */
-    suspend fun signOut(): Result<Unit> = runCatching {
-        firebaseAuth.signOut()
-        GoogleSignIn.getClient(applicationContext, GoogleSignInOptions.DEFAULT_SIGN_IN).signOut()
-        clearLocalSession()
-        Result.success(Unit)
-    }.onFailure { error ->
-        _state.value = GoogleAuthState.Error(error.userMessage())
     }
 
     /** Handles an auth callback deep link. Returns true only for an exact URI match. */
-    fun handleAuthCallback(intent: Intent?): Boolean {
+    override fun handleAuthCallback(intent: Intent?): Boolean {
         val uri = intent?.data ?: return false
         if (!isGoogleAuthCallback(uri)) return false
 
-        val code = uri.getQueryParameter("code")
-        val state = uri.getQueryParameter("state")
-        val storedState = secureStore.getString("oauth_state")
+        val authError = uri.getQueryParameter("error_description")
+            ?: uri.getQueryParameter("error")
+        if (!authError.isNullOrBlank()) {
+            clearPendingPkce()
+            _state.value = GoogleAuthState.Error(authError)
+            return true
+        }
 
-        if (storedState.isNullOrBlank() || state.isNullOrBlank() || storedState != state) {
+        val expectedState = secureStore.getString(KEY_OAUTH_STATE)
+        val returnedState = uri.getQueryParameter("state")
+        if (expectedState.isNullOrBlank() || returnedState.isNullOrBlank() || expectedState != returnedState) {
             clearPendingPkce()
             _state.value = GoogleAuthState.Error("The Google sign-in callback could not be verified. Start sign-in again.")
             return true
         }
 
+        val code = uri.getQueryParameter("code")
         if (code.isNullOrBlank()) {
             clearPendingPkce()
             _state.value = GoogleAuthState.Error("Google callback did not contain an authorization code.")
@@ -148,12 +201,54 @@ class GoogleAuthManager(
         return true
     }
 
-    /** Handles the Google OAuth callback from the system browser. */
+    /** Signs the current user out of Google and Firebase. */
+    override suspend fun signOut(): Result<Unit> = runCatching {
+        firebaseAuth.signOut()
+        googleSignInClient.signOut()
+        clearLocalSession()
+        Result.success(Unit)
+    }.onFailure { error ->
+        _state.value = GoogleAuthState.Error(error.userMessage())
+    }
+
+    override suspend fun linkAccount(provider: AuthProviderType): AuthResult = runCatching {
+        ensureConfigured()
+        when (provider) {
+            AuthProviderType.GOOGLE -> {
+                // TODO: Implement account linking flow
+                AuthResult.Unlinked
+            }
+        }
+    }.getOrElse {
+        AuthResult.Failure(it.userMessage(), it)
+    }
+
+    override suspend fun unlinkAccount(provider: AuthProviderType): AuthResult = runCatching {
+        ensureConfigured()
+        when (provider) {
+            AuthProviderType.GOOGLE -> {
+                // TODO: Implement account unlinking
+                AuthResult.Unlinked
+            }
+        }
+    }.getOrElse {
+        AuthResult.Failure(it.userMessage(), it)
+    }
+
+    override fun signInUri(): Uri? {
+        return try {
+            missingConfiguration().check { isNotEmpty() }
+            configuredRedirectUri
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     private suspend fun exchangeCodeForSession(code: String) {
-        val verifier = secureStore.getString("pkce_verifier")
-        val createdAt = secureStore.getString("pkce_created_at")?.toLongOrNull()
+        val verifier = secureStore.getString(KEY_PKCE_VERIFIER)
+        val createdAt = secureStore.getString(KEY_PKCE_CREATED_AT)?.toLongOrNull()
         if (verifier.isNullOrBlank() || createdAt == null ||
-            System.currentTimeMillis() - createdAt > 10 * 60 * 1000L
+            System.currentTimeMillis() - createdAt > PKCE_MAX_AGE_MS
         ) {
             clearPendingPkce()
             _state.value = GoogleAuthState.Error("The login request expired. Start Google sign-in again.")
@@ -164,19 +259,19 @@ class GoogleAuthManager(
             .put("auth_code", code)
             .put("code_verifier", verifier)
             .toString()
-            .toRequestBody("application/json".toMediaType())
+            .toRequestBody(JSON_MEDIA_TYPE)
+
+        val request = Request.Builder()
+            .url("${projectUrl}/auth/v1/token?grant_type=pkce")
+            .post(body)
+            .header("apikey", publishableKey)
+            .header("Content-Type", "application/json")
+            .build()
 
         val result = runCatching {
-            val request = Request.Builder()
-                .url("${BuildConfig.SUPABASE_URL.trim().trimEnd('/')}/auth/v1/token?grant_type=pkce")
-                .post(body)
-                .header("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY.trim())
-                .header("Content-Type", "application/json")
-                .build()
-
             httpClient.newCall(request).execute().use { response ->
+                val text = response.body?.string().orEmpty()
                 if (!response.isSuccessful) {
-                    val text = response.body?.string().orEmpty()
                     val parsed = runCatching { JSONObject(text) }.getOrNull()
                     val message = parsed?.optString("msg")?.takeIf { it.isNotBlank() }
                         ?: parsed?.optString("message")?.takeIf { it.isNotBlank() }
@@ -185,50 +280,41 @@ class GoogleAuthManager(
                         ?: "Google auth request failed with HTTP ${response.code}."
                     throw RuntimeException(SupabaseAuthException(response.code, message))
                 }
-                return @runCatching if (text.isNotBlank()) JSONObject(text) else JSONObject()
-            }.onSuccess { session ->
-                _state.value = GoogleAuthState.SignedIn(
-                    accountId = session.userEmail,
-                    displayName = session.displayName,
-                    photoUrl = session.photoUrl,
-                    idToken = session.idToken,
-                }
-            }.onFailure { error ->
-                _state.value = GoogleAuthState.Error(error.userMessage())
+                if (text.isNotBlank()) JSONObject(text) else JSONObject()
             }
+        }.mapCatching { json ->
+            GoogleAuthSession.fromSupabase(json)
         }
 
-    private fun executeJson(request: Request, allowEmpty: Boolean = false): JSONObject {
-        val response = httpClient.newCall(request).execute()
-        val text = response.body?.string().orEmpty()
-        if (!response.isSuccessful) {
-            val parsed = runCatching { JSONObject(text) }.getOrNull()
-            val message = parsed?.optString("msg")?.takeIf { it.isNotBlank() }
-                ?: parsed?.optString("message")?.takeIf { it.isNotBlank() }
-                ?: parsed?.optString("error_description")?.takeIf { it.isNotBlank() }
-                ?: parsed?.optString("error")?.takeIf { it.isNotBlank() }
-                ?: "Google auth request failed with HTTP ${response.code}."
-            throw RuntimeException(SupabaseAuthException(response.code, message))
-        }
-        return when {
-            text.isNotBlank() -> JSONObject(text)
-            allowEmpty -> JSONObject()
-            else -> throw RuntimeException("Google auth returned an empty response.")
+        clearPendingPkce()
+        result.onSuccess { session ->
+            secureStore.putString(KEY_SESSION, JSONObject()
+                .put("accountId", session.userEmail)
+                .put("displayName", session.displayName ?: "")
+                .put("photoUrl", session.photoUrl ?: "")
+                .put("idToken", session.idToken ?: "")
+                .toString())
+            _state.value = GoogleAuthState.SignedIn(
+                accountId = session.userEmail,
+                displayName = session.displayName,
+                photoUrl = session.photoUrl,
+                idToken = session.idToken,
+            )
+        }.onFailure { error ->
+            _state.value = GoogleAuthState.Error(error.userMessage())
         }
     }
 
     fun clearLocalSession() {
-        secureStore.remove("session")
-        secureStore.remove("pkce_verifier")
-        secureStore.remove("pkce_created_at")
-        secureStore.remove("oauth_state")
-        _state.value = initialState()
+        secureStore.remove(KEY_SESSION)
+        clearPendingPkce()
+        _state.value = if (isConfigured) GoogleAuthState.SignedOut else initialState()
     }
 
     private fun clearPendingPkce() {
-        secureStore.remove("pkce_verifier")
-        secureStore.remove("pkce_created_at")
-        secureStore.remove("oauth_state")
+        secureStore.remove(KEY_PKCE_VERIFIER)
+        secureStore.remove(KEY_OAUTH_STATE)
+        secureStore.remove(KEY_PKCE_CREATED_AT)
     }
 
     private fun initialState(): GoogleAuthState {
@@ -237,106 +323,37 @@ class GoogleAuthManager(
     }
 
     private fun missingConfiguration(): List<String> = buildList {
-        try {
-            GoogleSignIn.getClient(applicationContext, GoogleSignInOptions.DEFAULT_SIGN_IN)
-        } catch (e: Exception) {
-            add("Google Sign-In configuration invalid")
+        val parsedUrl = Uri.parse(projectUrl)
+        if (parsedUrl.scheme != "https" ||
+            parsedUrl.host.isNullOrBlank() ||
+            projectUrl.contains("your-project", ignoreCase = true)
+        ) {
+            add("SUPABASE_URL")
         }
-
-        try {
-            firebaseAuth.isInitialized
-        } catch (e: Exception) {
-            add("Firebase Auth not configured")
-        }
-    }
-
-    private fun isGooglePlayServicesAvailable(): Boolean {
-        val availability = com.google.android.gms.common.GoogleApiAvailability.getInstance()
-            .isGooglePlayServicesAvailable(applicationContext)
-        return availability == com.google.android.gms.common.ConnectionResult.SUCCESS
-    }
-
-    private fun isGoogleAuthCallback(uri: Uri): Boolean {
-        val redirectUri = Uri.parse("${BuildConfig.MINEHOST_AUTH_REDIRECT_URI.trim()}")
-        return uri.scheme.equals(redirectUri.scheme, ignoreCase = true) &&
-            uri.host.equals(redirectUri.host, ignoreCase = true) &&
-            uri.path == redirectUri.path
-    }
-
-    /** Google auth callback URI scheme */
-    companion object {
-        private const val KEY_SESSION = "session"
-        private const val KEY_PKCE_VERIFIER = "pkce_verifier"
-        private const val KEY_OAUTH_STATE = "oauth_state"
-        private const val KEY_PKCE_CREATED_AT = "pkce_created_at"
-        private const val PKCE_MAX_AGE_MS = 10 * 60 * 1000L
-
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-
-    private fun restoreSession() {
-        scope.launch {
-            val stored = secureStore.getString(KEY_SESSION)
-            if (stored.isNullOrBlank()) {
-                _state.value = GoogleAuthState.SignedOut
-                return@launch
-            }
-            val session = runCatching { GoogleAuthSession.fromJson(JSONObject(stored)) }.getOrNull()
-            if (session == null) {
-                secureStore.remove(KEY_SESSION)
-                _state.value = GoogleAuthState.SignedOut
-                return@launch
-            }
-            _state.value = GoogleAuthState.SignedIn(
-                accountId = session.userEmail,
-                displayName = session.displayName,
-                photoUrl = session.photoUrl,
-                idToken = session.idToken,
-            )
-        }
-    }
-
-    /** Creates a one-time PKCE URL for Google OAuth flow. */
-    fun createGoogleLoginUri(): Result<String> {
-        val projectUrl = BuildConfig.SUPABASE_URL.trim().trimEnd('/')
-        val publishableKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY.trim()
-        val redirectUri = BuildConfig.MINEHOST_AUTH_REDIRECT_URI.trim()
 
         if (!isValidPublishableKey(publishableKey)) {
-            return Result.failure(IllegalStateException("Supabase publishable key is not configured"))
+            add("SUPABASE_PUBLISHABLE_KEY")
         }
 
-        val verifier = generateRandomBase64Url(64)
-        val oauthState = generateRandomBase64Url(32)
-        val challenge = Base64.encodeToString(
-            MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII)),
-            Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP,
-        )
+        val redirectScheme = configuredRedirectUri.scheme.orEmpty().lowercase()
+        val validRedirect = when (redirectScheme) {
+            "https" ->
+                !configuredRedirectUri.host.isNullOrBlank() &&
+                    !configuredRedirectUri.host.orEmpty().contains("example", ignoreCase = true) &&
+                    !configuredRedirectUri.path.isNullOrBlank()
+            "minehost" ->
+                configuredRedirectUri.host == "auth" && configuredRedirectUri.path == "/callback"
+            else -> false
+        }
 
-        secureStore.putString("pkce_verifier", verifier)
-        secureStore.putString(KEY_OAUTH_STATE, oauthState)
-        secureStore.putString(KEY_PKCE_CREATED_AT, System.currentTimeMillis().toString())
-
-        val authUrl = "${projectUrl}/auth/v1/authorize" +
-            "?provider=google" +
-            "?redirect_to=$redirectUri" +
-            "&code_challenge=$challenge" +
-            "&code_challenge_method=s256" +
-            "&state=$oauthState"
-
-        return Result.success(authUrl)
-    }
-
-    private fun createGoogleLoginIntent(): Result<Intent> = createGoogleLoginUri().map { uri ->
-        Intent(Intent.ACTION_VIEW, Uri.parse(uri)).apply {
-            addCategory(Intent.CATEGORY_BROWSABLE)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (!validRedirect) {
+            add("MINEHOST_AUTH_REDIRECT_URI")
         }
     }
 
-    private fun generateRandomBase64Url(byteCount: Int): String {
-        val bytes = ByteArray(byteCount)
-        SecureRandom().nextBytes(bytes)
-        return Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
+    private fun ensureConfigured() {
+        val missing = missingConfiguration()
+        check(missing.isEmpty()) { "Google auth configuration is missing: ${missing.joinToString()}" }
     }
 
     private fun isValidPublishableKey(key: String): Boolean {
@@ -346,37 +363,107 @@ class GoogleAuthManager(
         if (key.count { it == '.' } != 2) {
             return false
         }
-
         return runCatching {
             val payload = key.split('.')[1]
             val decoded = Base64.decode(
                 payload,
-                Base64.URL_SAFE or Base64.NO_PADDING or Base6:Base64.NO_WRAP,
+                Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP,
             )
-            val role = JSONObject(String(decoded, Charsets.US_ASCII))
+            val role = JSONObject(String(decoded, Charsets.UTF_8))
                 .optString("role")
             role == "anon"
         }.getOrDefault(false)
     }
 
     private fun isGoogleAuthCallback(uri: Uri): Boolean {
-        val redirectUri = Uri.parse("${BuildConfig.MINEHOST_AUTH_REDIRECT_URI.trim()}")
-        return uri.scheme.equals(redirectUri.scheme, ignoreCase = true) &&
-            uri.host.equals(redirectUri.host, ignoreCase = true) &&
-            uri.path == redirectUri.path
+        return uri.scheme.equals(configuredRedirectUri.scheme, ignoreCase = true) &&
+            uri.host.equals(configuredRedirectUri.host, ignoreCase = true) &&
+            uri.path == configuredRedirectUri.path
     }
 
-    /** Google auth callback URI scheme */
+    private fun isGooglePlayServicesAvailable(): Boolean {
+        val availability = com.google.android.gms.common.GoogleApiAvailability.getInstance()
+            .isGooglePlayServicesAvailable(applicationContext)
+        return availability == com.google.android.gms.common.ConnectionResult.SUCCESS
+    }
+
+    private fun restoreSession() {
+        scope.launch {
+            val stored = secureStore.getString(KEY_SESSION)
+            if (stored.isNullOrBlank()) {
+                _state.value = GoogleAuthState.SignedOut
+                return@launch
+            }
+            val session = runCatching { JSONObject(stored) }.getOrNull()
+            if (session == null) {
+                secureStore.remove(KEY_SESSION)
+                _state.value = GoogleAuthState.SignedOut
+                return@launch
+            }
+            _state.value = GoogleAuthState.SignedIn(
+                accountId = session.optString("accountId", "unknown"),
+                displayName = session.optString("displayName", null),
+                photoUrl = session.optString("photoUrl", null).takeIf { it.isNotBlank() },
+                idToken = session.optString("idToken", null),
+            )
+        }
+    }
+
+    private fun Throwable.userMessage(): String =
+        message?.takeIf { it.isNotBlank() } ?: this::class.java.simpleName
+
     companion object {
         private const val KEY_SESSION = "session"
         private const val KEY_PKCE_VERIFIER = "pkce_verifier"
         private const val KEY_OAUTH_STATE = "oauth_state"
         private const val KEY_PKCE_CREATED_AT = "pkce_created_at"
         private const val PKCE_MAX_AGE_MS = 10 * 60 * 1000L
+        private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
     }
 }
 
-class SupabaseAuthException(
-    val statusCode: Int,
-    override val message: String,
-) : Exception(message)
+/** Sealed class representing Google auth state. */
+sealed class GoogleAuthState {
+    /** Sign-in is not configured because required fields are missing. */
+    data class NotConfigured(val reasons: List<String>) : GoogleAuthState()
+
+    /** Currently signed in with Google. */
+    data class SignedIn(
+        val accountId: String,
+        val displayName: String?,
+        val photoUrl: String?,
+        val idToken: String?,
+    ) : GoogleAuthState()
+
+    /** No Google account is signed in. */
+    object SignedOut : GoogleAuthState()
+
+    /** Sign-in flow is in progress. */
+    object Authorizing : GoogleAuthState()
+
+    /** An error occurred during sign-in. */
+    data class Error(val message: String) : GoogleAuthState()
+}
+
+/** Session data captured from Google auth. */
+data class GoogleAuthSession(
+    val userEmail: String,
+    val displayName: String?,
+    val photoUrl: String?,
+    val idToken: String?,
+) {
+    companion object {
+        fun fromSupabase(json: JSONObject): GoogleAuthSession {
+            return GoogleAuthSession(
+                userEmail = json.optString("user_email", json.optString("aud", json.optString("access_token", ""))),
+                displayName = json.optString("display_name", null),
+                photoUrl = json.optString("photo_url", null).takeIf { it.isNotBlank() },
+                idToken = json.optString("id_token", null),
+            )
+        }
+    }
+}
+
+/** Result of linking an external account. */
+// AuthResult is defined in AuthProvider.kt - this is for reference only
+// sealed interface AuthResult { ... }
