@@ -48,3 +48,4 @@
     <string name="status_error">Error</string>
     <string name="no_sources_available">No release sources configured</string>
     <string name="just_now">just now</string>
+</resources>
