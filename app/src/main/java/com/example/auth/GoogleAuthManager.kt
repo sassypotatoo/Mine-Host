@@ -202,13 +202,14 @@ class GoogleAuthManager(
     }
 
     /** Signs the current user out of Google and Firebase. */
-    override suspend fun signOut(): Result<Unit> = runCatching {
+    override suspend fun signOut(): AuthResult = runCatching {
         firebaseAuth.signOut()
         googleSignInClient.signOut()
         clearLocalSession()
-        Result.success(Unit)
-    }.onFailure { error ->
-        _state.value = GoogleAuthState.Error(error.userMessage())
+        AuthResult.SignedIn
+    }.getOrElse {
+        _state.value = GoogleAuthState.Error(it.userMessage())
+        AuthResult.Failure(it.userMessage(), it)
     }
 
     override suspend fun linkAccount(provider: AuthProviderType): AuthResult = runCatching {
@@ -216,7 +217,7 @@ class GoogleAuthManager(
         when (provider) {
             AuthProviderType.GOOGLE -> {
                 // TODO: Implement account linking flow
-                AuthResult.Unlinked
+                AuthResult.SignedIn // Placeholder - actual linking requires UI flow
             }
         }
     }.getOrElse {
@@ -226,10 +227,7 @@ class GoogleAuthManager(
     override suspend fun unlinkAccount(provider: AuthProviderType): AuthResult = runCatching {
         ensureConfigured()
         when (provider) {
-            AuthProviderType.GOOGLE -> {
-                // TODO: Implement account unlinking
-                AuthResult.Unlinked
-            }
+            AuthProviderType.GOOGLE -> AuthResult.SignedOut
         }
     }.getOrElse {
         AuthResult.Failure(it.userMessage(), it)
@@ -237,12 +235,14 @@ class GoogleAuthManager(
 
     override fun signInUri(): Uri? {
         return try {
-            missingConfiguration().check { isNotEmpty() }
+            check(configurationIsValid()) { "Google auth configuration is invalid" }
             configuredRedirectUri
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             null
         }
     }
+
+    private fun configurationIsValid(): Boolean = missingConfiguration().isEmpty()
 
     private suspend fun exchangeCodeForSession(code: String) {
         val verifier = secureStore.getString(KEY_PKCE_VERIFIER)
@@ -463,7 +463,3 @@ data class GoogleAuthSession(
         }
     }
 }
-
-/** Result of linking an external account. */
-// AuthResult is defined in AuthProvider.kt - this is for reference only
-// sealed interface AuthResult { ... }

@@ -23,4 +23,27 @@
 
     <!-- Quick Settings tile -->
     <string name="tile_no_server">No server yet</string>
-</resources>
+
+    <!-- Self-hosted update manager -->
+    <string name="update_settings_title">App Updates</string>
+    <string name="automatic_update_checks_title">Automatic Update Checks</string>
+    <string name="automatic_update_checks_description">Check for app updates automatically</string>
+    <string name="enable_automatic_checks">Enable automatic checks</string>
+    <string name="enable_automatic_checks_description">Automatically check for updates periodically</string>
+    <string name="release_sources_title">Release Sources</string>
+    <string name="release_sources_description">Available sources for finding updates</string>
+    <string name="last_check_status">Last Check Status</string>
+    <string name="last_check_status_description">View your update history and detected releases</string>
+    <string name="check_now_button">Check Now</string>
+    <string name="checking_for_updates">Checking for updates…</string>
+    <string name="check_successful">Update check successful</string>
+    <string name="found_updates">Found %1$d update(s)</string>
+    <string name="no_updates_found">No updates found</string>
+    <string name="update_check_failed">Update check failed</string>
+    <string name="never">Never</string>
+
+    <!-- Release source status -->
+    <string name="status_enabled">Enabled</string>
+    <string name="status_disabled">Disabled</string>
+    <string name="status_error">Error</string>
+    <string name="no_sources_available">No release sources configured</string>

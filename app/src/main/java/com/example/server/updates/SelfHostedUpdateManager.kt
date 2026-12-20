@@ -1,32 +1,28 @@
 package com.example.server.updates
 
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.notifications.MineHostNotificationManager
 import com.example.data.AppSettingsState
 import com.example.data.NotificationSettingsState
-import com.example.MineHostApplication
 import com.example.data.StorageResult
-import com.example.server.version.EngineVersion
 import com.example.server.version.EngineVersionCatalogRepository
-import com.example.server.version.LaunchMode
 import com.example.server.version.RemoteCatalogFetcher
 import com.example.server.version.EngineReleaseSource
 import com.example.server.version.EngineUpdateCheckState
 import com.example.server.version.DetectedEngineRelease
 import com.example.server.version.VersionSourceType
 import com.squareup.moshi.Moshi
+import com.squareup.moshi.Types
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.File
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
-import kotlin.coroutines.CoroutineContext
 
 class SelfHostedUpdateManager(
     private val context: Context,
@@ -621,7 +617,7 @@ class SelfHostedUpdateManager(
     private fun calculateSha256(file: File): String? {
         if (!file.exists()) return null
         return try {
-            val digest = java.security.MessageDigest.getInstance("SHA-256")
+            val digest = MessageDigest.getInstance("SHA-256")
             file.inputStream().use { input ->
                 val buffer = ByteArray(8192)
                 var bytesRead: Int
@@ -631,8 +627,6 @@ class SelfHostedUpdateManager(
             }
             digest.digest().joinToString("") { "%02x".format(it) }
         } catch (e: Exception) {
-            null
-        } else {
             null
         }
     }
