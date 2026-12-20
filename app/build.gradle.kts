@@ -245,4 +245,9 @@ dependencies {
   debugImplementation(libs.androidx.compose.ui.test.manifest)
   debugImplementation(libs.androidx.compose.ui.tooling)
   implementation(libs.billing)
+  // Firebase dependencies
+  implementation(libs.firebaseAuth)
+  implementation(libs.firebaseCore)
+  implementation(libs.playServicesAuth)
+  implementation("com.google.android.gms:play-services-base:18.0.0")
 }

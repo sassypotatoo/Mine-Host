@@ -17,11 +17,13 @@ import androidx.compose.ui.Modifier
 import com.example.deeplink.DeepLinkRoute
 import com.example.deeplink.deepLinkConfig
 import com.example.deeplink.toDeepLinkRoute
+import com.example.referral.ReferralCode
 import com.example.ui.navigation.MineHostDestination
 import com.example.ui.navigation.MineHostNavHost
 import com.example.ui.navigation.rememberMineHostAppState
 import com.example.ui.theme.MyApplicationTheme
 import com.example.widget.ServerWidgetProvider
+import com.example.referral.ReferralStore
 
 /** What an incoming launch asked MineHost to do, resolved once per arrival. */
 private sealed interface PendingEntry {
