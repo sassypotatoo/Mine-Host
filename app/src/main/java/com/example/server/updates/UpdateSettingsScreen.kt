@@ -5,6 +5,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -13,6 +15,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import com.example.R
 import com.example.data.AppSettingsState
 import com.example.data.NotificationSettingsState
@@ -353,33 +360,6 @@ private fun formatTimestamp(timestamp: Long?): String {
 }
 
 // ViewModel and data classes for the settings screen
-data class UpdateSettingsUiState(
-    val appSettings: AppSettingsState = AppSettingsState(),
-    val availableSources: List<ReleaseSource> = emptyList(),
-    val detectedReleases: List<DetectedEngineRelease> = emptyList(),
-    val pendingUpdates: List<DetectedEngineRelease> = emptyList(),
-    val isChecking: Boolean = false,
-    val checkError: String? = null,
-    val checkSuccessMessage: String? = null,
-    val lastCheckedAt: Long? = null
-)
-
-data class ReleaseSource(
-    val id: String,
-    val name: String,
-    val description: String,
-    val isEnabled: Boolean,
-    val status: ReleaseSourceStatus = ReleaseSourceStatus.ENABLED
-)
-
-enum class ReleaseSourceStatus {
-    ENABLED,
-    DISABLED,
-    ERROR
-}
-
-// This would typically be in a separate ViewModel file
-// For this implementation, I'm including it here for completeness
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class UpdateSettingsViewModel(
     private val updateManager: SelfHostedUpdateManager? = null
@@ -417,8 +397,9 @@ class UpdateSettingsViewModel(
                 checkSuccessMessage = null
             )
 
-            updateManager?.checkManually()
-                ?.let { result ->
+            try {
+                val result = updateManager?.checkManually()
+                if (result != null) {
                     when (result) {
                         is ReleaseCheckResult.Success -> {
                             _uiState.value = _uiState.value.copy(
@@ -452,7 +433,43 @@ class UpdateSettingsViewModel(
                             )
                         }
                     }
+                } else {
+                    _uiState.value = _uiState.value.copy(
+                        isChecking = false,
+                        checkError = "No update manager configured"
+                    )
                 }
+            } catch (e: Exception) {
+                _uiState.value = _uiState.value.copy(
+                    isChecking = false,
+                    checkError = e.message ?: "Unknown error"
+                )
+            }
         }
     }
+}
+
+data class UpdateSettingsUiState(
+    val appSettings: AppSettingsState = AppSettingsState(),
+    val availableSources: List<ReleaseSource> = emptyList(),
+    val detectedReleases: List<DetectedEngineRelease> = emptyList(),
+    val pendingUpdates: List<DetectedEngineRelease> = emptyList(),
+    val isChecking: Boolean = false,
+    val checkError: String? = null,
+    val checkSuccessMessage: String? = null,
+    val lastCheckedAt: Long? = null
+)
+
+data class ReleaseSource(
+    val id: String,
+    val name: String,
+    val description: String,
+    val isEnabled: Boolean,
+    val status: ReleaseSourceStatus = ReleaseSourceStatus.ENABLED
+)
+
+enum class ReleaseSourceStatus {
+    ENABLED,
+    DISABLED,
+    ERROR
 }
