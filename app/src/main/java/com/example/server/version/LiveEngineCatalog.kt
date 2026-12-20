@@ -176,12 +176,24 @@ class LiveEngineCatalogRepository(private val context: Context) {
                 var hasFailures = false
 
                 // Fetch PaperMC versions
-                fetchPaperVersions().onEach { entry ->
+                val paperEntries = fetchPaperVersions()
+                paperEntries.onEach { entry ->
                     allEntries.add(entry)
-                }.onFailure {
-                    Log.w("LiveEngineCatalog", "Failed to fetch PaperMC versions: ${it.message}")
-                    hasFailures = true
-                }
+                }.collect()
+
+                // Fetch Purpur versions
+                val purpurEntries = fetchPurpurVersions()
+                purpurEntries.onEach { entry ->
+                    allEntries.add(entry)
+                }.collect()
+
+                LiveCatalogRefreshResult(allEntries, hasFailures)
+            } catch (e: Exception) {
+                Log.e("LiveEngineCatalog", "Failed to refresh catalog", e)
+                LiveCatalogRefreshResult(emptyList(), true)
+            }
+        }
+    }
 
                 // Fetch Purpur versions
                 fetchPurpurVersions().onEach { entry ->
