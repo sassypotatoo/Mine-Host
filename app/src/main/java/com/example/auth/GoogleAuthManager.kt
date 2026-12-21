@@ -3,6 +3,7 @@ package com.example.auth
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.util.Base64
 import com.example.BuildConfig
 import com.example.security.EncryptedPreferences
 import com.google.android.gms.auth.api.signin.GoogleSignIn
@@ -26,20 +27,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.security.MessageDigest
 import java.security.SecureRandom
-import java.util.Base64
 import java.util.concurrent.TimeUnit
-
-/**
- * Generates a random base64url-encoded string of the specified length in bytes.
- * Used for PKCE (Proof Key for Code Exchange) flow.
- */
-fun generateRandomBase64Url(length: Int): String {
-    val random = SecureRandom(length)
-    return Base64.encodeToString(
-        random.generateSeed(length),
-        Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP
-    ).trim()
-}
 
 /**
  * Google Sign-In integration using Google Play Services + Firebase Auth.

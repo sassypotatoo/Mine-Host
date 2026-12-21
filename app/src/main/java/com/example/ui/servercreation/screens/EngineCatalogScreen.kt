@@ -1,6 +1,5 @@
 package com.example.ui.servercreation.screens
 
-import androidx.compose.AlertDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -10,16 +9,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.BorderStroke
 import androidx.compose.material3.RoundedCornerShape
 import androidx.compose.material3.Arrangement
-import androidx.compose.material3.ChipDefaults
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.FontWeight
-import androidx.compose.ui.text.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.ServerEdition
@@ -105,7 +100,7 @@ fun EngineCatalogScreen(
             var engineFilterDialogOpen by remember { mutableStateOf(false) }
             FilterChip(
                 selected = engineFilterDialogOpen,
-                onSelected = { engineFilterDialogOpen = it },
+                onSelectedChange = { engineFilterDialogOpen = it },
                 label = {
                     Text(
                         selectedEngineId?.let {
@@ -122,7 +117,9 @@ fun EngineCatalogScreen(
             var editionFilterDialogOpen by remember { mutableStateOf(false) }
             FilterChip(
                 selected = editionFilterDialogOpen,
-                onSelected = { editionFilterDialogOpen = selected },
+                onSelectedChange = { selected ->
+                    editionFilterDialogOpen = selected
+                },
                 label = {
                     Text(when (selectedEdition) {
                         ServerEdition.JAVA -> "Java Edition"
@@ -323,7 +320,7 @@ private fun EngineCatalogEntryCard(
         color = Color.White,
         border = BorderStroke(1.dp, WizardTheme.Border)
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp))
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             // Header Row
             Row(
                 Modifier.fillMaxWidth(),
@@ -407,7 +404,7 @@ private fun EngineCatalogEntryCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = if (isJava) "Java Edition ${entry.recommendedBedrockVersion ?: entry.versionName}"
-                    else "Bedrock ${entry.recommendedBedrockVersion ?: entry.versionName}",
+                        else "Bedrock ${entry.recommendedBedrockVersion ?: entry.versionName}",
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = WizardTheme.PrimaryText
                 )
@@ -480,7 +477,7 @@ private fun EngineCatalogEntryCard(
                     )
                 }
             }
-        })
+        }
     }
 }
 

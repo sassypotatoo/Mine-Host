@@ -4,30 +4,29 @@ import android.content.Context
 import android.net.wifi.WifiManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
 import androidx.compose.material3.Chip
 import androidx.compose.material3.ChipDefaults
-import androidx.compose.material3.Center
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign.Center
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.Arrangement
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
 import com.example.server.engine.DiscoveredServer
 import com.example.server.engine.ServerType
 import com.example.server.engine.NetherNetProber
@@ -36,6 +35,7 @@ import com.example.ui.components.MineHostBrandHeader
 import com.example.ui.components.MineHostPageTitle
 import com.example.ui.components.PastelIcon
 import com.example.ui.components.StatusBadge
+import com.example.ui.theme.*
 
 /**
  * Scan modes for network discovery.
@@ -107,7 +107,7 @@ fun NetworkDiscoveryScreen(
                 // LAN Scan
                 Chip(
                     selected = scanMode == ScanMode.LAN,
-                    onSelectedChange = { scanMode = ScanMode.LAN },
+                    onSelected = scanMode == ScanMode.LAN,
                     label = { Text("LAN Scan") },
                     colors = ChipDefaults.filterChipColors(
                         selectedContainerColor = MineHostBlue,
@@ -130,7 +130,7 @@ fun NetworkDiscoveryScreen(
                         selectedContainerColor = MineHostBlue,
                         selectedLabelColor = Color.White
                     )
-                )
+                }
             }
 
             Spacer(Modifier.height(12.dp))
@@ -235,7 +235,7 @@ fun NetworkDiscoveryScreen(
             LazyColumn(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = androidx.compose.ui.layout.PaddingValues(bottom = 16.dp)
+                contentPadding = PaddingValues(bottom = 16.dp)
             ) {
                 items(discoveredServers, key = { "${it.host}:${it.port}" }) { server ->
                     ServerDiscoveryCard(
@@ -272,7 +272,7 @@ fun NetworkDiscoveryScreen(
                                 "Make sure you're connected to the same WiFi network.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MineHostTextSecondary,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            textAlign = Center
                         )
                     }
                 }
@@ -372,84 +372,86 @@ private fun ServerDiscoveryCard(
                 )
             }
 
-        Spacer(Modifier.height(8.dp))
+            // Server details
+            Spacer(Modifier.height(8.dp))
 
-        // Bedrock details
-        server.bedrockRakNet?.let { result ->
-            if (result.responded) {
+            // Bedrock details
+            server.bedrockRakNet?.let { result ->
+                if (result.responded) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Default.Sensor,
+                            contentDescription = null,
+                            tint = MineHostGreen.copy(alpha = 0.7f),
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            "Protocol: ${result.minecraftVersion}, Players: ${result.currentPlayers ?: 0}/${result.maxPlayers ?: 0}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MineHostTextSecondary
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                }
+            }
+
+            // NetherNet details
+            server.netherNet?.let { result ->
+                if (result.responded) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Default.SignalCellular4Bar,
+                            contentDescription = null,
+                            tint = MineHostOrange.copy(alpha = 0.7f),
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            "NetherNet v${result.dataVersion ?: "?"} • Transport: ${result.transportLayer ?: "?"}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MineHostTextSecondary
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                }
+            }
+
+            // Java details
+            server.javaStatus?.let { result ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        Icons.Default.Sensor,
+                        Icons.Default.Code,
                         contentDescription = null,
-                        tint = MineHostGreen.copy(alpha = 0.7f),
+                        tint = MineHostBlue.copy(alpha = 0.7f),
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        "Protocol: ${result.minecraftVersion}, Players: ${result.currentPlayers ?: 0}/${result.maxPlayers ?: 0}",
+                        "Java ${result.versionName ?: "?"}: ${result.onlinePlayers ?: 0}/${result.maxPlayers ?: 0} players",
                         style = MaterialTheme.typography.labelSmall,
                         color = MineHostTextSecondary
                     )
                 }
                 Spacer(Modifier.height(4.dp))
             }
-        }
 
-        // NetherNet details
-        server.netherNet?.let { result ->
-            if (result.responded) {
+            // Error
+            server.error?.let { error ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        Icons.Default.SignalCellular4Bar,
+                        Icons.Default.Error,
                         contentDescription = null,
-                        tint = MineHostOrange.copy(alpha = 0.7f),
+                        tint = MaterialTheme.colorScheme.error,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        "NetherNet v${result.dataVersion ?: "?"} • Transport: ${result.transportLayer ?: "?}",
+                        error,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MineHostTextSecondary
+                        color = MaterialTheme.colorScheme.error
                     )
                 }
-                Spacer(Modifier.height(4.dp))
-            }
-        }
-
-        // Java details
-        server.javaStatus?.let { result ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    Icons.Default.Code,
-                    contentDescription = null,
-                    tint = MineHostBlue.copy(alpha = 0.7f),
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    "Java ${result.versionName ?: "?"}: ${result.onlinePlayers ?: 0}/${result.maxPlayers ?: 0} players",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MineHostTextSecondary
-                )
-            }
-            Spacer(Modifier.height(4.dp))
-        }
-
-        // Error
-        server.error?.let { error ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    Icons.Default.Error,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    error,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.error
-                )
             }
         }
     }

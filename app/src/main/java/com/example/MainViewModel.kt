@@ -5,7 +5,6 @@ import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.ai.AiCredentialStore
 import com.example.data.*
 import com.example.notifications.MineHostNotificationManager
 import com.example.server.Downloader

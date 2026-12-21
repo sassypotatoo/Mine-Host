@@ -41,7 +41,7 @@ fun AccountScreen(viewModel: MainViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
     val mineHostApplication = context.applicationContext as MineHostApplication
     val referralStore = mineHostApplication.referralStore
-    val attribution by { referralStore.attribution.collectAsState() }
+    val attribution by referralStore.attribution.collectAsState()
     val authState by viewModel.authState.collectAsState()
 
     Column(
@@ -117,7 +117,7 @@ fun AccountScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     PastelIcon(Icons.Outlined.Share, MineHostBlue, BlueSoft, size = 58.dp)
                     Text("Referral", style = MaterialTheme.typography.titleLarge)
-                    val code = attribution.code.toString()
+                    val code = attribution.code
                     if (code.isNullOrBlank()) {
                         Text(
                             "No referral code captured yet. Open a referral link to attribute your install.",
