@@ -16,8 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.FontWeight
-import androidx.compose.ui.text.Text
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.ServerEdition
@@ -405,7 +404,7 @@ private fun EngineCatalogEntryCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = if (isJava) "Java Edition ${entry.recommendedBedrockVersion ?: entry.versionName}"
-                    else "Bedrock ${entry.recommendedBedrockVersion ?: entry.versionName}",
+                        else "Bedrock ${entry.recommendedBedrockVersion ?: entry.versionName}",
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = WizardTheme.PrimaryText
                 )
@@ -478,7 +477,7 @@ private fun EngineCatalogEntryCard(
                     )
                 }
             }
-        })
+        }
     }
 }
 
