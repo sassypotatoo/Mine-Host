@@ -11,6 +11,7 @@ import androidx.compose.material3.RoundedCornerShape
 import androidx.compose.material3.Arrangement
 import androidx.compose.material3.ChipDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material.icons.core
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
