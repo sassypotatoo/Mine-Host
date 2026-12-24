@@ -26,7 +26,7 @@ fun CloudSyncScreen(
     onRestoreClicked: () -> Unit = {}
 ) {
     val syncState by manager.syncState
-    val isConfigured = manager.backupProvider.isConfigured
+    val isConfigured = manager.isConfigured
 
     Column(
         modifier = modifier
@@ -61,7 +61,7 @@ fun CloudSyncScreen(
         if (!isConfigured) {
             UnavailableFeatureCard(
                 title = "Cloud Backup Not Configured",
-                message = manager.backupProvider.unavailableReason ?: "Please configure Google Drive backup in settings."
+                message = manager.unavailableReason ?: "Please configure Google Drive backup in settings."
             )
         } else {
             // Sync Status
@@ -152,19 +152,31 @@ fun CloudSyncScreen(
  */
 @Composable
 private fun SyncStateChip(syncState: CloudSyncState) {
-    val (label, colors) = when (syncState) {
-        CloudSyncState.DISCONNECTED -> "Disconnected" to ChipDefaults.chipColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-        CloudSyncState.CONNECTING -> "Connecting" to ChipDefaults.chipColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
-        CloudSyncState.CONNECTED -> "Connected" to ChipDefaults.chipColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)
-        CloudSyncState.SYNCING -> "Syncing" to ChipDefaults.chipColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-        CloudSyncState.ERROR -> "Error" to ChipDefaults.chipColors(containerColor = MaterialTheme.colorScheme.errorContainer)
-        CloudSyncState.STOPPING -> "Stopping" to ChipDefaults.chipColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+    val label = when (syncState) {
+        CloudSyncState.DISCONNECTED -> "Disconnected"
+        CloudSyncState.CONNECTING -> "Connecting"
+        CloudSyncState.CONNECTED -> "Connected"
+        CloudSyncState.SYNCING -> "Syncing"
+        CloudSyncState.ERROR -> "Error"
+        CloudSyncState.STOPPING -> "Stopping"
+    }
+    val containerColor = when (syncState) {
+        CloudSyncState.DISCONNECTED -> MaterialTheme.colorScheme.surfaceVariant
+        CloudSyncState.CONNECTING -> MaterialTheme.colorScheme.secondaryContainer
+        CloudSyncState.CONNECTED -> MaterialTheme.colorScheme.tertiaryContainer
+        CloudSyncState.SYNCING -> MaterialTheme.colorScheme.primaryContainer
+        CloudSyncState.ERROR -> MaterialTheme.colorScheme.errorContainer
+        CloudSyncState.STOPPING -> MaterialTheme.colorScheme.secondaryContainer
     }
 
-    Chip(
-        onClick = {},
-        label = { Text(label) },
-        colors = colors,
-        enabled = false
-    )
+    Surface(
+        color = containerColor,
+        shape = MaterialTheme.shapes.small
+    ) {
+        Text(
+            text = label,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            style = MaterialTheme.typography.labelMedium
+        )
+    }
 }

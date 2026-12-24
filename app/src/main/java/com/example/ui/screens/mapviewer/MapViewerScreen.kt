@@ -1,21 +1,31 @@
 package com.example.ui.screens.mapviewer
 
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import android.webkit.WebView
-import android.webkit.WebViewClient
-import android.webkit.WebSettings
-import androidx.compose.runtime.mutableStateOf
 
 @Composable
 fun MapViewerScreen(
@@ -26,75 +36,91 @@ fun MapViewerScreen(
 ) {
     var isLoading by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf("") }
-
-    val webView = AndroidView(
-        factory = { context ->
-            val webView = WebView(context)
-            webView.settings.javaScriptEnabled = true
-            webView.settings.domStorageEnabled = true
-            webView.settings.useWideViewPort = true
-            webView.settings.loadWithOverviewMode = true
-            webView.settings.builtInZoomControls = true
-            webView.webViewClient = object : WebViewClient() {
-                override fun onReceivedError(
-                    view: WebView?,
-                    request: android.webkit.WebResourceRequest?,
-                    error: android.webkit.WebResourceError?
-                ) {
-                    if (error != null) {
-                        errorMessage = error.description ?: failingUrl ?: "Unknown error"
-                    } else {
-                        errorMessage = failingUrl ?: "Unknown error"
-                    }
-                    isLoading = false
-                }
-            }
-            webView
-        },
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(8.dp),
-        onParentDetached = {
-            it.clearHistory()
-            it.loadUrl("about:blank")
-        }
-    )
-
     var hideCoordinates by remember { mutableStateOf(false) }
+    var webViewRef by remember { mutableStateOf<WebView?>(null) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            webViewRef?.apply {
+                stopLoading()
+                loadUrl("about:blank")
+                destroy()
+            }
+            webViewRef = null
+        }
+    }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .padding(8.dp),
-        contentAlignment = androidx.compose.ui.Alignment.Center
+        contentAlignment = Alignment.Center
     ) {
-        if (isLoading) {
-            // Show loading indicator
-            CircularProgressIndicator(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(8.dp)
-            )
-        } else if (errorMessage.isNotEmpty()) {
-            // Show error UI with retry button
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(8.dp),
-                verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
-            ) {
-                Text(
-                    text = "Error: ${errorMessage}",
-                    style = MaterialTheme.typography.bodyLarge
+        when {
+            isLoading -> {
+                CircularProgressIndicator(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(8.dp)
                 )
-                Spacer(Modifier.height(8.dp))
-                Button(onClick = onReload) {
-                    Text("Retry")
+            }
+            errorMessage.isNotEmpty() -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(8.dp),
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        text = "Error: $errorMessage",
+                        style = MaterialTheme.typography.bodyLarge
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Button(onClick = {
+                        errorMessage = ""
+                        isLoading = true
+                        onReload()
+                    }) {
+                        Text("Retry")
+                    }
                 }
             }
-        } else {
-            // Show WebView content
-            webView
+            else -> {
+                AndroidView(
+                    factory = { context ->
+                        WebView(context).apply {
+                            settings.javaScriptEnabled = true
+                            settings.domStorageEnabled = true
+                            settings.useWideViewPort = true
+                            settings.loadWithOverviewMode = true
+                            settings.builtInZoomControls = true
+                            webViewClient = object : WebViewClient() {
+                                override fun onReceivedError(
+                                    view: WebView?,
+                                    request: android.webkit.WebResourceRequest?,
+                                    error: android.webkit.WebResourceError?
+                                ) {
+                                    val description = error?.description
+                                        ?: request?.url?.toString()
+                                        ?: "Unknown error"
+                                    errorMessage = description
+                                    isLoading = false
+                                    onError(description)
+                                }
+
+                                override fun onPageFinished(view: WebView?, url: String?) {
+                                    isLoading = false
+                                }
+                            }
+                            webViewRef = this
+                            loadUrl("about:blank")
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(8.dp)
+                )
+            }
         }
 
         Row(
@@ -104,7 +130,7 @@ fun MapViewerScreen(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = "Server: ${serverId}",
+                text = "Server: $serverId",
                 style = MaterialTheme.typography.titleMedium
             )
             Button(onClick = onReload) {

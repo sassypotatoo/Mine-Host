@@ -8,14 +8,12 @@ import com.android.billingclient.api.BillingClient
 import com.android.billingclient.api.BillingClient.BillingClientStateListener
 import com.android.billingclient.api.BillingClient.ProductType
 import com.android.billingclient.api.BillingFlowParams
-import com.android.billingclient.api.BillingResponseCode
-import com.android.billingclient.api.PendingPurchasesParams
-import com.android.billingclient.api.Product
+import com.android.billingclient.api.BillingClient.BillingResponseCode
+import com.android.billingclient.api.BillingResult
 import com.android.billingclient.api.ProductDetails
 import com.android.billingclient.api.Purchase
 import com.android.billingclient.api.QueryProductDetailsParams
 import com.android.billingclient.api.QueryPurchasesParams
-import com.android.billingclient.api.SubscriptionUpdateParams
 import com.example.entitlement.EntitlementFeature
 import com.example.entitlement.EntitlementProvider
 import com.example.entitlement.EntitlementResult
@@ -43,11 +41,11 @@ class BillingManager private constructor(private val context: Context) : Entitle
 
         // Product list for querying from Google Play
         private val SUBSCRIPTION_PRODUCTS = listOf(
-            Product.Builder()
+            QueryProductDetailsParams.Product.newBuilder()
                 .setProductId(SUBSCRIPTION_PREMIUM)
                 .setProductType(ProductType.SUBS)
                 .build(),
-            Product.Builder()
+            QueryProductDetailsParams.Product.newBuilder()
                 .setProductId(SUBSCRIPTION_REMOVE_ADS)
                 .setProductType(ProductType.SUBS)
                 .build()
@@ -104,7 +102,7 @@ class BillingManager private constructor(private val context: Context) : Entitle
     private fun setupBillingClient() {
         billingClient = BillingClient.newBuilder(context.applicationContext)
             .setListener(purchasesUpdatedListener)
-            .enablePendingPurchases(PendingPurchasesParams.newBuilder().build())
+            .enablePendingPurchases()
             .build()
     }
 
@@ -171,9 +169,9 @@ class BillingManager private constructor(private val context: Context) : Entitle
             .setProductList(SUBSCRIPTION_PRODUCTS)
             .build()
 
-        client.queryProductDetailsAsync(queryProductDetailsParams) { billingResult, productDetailsResponse ->
+        client.queryProductDetailsAsync(queryProductDetailsParams) { billingResult, productDetailsList ->
             if (billingResult.responseCode == BillingResponseCode.OK) {
-                productDetailsResponse.productDetailsList?.forEach { productDetails ->
+                productDetailsList.forEach { productDetails ->
                     productDetailsMap[productDetails.productId] = productDetails
                     Log.d(TAG, "Queried product: ${productDetails.productId}")
                 }
@@ -203,9 +201,9 @@ class BillingManager private constructor(private val context: Context) : Entitle
 
         client.queryPurchasesAsync(queryPurchasesParams) { billingResult, purchases ->
             if (billingResult.responseCode == BillingResponseCode.OK) {
-                val activeProducts = purchases?.mapNotNull { purchase ->
+                val activeProducts = purchases.mapNotNull { purchase ->
                     purchase.products.firstOrNull()
-                } ?: emptyList()
+                }
                 _activeSubscriptions.value = activeProducts
                 Log.d(TAG, "Active subscriptions: $activeProducts")
             } else {
@@ -250,7 +248,7 @@ class BillingManager private constructor(private val context: Context) : Entitle
             .build()
 
         val billingFlowParams = BillingFlowParams.newBuilder()
-            .setProductDetailsParamsList listOf(productDetailsParams)
+            .setProductDetailsParamsList(listOf(productDetailsParams))
             .build()
 
         client.launchBillingFlow(activity, billingFlowParams)
@@ -295,8 +293,9 @@ class BillingManager private constructor(private val context: Context) : Entitle
             }
 
         // Build subscription update params
-        val subscriptionUpdateParams = SubscriptionUpdateParams.newBuilder()
+        val subscriptionUpdateParams = BillingFlowParams.SubscriptionUpdateParams.newBuilder()
             .setOldPurchaseToken(oldPurchaseToken)
+            .setReplaceProrationMode(replacementMode)
             .build()
 
         val billingFlowParams = BillingFlowParams.newBuilder()

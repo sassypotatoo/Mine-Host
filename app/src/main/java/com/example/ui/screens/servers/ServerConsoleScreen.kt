@@ -27,7 +27,6 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -295,7 +294,7 @@ fun ServerConsoleScreen(viewModel: MainViewModel, serverId: String) {
                     listOf("list", "say ", "help", "save-all").forEach { quickCommand ->
                         FilterChip(
                             selected = command.startsWith("/$quickCommand"),
-                            onSelectedChange = { command.startsWith("/$quickCommand") },
+                            onClick = { command = "/$quickCommand" },
                             enabled = canSendCommands,
                             label = { Text("/$quickCommand") },
                             colors = FilterChipDefaults.filterChipColors(

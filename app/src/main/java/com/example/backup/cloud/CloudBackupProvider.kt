@@ -137,6 +137,9 @@ interface CloudTransferProgress {
 class CloudSyncManager(
     private val backupProvider: CloudBackupProvider
 ) {
+    val isConfigured: Boolean get() = backupProvider.isConfigured
+    val unavailableReason: String? get() = backupProvider.unavailableReason
+
     private val _syncState = mutableStateOf(CloudSyncState.DISCONNECTED)
     val syncState: State<CloudSyncState> = _syncState
 

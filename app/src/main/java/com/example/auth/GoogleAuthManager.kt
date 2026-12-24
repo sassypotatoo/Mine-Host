@@ -11,7 +11,6 @@ import com.google.android.gms.auth.api.signin.GoogleSignInAccount
 import com.google.android.gms.auth.api.signin.GoogleSignInClient
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.GoogleAuthProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -102,7 +101,7 @@ class GoogleAuthManager(
         secureStore.putString(KEY_PKCE_VERIFIER, verifier)
         secureStore.putString(KEY_OAUTH_STATE, oauthState)
         secureStore.putString(KEY_PKCE_CREATED_AT, System.currentTimeMillis().toString())
-        _state.value = GoogleAuthState.Authorizing()
+        _state.value = GoogleAuthState.Authorizing
 
         val authUrl = "${projectUrl}/auth/v1/authorize" +
             "?provider=google" +
@@ -128,18 +127,10 @@ class GoogleAuthManager(
         when (val status = signInResult.status.statusCode) {
             com.google.android.gms.common.api.Status.SUCCESS -> {
                 val account: GoogleSignInAccount = signInResult.signInAccount
-                    ?: throw FirebaseAuthException(
-                        FirebaseAuthException.ERROR_USER_NULL,
-                        "Google Sign-In account is null",
-                        null,
-                    )
+                    ?: throw IllegalStateException("Google Sign-In account is null")
 
                 val idToken = account.idToken
-                    ?: throw FirebaseAuthException(
-                        FirebaseAuthException.ERROR_MISSING_TOKEN,
-                        "Google Sign-In account has no ID token",
-                        null,
-                    )
+                    ?: throw IllegalStateException("Google Sign-In account has no ID token")
 
                 val credential = GoogleAuthProvider.getCredential(idToken, null)
                 firebaseAuth.signInWithCredential(credential).addOnSuccessListener { authResult ->
@@ -164,9 +155,9 @@ class GoogleAuthManager(
                 )
             }
             else -> throw IllegalStateException("Google Sign-In failed: ${signInResult.status.statusCode}")
-        }.onFailure { error ->
-            _state.value = GoogleAuthState.Error(error.userMessage())
         }
+    }.onFailure { error ->
+        _state.value = GoogleAuthState.Error(error.userMessage())
     }
 
     /** Handles an auth callback deep link. Returns true only for an exact URI match. */
@@ -411,6 +402,12 @@ class GoogleAuthManager(
 
     private fun Throwable.userMessage(): String =
         message?.takeIf { it.isNotBlank() } ?: this::class.java.simpleName
+
+    private fun generateRandomBase64Url(byteCount: Int): String {
+        val bytes = ByteArray(byteCount)
+        SecureRandom().nextBytes(bytes)
+        return Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
+    }
 
     companion object {
         private const val KEY_SESSION = "session"

@@ -167,7 +167,7 @@ fun UpdateSettingsScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = stringResource(R.string.update_check_successful),
+                            text = stringResource(R.string.check_successful),
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onTertiaryContainer
                         )
@@ -265,7 +265,7 @@ private fun ReleaseSourceList(
 ) {
     if (sources.isEmpty()) {
         Text(
-            text = stringResource(R.string.no_release_sources_available),
+            text = stringResource(R.string.no_sources_available),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -336,6 +336,7 @@ private fun formatReleaseStatus(source: ReleaseSource): String {
     }
 }
 
+@Composable
 private fun formatTimestamp(timestamp: Long?): String {
     if (timestamp == null) return stringResource(R.string.never)
 

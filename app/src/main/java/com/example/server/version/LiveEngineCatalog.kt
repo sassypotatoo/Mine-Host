@@ -6,8 +6,11 @@ import com.example.data.ServerEdition
 import com.example.javaedition.PaperResolver
 import com.example.server.template.TemplateRegistry
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -157,10 +160,11 @@ class LiveEngineCatalogRepository(private val context: Context) {
     val selectedEdition: StateFlow<ServerEdition?> = _selectedEdition.asStateFlow()
 
     private var currentEntries: List<LiveEngineCatalogEntry> = emptyList()
+    private val refreshScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     init {
         // Load initial catalog from bundled sources
-        refreshCatalog()
+        refreshScope.launch { refreshCatalog() }
     }
 
     /**
@@ -176,24 +180,12 @@ class LiveEngineCatalogRepository(private val context: Context) {
                 var hasFailures = false
 
                 // Fetch PaperMC versions
-                val paperEntries = fetchPaperVersions()
-                paperEntries.onEach { entry ->
+                fetchPaperVersions().onEach { entry ->
                     allEntries.add(entry)
-                }.collect()
-
-                // Fetch Purpur versions
-                val purpurEntries = fetchPurpurVersions()
-                purpurEntries.onEach { entry ->
-                    allEntries.add(entry)
-                }.collect()
-
-                LiveCatalogRefreshResult(allEntries, hasFailures)
-            } catch (e: Exception) {
-                Log.e("LiveEngineCatalog", "Failed to refresh catalog", e)
-                LiveCatalogRefreshResult(emptyList(), true)
-            }
-        }
-    }
+                }.onFailure {
+                    Log.w("LiveEngineCatalog", "Failed to fetch PaperMC versions: ${it.message}")
+                    hasFailures = true
+                }
 
                 // Fetch Purpur versions
                 fetchPurpurVersions().onEach { entry ->

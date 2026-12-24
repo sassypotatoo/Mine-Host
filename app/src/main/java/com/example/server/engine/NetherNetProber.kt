@@ -199,7 +199,7 @@ object NetherNetProber {
                         semaphore.release()
                     }
                 }
-            }.awaitAll()
+            }.joinAll()
         }
 
         results
@@ -316,19 +316,19 @@ object NetherNetProber {
         val netherNetDeferred = if (useNetherNet) async {
             NetherNetHttpProbe.probe(host, port, timeoutMs).takeIf { it.responded }
         } else {
-            CompletableDeferred<NetherNetJoinResult?>(null)
+            CompletableDeferred<NetherNetJoinResult?>().apply { complete(null) }
         }
 
         val javaStatusDeferred = if (useJavaStatus) async {
             com.example.javaedition.JavaStatusPingProbe.ping(host, port, timeoutMs).getOrNull()
         } else {
-            CompletableDeferred<JavaStatusResult?>(null)
+            CompletableDeferred<JavaStatusResult?>().apply { complete(null) }
         }
 
         val rakNetDeferred = if (useBedrockRakNet) async {
             BedrockRakNetProbe.probe(port).takeIf { it.responded }
         } else {
-            CompletableDeferred<BedrockServerPingResult?>(null)
+            CompletableDeferred<BedrockServerPingResult?>().apply { complete(null) }
         }
 
         val netherNet = netherNetDeferred.await()
@@ -380,7 +380,7 @@ object NetherNetProber {
                     semaphore.release()
                 }
             }
-        }.awaitAll()
+        }.joinAll()
 
         scope.cancel()
 
@@ -399,8 +399,8 @@ object NetherNetProber {
      */
     fun getCachedServer(host: String, port: Int): DiscoveredServer? {
         val cacheKey = "$host:$port"
-        val entry = probeCache[cacheKey]
-        return if (entry?.cacheExpiryAt ?: 0 > System.currentTimeMillis()) {
+        val entry = probeCache[cacheKey] ?: return null
+        return if (entry.cacheExpiryAt > System.currentTimeMillis()) {
             entry.result
         } else {
             null
@@ -412,7 +412,7 @@ object NetherNetProber {
      */
     private fun serverTypeFromPort(port: Int): ServerType {
         return when (port) {
-            19132, 19131, 19130, 25565 -> ServerType.BEDROCK
+            19132, 19131, 19130 -> ServerType.BEDROCK
             25565 -> ServerType.JAVA
             else -> ServerType.UNKNOWN
         }

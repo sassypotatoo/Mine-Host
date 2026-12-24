@@ -11,22 +11,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
-import androidx.compose.material3.Chip
-import androidx.compose.material3.ChipDefaults
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign.Center
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.Arrangement
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.platform.LocalContext
 import com.example.server.engine.DiscoveredServer
 import com.example.server.engine.ServerType
 import com.example.server.engine.NetherNetProber
@@ -81,9 +75,7 @@ fun NetworkDiscoveryScreen(
         MineHostBrandHeader(showBack = true, onBack = onBack, compact = true)
 
         Column(
-            modifier = Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState())
+            modifier = Modifier.weight(1f)
         ) {
             MineHostPageTitle(
                 title = "Network Discovery",
@@ -105,32 +97,32 @@ fun NetworkDiscoveryScreen(
                 )
 
                 // LAN Scan
-                Chip(
+                FilterChip(
                     selected = scanMode == ScanMode.LAN,
-                    onSelected = scanMode == ScanMode.LAN,
+                    onClick = { scanMode = ScanMode.LAN },
                     label = { Text("LAN Scan") },
-                    colors = ChipDefaults.filterChipColors(
+                    colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = MineHostBlue,
                         selectedLabelColor = Color.White,
-                        containerColor = MineHostTextSecondary.copy(alpha = 0.2f).color,
-                        labelColor = MineHostTextPrimary.color
+                        containerColor = MineHostTextSecondary.copy(alpha = 0.2f),
+                        labelColor = MineHostTextPrimary
                     )
                 )
 
                 // Quick Scan
-                Chip(
+                FilterChip(
                     selected = scanMode == ScanMode.QUICK,
-                    onSelectedChange = {
+                    onClick = {
                         scanMode = ScanMode.QUICK
                         discoveredServers = emptyList()
                         discoveryError = null
                     },
                     label = { Text("Quick Scan") },
-                    colors = ChipDefaults.filterChipColors(
+                    colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = MineHostBlue,
                         selectedLabelColor = Color.White
                     )
-                }
+                )
             }
 
             Spacer(Modifier.height(12.dp))
@@ -272,7 +264,7 @@ fun NetworkDiscoveryScreen(
                                 "Make sure you're connected to the same WiFi network.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MineHostTextSecondary,
-                            textAlign = Center
+                            textAlign = TextAlign.Center
                         )
                     }
                 }
@@ -453,6 +445,47 @@ private fun ServerDiscoveryCard(
                     )
                 }
             }
+        }
+    }
+}
+/**
+ * Discovery coroutine that probes discovered servers.
+ */
+private suspend fun discoverServers(
+    context: Context,
+    wifiManager: WifiManager?,
+    onResult: (servers: List<DiscoveredServer>, error: String?) -> Unit
+) {
+    var multicastLock: WifiManager.MulticastLock? = null
+    try {
+        // Acquire multicast lock for discovery
+        wifiManager?.let {
+            multicastLock = it.createMulticastLock("NetherNetProberDiscovery")
+            if (multicastLock?.isHeld == false) {
+                multicastLock?.acquire()
+            }
+        }
+
+        // Perform LAN discovery
+        val servers = NetherNetProber.discoverOnLan(
+            context = context,
+            port = 19132,
+            timeoutMs = 2000L
+        )
+
+        // Filter out loopback and invalid results
+        val validServers = servers.filter { server ->
+            !server.host.startsWith("127.") &&
+            !server.host.startsWith("::1") &&
+            server.responded
+        }
+
+        onResult(validServers, null)
+    } catch (e: Exception) {
+        onResult(emptyList(), "Discovery failed: ${e.message}")
+    } finally {
+        if (multicastLock?.isHeld == true) {
+            multicastLock?.release()
         }
     }
 }

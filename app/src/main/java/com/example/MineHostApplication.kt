@@ -9,7 +9,10 @@ import com.example.server.updates.EngineUpdateRepository
 import com.example.server.version.EngineVersionCatalogRepository
 import com.example.auth.SupabaseAuthManager
 import com.example.auth.SupabaseRestClient
+import com.example.ai.AiAssistantService
+import com.example.ai.AiCredentialStore
 import com.example.friends.FriendAccessRepository
+import com.example.referral.ReferralStore
 import com.example.marketplace.MarketplaceCatalogRepository
 import com.example.marketplace.MarketplaceInstaller
 import com.example.tutorial.TutorialStore

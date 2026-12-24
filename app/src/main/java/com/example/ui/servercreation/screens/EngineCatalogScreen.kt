@@ -6,12 +6,20 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.BorderStroke
-import androidx.compose.material3.RoundedCornerShape
-import androidx.compose.material3.Arrangement
-import androidx.compose.material3.ChipDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material.icons.core
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.HourglassEmpty
+import androidx.compose.material.icons.filled.InsertDriveFile
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,7 +96,7 @@ fun EngineCatalogScreen(
                     }
                 }
             } else {
-                { null }
+                null
             },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
@@ -100,10 +108,9 @@ fun EngineCatalogScreen(
             horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
         ) {
             // Engine Filter Chip
-            var engineFilterDialogOpen by remember { mutableStateOf(false) }
             FilterChip(
-                selected = engineFilterDialogOpen,
-                onSelected = { engineFilterDialogOpen = it },
+                selected = showEngineFilter,
+                onClick = { showEngineFilter = !showEngineFilter },
                 label = {
                     Text(
                         selectedEngineId?.let {
@@ -117,10 +124,9 @@ fun EngineCatalogScreen(
             )
 
             // Edition Filter Chip
-            var editionFilterDialogOpen by remember { mutableStateOf(false) }
             FilterChip(
-                selected = editionFilterDialogOpen,
-                onSelected = { editionFilterDialogOpen = selected },
+                selected = showEditionFilter,
+                onClick = { showEditionFilter = !showEditionFilter },
                 label = {
                     Text(when (selectedEdition) {
                         ServerEdition.JAVA -> "Java Edition"
@@ -269,27 +275,27 @@ fun EngineCatalogScreen(
         }
 
         // Engine Filter Dialog
-        if (engineFilterDialogOpen) {
+        if (showEngineFilter) {
             EngineFilterDialog(
                 selectedEngine = selectedEngineId,
                 engineNames = TemplateRegistry.ALL_TEMPLATES.associate { it.id to it.name },
                 onEngineSelected = {
                     viewModel.setCatalogEngineFilter(it)
-                    engineFilterDialogOpen = false
+                    showEngineFilter = false
                 },
-                onDismiss = { engineFilterDialogOpen = false }
+                onDismiss = { showEngineFilter = false }
             )
         }
 
         // Edition Filter Dialog
-        if (editionFilterDialogOpen) {
+        if (showEditionFilter) {
             EditionFilterDialog(
                 selectedEdition = selectedEdition,
                 onEditionSelected = {
                     viewModel.setCatalogEditionFilter(it)
-                    editionFilterDialogOpen = false
+                    showEditionFilter = false
                 },
-                onDismiss = { editionFilterDialogOpen = false }
+                onDismiss = { showEditionFilter = false }
             )
         }
     }
@@ -321,7 +327,7 @@ private fun EngineCatalogEntryCard(
         color = Color.White,
         border = BorderStroke(1.dp, WizardTheme.Border)
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp))
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             // Header Row
             Row(
                 Modifier.fillMaxWidth(),

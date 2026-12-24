@@ -8,9 +8,6 @@ import com.example.data.NotificationSettingsState
 import com.example.data.StorageResult
 import com.example.server.version.EngineVersionCatalogRepository
 import com.example.server.version.RemoteCatalogFetcher
-import com.example.server.version.EngineReleaseSource
-import com.example.server.version.EngineUpdateCheckState
-import com.example.server.version.DetectedEngineRelease
 import com.example.server.version.VersionSourceType
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.Types
@@ -222,8 +219,8 @@ class SelfHostedUpdateManager(
             val completedBaselines = _checkState.value.baselineCompletedSources.toMutableSet()
             val newReleasesFound = mutableListOf<DetectedEngineRelease>()
             val failures = mutableListOf<ReleaseSourceFailure>()
-            val newReleaseCount = 0
-            val checkedSourceCount = 0
+            var newReleaseCount = 0
+            var checkedSourceCount = 0
 
             // We consider a release "known" if it's already in detectedReleases OR it's part of the baseline
             val knownIds = (currentReleases.map { it.sourceId } + baselineIds).toSet()

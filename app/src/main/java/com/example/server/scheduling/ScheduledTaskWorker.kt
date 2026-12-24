@@ -13,7 +13,7 @@ import com.example.backup.BackupManagerV2
 import com.example.data.ScheduledAction
 import com.example.data.ScheduledTask
 import com.example.data.ServerProfile
-import com.example.data.ServerStatus
+import com.example.server.ServerStatus
 import kotlinx.coroutines.delay
 import java.io.File
 import java.util.Calendar
@@ -390,6 +390,7 @@ class ScheduledTaskWorker(
             WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
         }
 
-        const val TICK_INTERVAL_MS = 15_000L
+        // WorkManager PeriodicWorkRequest enforces a 15-minute minimum interval.
+        const val TICK_INTERVAL_MS = 15 * 60 * 1000L
     }
 }
