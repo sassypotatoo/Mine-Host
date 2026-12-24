@@ -52,17 +52,25 @@ jobs:
           log=/tmp/minehost-gradle.log
           : > "$log"
           emit_errors() {
-            local errors payload
-            errors=$(grep -E '(^|[[:space:]])e: |Unresolved reference|Compilation error|FAILURE:|What went wrong|> Task .* FAILED|error:' "$log" | head -160)
-            if [ -z "$errors" ]; then
-              errors=$(tail -150 "$log")
+            local -a errors
+            local total start idx chunk
+            mapfile -t errors < <(grep -E '^e: file:' "$log" | tr -d '\r')
+            if [ "${#errors[@]}" -eq 0 ]; then
+              mapfile -t errors < <(tail -150 "$log" | tr -d '\r')
             fi
-            payload=$(printf '%s\n' "$errors" | tr -d '\r' | sed -e 's/%/%25/g' | awk 'BEGIN { ORS="%0A" } { print }')
-            echo "::error title=Gradle compile errors::$payload"
+            total=${#errors[@]}
+            start=0
+            idx=1
+            while [ "$start" -lt "$total" ]; do
+              chunk=$(printf '%s\n' "${errors[@]:start:8}" | sed -e 's/%/%25/g' | awk 'BEGIN { ORS="%0A" } { print }')
+              echo "::error title=Gradle errors $idx ($((start + 1))-$((start + 8)) of $total)::$chunk"
+              start=$((start + 8))
+              idx=$((idx + 1))
+            done
             {
               echo "## Gradle failure details"
               echo '```text'
-              printf '%s\n' "$errors" | tr -d '\r'
+              printf '%s\n' "${errors[@]}"
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
           }
