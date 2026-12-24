@@ -180,16 +180,16 @@ class LiveEngineCatalogRepository(private val context: Context) {
                 var hasFailures = false
 
                 // Fetch PaperMC versions
-                fetchPaperVersions().onEach { entry ->
-                    allEntries.add(entry)
+                fetchPaperVersions().onSuccess { entries ->
+                    allEntries.addAll(entries)
                 }.onFailure {
                     Log.w("LiveEngineCatalog", "Failed to fetch PaperMC versions: ${it.message}")
                     hasFailures = true
                 }
 
                 // Fetch Purpur versions
-                fetchPurpurVersions().onEach { entry ->
-                    allEntries.add(entry)
+                fetchPurpurVersions().onSuccess { entries ->
+                    allEntries.addAll(entries)
                 }.onFailure {
                     Log.w("LiveEngineCatalog", "Failed to fetch Purpur versions: ${it.message}")
                     hasFailures = true
@@ -303,7 +303,7 @@ class LiveEngineCatalogRepository(private val context: Context) {
                             sha256 = info.sha256,
                             fileSize = info.fileSize,
                             sourceType = VersionSourceType.GITHUB_RELEASE,
-                            releaseDateEpochMillis = info.publishedAt?.toLongOrNull() ?: System.currentTimeMillis(),
+                            releaseDateEpochMillis = null,
                             protocolVersions = determineProtocolVersions(version)
                         ))
                     }

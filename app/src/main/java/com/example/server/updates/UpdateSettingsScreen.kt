@@ -129,7 +129,8 @@ fun UpdateSettingsScreen(
             }
 
             // Error Display
-            if (uiState.checkError != null) {
+            val checkError = uiState.checkError
+            if (checkError != null) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(
@@ -146,7 +147,7 @@ fun UpdateSettingsScreen(
                             color = MaterialTheme.colorScheme.onErrorContainer
                         )
                         Text(
-                            text = uiState.checkError,
+                            text = checkError,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onErrorContainer
                         )
@@ -155,7 +156,8 @@ fun UpdateSettingsScreen(
             }
 
             // Success Display
-            if (uiState.checkSuccessMessage != null) {
+            val checkSuccessMessage = uiState.checkSuccessMessage
+            if (checkSuccessMessage != null) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(
@@ -172,7 +174,7 @@ fun UpdateSettingsScreen(
                             color = MaterialTheme.colorScheme.onTertiaryContainer
                         )
                         Text(
-                            text = uiState.checkSuccessMessage,
+                            text = checkSuccessMessage,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onTertiaryContainer
                         )

@@ -372,7 +372,7 @@ private fun ServerDiscoveryCard(
                 if (result.responded) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            Icons.Default.Sensor,
+                            Icons.Default.Info,
                             contentDescription = null,
                             tint = MineHostGreen.copy(alpha = 0.7f),
                             modifier = Modifier.size(16.dp)

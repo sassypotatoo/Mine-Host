@@ -150,7 +150,7 @@ object NetherNetProber {
                 val receivePacket = DatagramPacket(receiveBuffer, receiveBuffer.size)
                 try {
                     socket.receive(receivePacket)
-                    val host = receivePacket.address.hostString
+                    val host = receivePacket.address.hostAddress ?: continue
                     val receivedPort = receivePacket.port
 
                     val server = DiscoveredServer(
@@ -427,7 +427,7 @@ object NetherNetProber {
             // In a real implementation, this would enumerate all addresses
             return if (base.contains(".")) {
                 // IPv4 /24 subnet
-                val parts = base.split(".")[0..2]
+                val parts = base.split(".").take(3)
                 (1..254).map { "${parts.joinToString(".")}.$it" }
             } else {
                 // IPv6 - simplified

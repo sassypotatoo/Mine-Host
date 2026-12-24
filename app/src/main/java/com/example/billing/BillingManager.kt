@@ -5,8 +5,8 @@ import android.content.Context
 import android.util.Log
 import com.android.billingclient.api.AcknowledgePurchaseParams
 import com.android.billingclient.api.BillingClient
-import com.android.billingclient.api.BillingClient.BillingClientStateListener
 import com.android.billingclient.api.BillingClient.ProductType
+import com.android.billingclient.api.BillingClientStateListener
 import com.android.billingclient.api.BillingFlowParams
 import com.android.billingclient.api.BillingClient.BillingResponseCode
 import com.android.billingclient.api.BillingResult
@@ -345,9 +345,9 @@ class BillingManager private constructor(private val context: Context) : Entitle
                 _billingError.value = "Billing unavailable on this device"
                 purchaseListener?.invoke(EntitlementResult.Unavailable("Billing unavailable on this device"))
             }
-            BillingResponseCode.NETWORK_ERROR -> {
-                _billingError.value = "Network error - please check your connection"
-                purchaseListener?.invoke(EntitlementResult.Failure("Network error - please check your connection"))
+            BillingResponseCode.SERVICE_UNAVAILABLE -> {
+                _billingError.value = "Billing service unavailable - please try again"
+                purchaseListener?.invoke(EntitlementResult.Failure("Billing service unavailable - please try again"))
             }
             else -> {
                 val message = billingResult.debugMessage ?: "Unknown billing error"

@@ -29,7 +29,7 @@ fun PastelIcon(
                 .background(background)
         ) {
             Icon(
-                icon = icon,
+                imageVector = icon,
                 contentDescription = null,
                 tint = tint,
                 modifier = Modifier.size(size)
@@ -37,7 +37,7 @@ fun PastelIcon(
         }
     } else {
         Icon(
-            icon = icon,
+            imageVector = icon,
             contentDescription = null,
             tint = tint,
             modifier = Modifier.size(size)

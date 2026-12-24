@@ -100,7 +100,7 @@ fun MapViewerScreen(
                                     request: android.webkit.WebResourceRequest?,
                                     error: android.webkit.WebResourceError?
                                 ) {
-                                    val description = error?.description
+                                    val description = error?.description?.toString()
                                         ?: request?.url?.toString()
                                         ?: "Unknown error"
                                     errorMessage = description

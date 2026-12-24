@@ -10,6 +10,7 @@ import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInAccount
 import com.google.android.gms.auth.api.signin.GoogleSignInClient
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
+import com.google.android.gms.tasks.Tasks
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
 import kotlinx.coroutines.CoroutineScope
@@ -121,41 +122,35 @@ class GoogleAuthManager(
 
     /** Handles the signed-in result from the Google Sign-In activity. */
     fun handleSignInResult(requestCode: Int, resultData: Intent?): Result<GoogleAuthState> = runCatching {
-        val signInResult = GoogleSignIn.getSignInResultFromIntent(resultData)
-            ?: throw IllegalArgumentException("No sign-in result data")
+        val data = resultData ?: throw IllegalArgumentException("No sign-in result data")
+        val account: GoogleSignInAccount = Tasks.await(
+            GoogleSignIn.getSignedInAccountFromIntent(data)
+        )
 
-        when (val status = signInResult.status.statusCode) {
-            com.google.android.gms.common.api.Status.SUCCESS -> {
-                val account: GoogleSignInAccount = signInResult.signInAccount
-                    ?: throw IllegalStateException("Google Sign-In account is null")
+        val idToken = account.idToken
+            ?: throw IllegalStateException("Google Sign-In account has no ID token")
 
-                val idToken = account.idToken
-                    ?: throw IllegalStateException("Google Sign-In account has no ID token")
-
-                val credential = GoogleAuthProvider.getCredential(idToken, null)
-                firebaseAuth.signInWithCredential(credential).addOnSuccessListener { authResult ->
-                    val user = authResult.user
-                    if (user != null) {
-                        _state.value = GoogleAuthState.SignedIn(
-                            accountId = user.email ?: "unknown",
-                            displayName = user.displayName,
-                            photoUrl = user.photoUrl?.toString(),
-                            idToken = idToken,
-                        )
-                    }
-                }.addOnFailureListener { error ->
-                    _state.value = GoogleAuthState.Error(error.userMessage())
-                }
-
-                GoogleAuthState.SignedIn(
-                    accountId = account.email ?: "unknown",
-                    displayName = account.displayName,
-                    photoUrl = account.photoUrl?.toString(),
+        val credential = GoogleAuthProvider.getCredential(idToken, null)
+        firebaseAuth.signInWithCredential(credential).addOnSuccessListener { authResult ->
+            val user = authResult.user
+            if (user != null) {
+                _state.value = GoogleAuthState.SignedIn(
+                    accountId = user.email ?: "unknown",
+                    displayName = user.displayName,
+                    photoUrl = user.photoUrl?.toString(),
                     idToken = idToken,
                 )
             }
-            else -> throw IllegalStateException("Google Sign-In failed: ${signInResult.status.statusCode}")
+        }.addOnFailureListener { error ->
+            _state.value = GoogleAuthState.Error(error.userMessage())
         }
+
+        GoogleAuthState.SignedIn(
+            accountId = account.email ?: "unknown",
+            displayName = account.displayName,
+            photoUrl = account.photoUrl?.toString(),
+            idToken = idToken,
+        )
     }.onFailure { error ->
         _state.value = GoogleAuthState.Error(error.userMessage())
     }
