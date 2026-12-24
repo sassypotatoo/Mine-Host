@@ -47,6 +47,7 @@ jobs:
       - name: Run Unit & Regression Tests
         shell: bash
         run: |
+          set +e
           set -uo pipefail
           log=/tmp/minehost-gradle.log
           : > "$log"
