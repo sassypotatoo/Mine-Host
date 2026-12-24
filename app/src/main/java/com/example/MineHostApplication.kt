@@ -1,6 +1,7 @@
 package com.example
 
 import android.app.Application
+import androidx.work.Configuration
 import com.example.backup.BackupManagerV2
 import com.example.data.ServerProfileRepository
 import com.example.server.ServerManager
@@ -22,8 +23,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 
-class MineHostApplication : Application() {
+class MineHostApplication : Application(), Configuration.Provider {
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    override val workManagerConfiguration: Configuration
+        get() = Configuration.Builder().build()
 
     // Application-scoped singleton repositories
     val catalogRepository: EngineVersionCatalogRepository by lazy {

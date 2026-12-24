@@ -47,47 +47,9 @@ jobs:
       - name: Run Unit & Regression Tests
         shell: bash
         run: |
-          set +e
-          set -uo pipefail
-          log=/tmp/minehost-gradle.log
-          : > "$log"
-          emit_failures() {
-            local pattern="$1"
-            local -a errors
-            local total start idx chunk
-            mapfile -t errors < <(grep -E "$pattern" "$log" | tr -d '\r')
-            if [ "${#errors[@]}" -eq 0 ]; then
-              mapfile -t errors < <(tail -180 "$log" | tr -d '\r')
-            fi
-            total=${#errors[@]}
-            start=0
-            idx=1
-            while [ "$start" -lt "$total" ]; do
-              chunk=$(printf '%s\n' "${errors[@]:start:5}" | sed -e 's/%/%25/g' | awk 'BEGIN { ORS="%0A" } { print }')
-              echo "::error title=Gradle diagnostics $idx ($((start + 1))-$((start + 5)) of $total)::$chunk"
-              start=$((start + 5))
-              idx=$((idx + 1))
-            done
-            {
-              echo "## Gradle failure details"
-              echo '```text'
-              printf '%s\n' "${errors[@]}"
-              echo '```'
-            } >> "$GITHUB_STEP_SUMMARY"
-          }
-          ./gradlew :app:compileDebugKotlin :app:compileDebugUnitTestKotlin 2>&1 | tee -a "$log"
-          compile_rc=${PIPESTATUS[0]}
-          if [ "$compile_rc" -ne 0 ]; then
-            emit_failures '^e: file:'
-            exit "$compile_rc"
-          fi
-          : > "$log"
-          ./gradlew :app:testDebugUnitTest 2>&1 | tee -a "$log"
-          test_rc=${PIPESTATUS[0]}
-          if [ "$test_rc" -ne 0 ]; then
-            emit_failures '(FAILED|AssertionError|Exception|Error:|There were failing tests|> Task .* FAILED|^e: file:)'
-            exit "$test_rc"
-          fi
+          set -euo pipefail
+          ./gradlew :app:compileDebugKotlin :app:compileDebugUnitTestKotlin
+          ./gradlew :app:testDebugUnitTest
 
       - name: Run Firebase Test Lab Regression Tests
         shell: bash
