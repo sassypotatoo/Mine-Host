@@ -55,6 +55,16 @@ jobs:
             local payload
             payload=$(grep -E "$pattern" "$log" | head -40 | sed -e 's/%/%25/g' -e 's/\r$//' | awk 'BEGIN { ORS="%0A" } { print }')
             echo "::error title=Gradle failure::$payload"
+            {
+              echo "## Gradle failure details"
+              echo '```text'
+              grep -E "$pattern" "$log" | head -120 | sed -e 's/\r$//'
+              echo '```'
+              echo "### Last 80 log lines"
+              echo '```text'
+              tail -80 "$log" | sed -e 's/\r$//'
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
           }
           ./gradlew :app:compileDebugKotlin :app:compileDebugUnitTestKotlin 2>&1 | tee -a "$log"
           compile_rc=${PIPESTATUS[0]}
