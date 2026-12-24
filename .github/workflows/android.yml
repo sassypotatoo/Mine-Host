@@ -53,16 +53,16 @@ jobs:
           : > "$log"
           emit_errors() {
             local payload
-            payload=$(tail -150 "$log" | tr -d '\r' | sed -e 's/%/%25/g' | awk 'BEGIN { ORS="%0A" } { print }')
+            payload=$(tail -180 "$log" | tr -d '\r' | sed -e 's/%/%25/g' | awk 'BEGIN { ORS="%0A" } { print }')
             echo "::error title=Gradle failure tail::$payload"
             {
               echo "## Gradle failure details"
               echo '```text'
-              tail -150 "$log" | tr -d '\r'
+              tail -180 "$log" | tr -d '\r'
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
           }
-          ./gradlew :app:compileDebugKotlin :app:compileDebugUnitTestKotlin 2>&1 | tee -a "$log"
+          ./gradlew :app:compileDebugKotlin :app:compileDebugUnitTestKotlin --info --stacktrace 2>&1 | tee -a "$log"
           compile_rc=${PIPESTATUS[0]}
           if [ "$compile_rc" -ne 0 ]; then
             emit_errors '^(e: |FAILURE:|> Task .* FAILED|\* What went wrong:|Execution failed|Caused by:)'
