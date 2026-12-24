@@ -47,9 +47,27 @@ jobs:
       - name: Run Unit & Regression Tests
         shell: bash
         run: |
-          set -euo pipefail
-          ./gradlew :app:compileDebugKotlin :app:compileDebugUnitTestKotlin
-          ./gradlew :app:testDebugUnitTest
+          set -uo pipefail
+          log=/tmp/minehost-gradle.log
+          : > "$log"
+          emit_errors() {
+            local pattern="$1"
+            local payload
+            payload=$(grep -E "$pattern" "$log" | head -40 | sed -e 's/%/%25/g' -e 's/\r$//' | awk 'BEGIN { ORS="%0A" } { print }')
+            echo "::error title=Gradle failure::$payload"
+          }
+          ./gradlew :app:compileDebugKotlin :app:compileDebugUnitTestKotlin 2>&1 | tee -a "$log"
+          compile_rc=${PIPESTATUS[0]}
+          if [ "$compile_rc" -ne 0 ]; then
+            emit_errors '^(e: |FAILURE:|> Task .* FAILED|\* What went wrong:|Execution failed|Caused by:)'
+            exit "$compile_rc"
+          fi
+          ./gradlew :app:testDebugUnitTest 2>&1 | tee -a "$log"
+          test_rc=${PIPESTATUS[0]}
+          if [ "$test_rc" -ne 0 ]; then
+            emit_errors '(FAILED|AssertionError|Exception|Error:|There were failing tests|> Task .* FAILED)'
+            exit "$test_rc"
+          fi
 
       - name: Run Firebase Test Lab Regression Tests
         shell: bash
