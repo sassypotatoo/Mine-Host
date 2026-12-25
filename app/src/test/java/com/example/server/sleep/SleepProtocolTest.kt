@@ -154,7 +154,7 @@ class SleepProtocolTest {
     fun javaPortsAddGeyserUdpOrNetherNetHttpWhenGeyserJarPresent() {
         val dir = tempFolder.newFolder("java-geyser")
         assertTrue(File(dir, "plugins").mkdirs())
-        File(dir, "plugins", "Geyser-Spigot.jar").writeText("jar")
+        File(File(dir, "plugins"), "Geyser-Spigot.jar").writeText("jar")
 
         val base = profile(ServerEdition.JAVA, 25565, dir.absolutePath)
         assertEquals(
@@ -187,19 +187,22 @@ class SleepProtocolTest {
         assertFalse(SleepPorts.hasGeyserJar(dir.absolutePath))
         assertFalse(SleepPorts.hasGeyserJar(""))
 
-        File(dir, "plugins").mkdirs()
-        File(dir, "plugins", "geyser.txt").writeText("no")
-        File(dir, "plugins", "Geyser-Spigot.jar.bak").writeText("no")
+        val pluginsDir = File(dir, "plugins")
+        pluginsDir.mkdirs()
+        File(pluginsDir, "geyser.txt").writeText("no")
+        File(pluginsDir, "Geyser-Spigot.jar.bak").writeText("no")
         assertFalse(SleepPorts.hasGeyserJar(dir.absolutePath))
 
-        File(dir, "plugins", "GEYSER-standalone.jar").writeText("yes")
+        File(pluginsDir, "GEYSER-standalone.jar").writeText("yes")
         assertTrue(SleepPorts.hasGeyserJar(dir.absolutePath))
 
         val modsDir = tempFolder.newFolder("detect-mods")
-        File(modsDir, "mods", "nested").mkdirs()
-        File(modsDir, "mods", "nested", "geyser.jar").writeText("nested")
+        val modsFolder = File(modsDir, "mods")
+        val nestedMods = File(modsFolder, "nested")
+        nestedMods.mkdirs()
+        File(nestedMods, "geyser.jar").writeText("nested")
         assertFalse(SleepPorts.hasGeyserJar(modsDir.absolutePath))
-        File(modsDir, "mods", "Geyser-Fabric.jar").writeText("yes")
+        File(modsFolder, "Geyser-Fabric.jar").writeText("yes")
         assertTrue(SleepPorts.hasGeyserJar(modsDir.absolutePath))
 
         assertFalse(SleepPorts.hasGeyserJar(File(dir, "plugins").absolutePath))
