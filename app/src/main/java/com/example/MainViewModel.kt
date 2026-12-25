@@ -3,9 +3,13 @@ package com.example
 import android.app.Application
 import android.content.Context
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.*
+import com.example.notifications.FloodgateJoinCache
+import com.example.notifications.JoinNotificationBatcher
 import com.example.notifications.JoinRequestTracker
 import com.example.notifications.MineHostNotificationManager
 import com.example.server.Downloader
@@ -35,6 +39,7 @@ import com.example.server.template.TemplateRegistry
 import com.example.server.players.EnginePlayerListParser
 import com.example.server.players.ServerAccessListRepository
 import com.example.server.players.ServerAccessListState
+import com.example.server.whitelist.WhitelistFileStore
 import com.example.server.version.EngineCompatibilityValidator
 import com.example.server.version.EngineVersionTransactionManager
 import com.example.server.version.InstalledEngineVersionRepository
@@ -140,6 +145,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val manualStopRequested = ConcurrentHashMap.newKeySet<String>()
     private val autoBackupOnStopJobs = ConcurrentHashMap.newKeySet<String>()
     private val joinRequestTracker = JoinRequestTracker()
+    private val joinNotificationBatcher = JoinNotificationBatcher()
+    private val floodgateJoinCache = FloodgateJoinCache()
+    private val playerActivityHandler = Handler(Looper.getMainLooper())
+    private val pendingJoinNotificationFlushes = ConcurrentHashMap<String, Runnable>()
     private val preflightServerIds = ConcurrentHashMap.newKeySet<String>()
     private val preflightStopRequested = ConcurrentHashMap.newKeySet<String>()
     private val activePregenOrchestrators = ConcurrentHashMap<String, ChunkyPregenOrchestrator>()
@@ -3146,6 +3155,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (newStatus.canStart() || newStatus == ServerStatus.STARTING || newStatus == ServerStatus.PREPARING) {
             _players.value = emptyList()
             _metrics.value = RuntimeMetrics()
+            resetPlayerActivityTracking(serverId)
         }
 
         val profile = profiles.value.find { it.id == serverId }
@@ -3235,30 +3245,77 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      */
     private fun handlePlayerActivityLog(serverId: String, profile: ServerProfile, newLog: String) {
         for (line in newLog.lines()) {
+            EnginePlayerListParser.parseFloodgateLogin(line)?.let { (javaName, uuid) ->
+                floodgateJoinCache.record(serverId, javaName, uuid)
+            }
             if (profile.joinNotifications == true) {
                 EnginePlayerListParser.parseJoinedName(line)?.let { player ->
-                    notificationManager.notifyPlayerJoined(
+                    val alreadyOnline = _playersByServer.value[serverId]
+                        .orEmpty()
+                        .any { it.name.equals(player, ignoreCase = true) }
+                    val shouldSchedule = joinNotificationBatcher.enqueue(
+                        serverId = serverId,
                         serverName = profile.name,
                         playerName = player,
-                        serverId = serverId,
-                        settings = _notificationSettings.value,
+                        countIncreased = !alreadyOnline,
+                        quietMilestones = false,
                     )
+                    if (shouldSchedule) scheduleJoinNotificationFlush(serverId)
                 }
             }
             if (profile.joinRequests != false) {
-                EnginePlayerListParser.parseWhitelistRejection(line)?.let { player ->
-                    if (joinRequestTracker.shouldNotify(serverId, player)) {
+                EnginePlayerListParser.parseWhitelistRejection(line)?.let { rawName ->
+                    if (EnginePlayerListParser.isBedrockWhitelistDisconnect(line)) {
+                        val mapped = floodgateJoinCache.findJavaName(serverId, rawName)
+                        if (mapped != null && joinRequestTracker.shouldNotify(serverId, mapped.javaName)) {
+                            notificationManager.notifyJoinRequest(
+                                serverId = serverId,
+                                serverName = profile.name,
+                                playerName = mapped.javaName,
+                                offlineModeWarning = false,
+                                settings = _notificationSettings.value,
+                                playerUuid = mapped.uuid,
+                                titlePlayerName = rawName,
+                            )
+                        }
+                    } else if (joinRequestTracker.shouldNotify(serverId, rawName)) {
+                        val offlineModeWarning =
+                            WhitelistFileStore.readOnlineMode(File(profile.serverDirectory)) == false
                         notificationManager.notifyJoinRequest(
                             serverId = serverId,
                             serverName = profile.name,
-                            playerName = player,
-                            offlineModeWarning = !profile.onlineMode,
+                            playerName = rawName,
+                            offlineModeWarning = offlineModeWarning,
                             settings = _notificationSettings.value,
                         )
                     }
                 }
             }
         }
+    }
+
+    private fun scheduleJoinNotificationFlush(serverId: String) {
+        pendingJoinNotificationFlushes.remove(serverId)?.let { playerActivityHandler.removeCallbacks(it) }
+        val runnable = Runnable {
+            pendingJoinNotificationFlushes.remove(serverId)
+            val batch = joinNotificationBatcher.flush(serverId) ?: return@Runnable
+            notificationManager.notifyPlayerJoinedBatch(
+                serverId = batch.serverId,
+                serverName = batch.serverName,
+                playerNames = batch.playerNames,
+                firstTime = batch.firstTime,
+                settings = _notificationSettings.value,
+            )
+        }
+        pendingJoinNotificationFlushes[serverId] = runnable
+        playerActivityHandler.postDelayed(runnable, JOIN_NOTIFICATION_BATCH_DELAY_MS)
+    }
+
+    private fun resetPlayerActivityTracking(serverId: String) {
+        joinRequestTracker.clear(serverId)
+        joinNotificationBatcher.clear(serverId)
+        floodgateJoinCache.clear(serverId)
+        pendingJoinNotificationFlushes.remove(serverId)?.let { playerActivityHandler.removeCallbacks(it) }
     }
 
     private fun syncPlayersFromStateProvider(serverId: String) {
@@ -3756,9 +3813,14 @@ private fun startRuntimeReconciliationLoop() {
     }
 
     override fun onCleared() {
+        pendingJoinNotificationFlushes.values.forEach { playerActivityHandler.removeCallbacks(it) }
+        pendingJoinNotificationFlushes.clear()
         serverManager.removeLogListener(runtimeLogListener)
         serverManager.removeStatusListener(runtimeStatusListener)
         super.onCleared()
     }
 
+    private companion object {
+        const val JOIN_NOTIFICATION_BATCH_DELAY_MS = 4_000L
+    }
 }

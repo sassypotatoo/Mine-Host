@@ -62,11 +62,38 @@ class MineHostNotificationManager(private val context: Context) {
         playerName: String,
         serverId: String,
         settings: NotificationSettingsState,
+        firstTime: Boolean = false,
+    ): NotificationResult = notifyPlayerJoinedBatch(
+        serverId = serverId,
+        serverName = serverName,
+        playerNames = listOf(playerName),
+        firstTime = firstTime,
+        settings = settings,
+    )
+
+    /**
+     * F40 / Anvil H1/j flush copy: the title is "<last> +N joined" when a batch
+     * contains more than one name, "<name> joined for the first time" for a
+     * single new roster player, otherwise "<name> joined"; the body is the server name.
+     */
+    fun notifyPlayerJoinedBatch(
+        serverId: String,
+        serverName: String,
+        playerNames: List<String>,
+        firstTime: Boolean,
+        settings: NotificationSettingsState,
     ): NotificationResult {
         if (!settings.playerJoinAlerts) return NotificationResult.SkippedDisabled
+        if (playerNames.isEmpty()) return NotificationResult.SkippedDisabled
+        val lastName = playerNames.last()
+        val title = when {
+            playerNames.size > 1 -> "$lastName +${playerNames.size - 1} joined"
+            firstTime -> "${playerNames.single()} joined for the first time"
+            else -> "${playerNames.single()} joined"
+        }
         return post(
-            id = joinNotificationId(serverId, playerName),
-            title = "$playerName joined",
+            id = joinNotificationId(serverId, lastName),
+            title = title,
             message = serverName,
             settings = settings,
             critical = false,
@@ -86,6 +113,8 @@ class MineHostNotificationManager(private val context: Context) {
         playerName: String,
         offlineModeWarning: Boolean,
         settings: NotificationSettingsState,
+        playerUuid: String? = null,
+        titlePlayerName: String = playerName,
     ): NotificationResult {
         if (!settings.joinRequestAlerts) return NotificationResult.SkippedDisabled
         val id = joinRequestNotificationId(serverId, playerName)
@@ -93,6 +122,9 @@ class MineHostNotificationManager(private val context: Context) {
             action = JoinRequestActionReceiver.ACTION_ALLOW_JOIN_REQUEST
             putExtra(JoinRequestActionReceiver.EXTRA_SERVER_ID, serverId)
             putExtra(JoinRequestActionReceiver.EXTRA_PLAYER_NAME, playerName)
+            if (playerUuid != null) {
+                putExtra(JoinRequestActionReceiver.EXTRA_PLAYER_UUID, playerUuid)
+            }
         }
         val pendingIntent = android.app.PendingIntent.getBroadcast(
             context,
@@ -108,7 +140,7 @@ class MineHostNotificationManager(private val context: Context) {
         }
         return post(
             id = id,
-            title = "$playerName wants to join",
+            title = "$titlePlayerName wants to join",
             message = message,
             settings = settings,
             critical = false,

@@ -32,8 +32,13 @@ object EnginePlayerListParser {
         Regex("""player\s+list\s*\(\s*(\d+)\s*\)\s*:?\s*(.*)$""", RegexOption.IGNORE_CASE),
     )
 
+    private const val DASHED_UUID = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+
+    private val floodgateLoginPattern =
+        Regex("""^Floodgate\s+player\s+who\s+is\s+logged\s+in\s+as\s+(\S{1,16})\s+($DASHED_UUID)\s+joined$""", RegexOption.IGNORE_CASE)
+
     private val joinPatterns = listOf(
-        Regex("""^Floodgate\s+player\s+who\s+is\s+logged\s+in\s+as\s+(\S{1,16})\s+[0-9a-fA-F-]{36}\s+joined$""", RegexOption.IGNORE_CASE),
+        Regex("""^Floodgate\s+player\s+who\s+is\s+logged\s+in\s+as\s+(\S{1,16})\s+$DASHED_UUID\s+joined$""", RegexOption.IGNORE_CASE),
         Regex("""^player\s+(.+?)\s+(?:connected|joined)(?:\s+the\s+(?:game|server))?\b""", RegexOption.IGNORE_CASE),
         Regex("""^player\s+connected\s*:\s*(.+?)\s*$""", RegexOption.IGNORE_CASE),
         Regex("""^(.+?)(?:\[[^]]+])?\s+(?:joined\s+the\s+game|joined\s+the\s+server|logged\s+in(?:\s+with\s+entity\s+id\s+\d+)?|connected\s+from\s+\S+)\b""", RegexOption.IGNORE_CASE),
@@ -92,6 +97,21 @@ object EnginePlayerListParser {
 
     /** F40: returns the joining player from a real server join line (never from a list header). */
     fun parseJoinedName(line: String): String? = findName(joinPatterns, consolePayload(line))
+
+    /**
+     * F40/F41a: extracts `(javaName, uuid)` from Anvil's Floodgate login line
+     * `Floodgate player who is logged in as <name> <uuid> joined`.
+     */
+    fun parseFloodgateLogin(line: String): Pair<String, String>? {
+        val match = floodgateLoginPattern.find(consolePayload(line)) ?: return null
+        val name = cleanName(match.groupValues[1])
+        if (!isPlayerName(name)) return null
+        return name to match.groupValues[2]
+    }
+
+    /** True for the Bedrock/Floodgate disconnect line that can carry a gamertag title. */
+    fun isBedrockWhitelistDisconnect(line: String): Boolean =
+        consolePayload(line).contains("has disconnected from the Java server because of", ignoreCase = true)
 
     /**
      * F41a: returns the player named by a real whitelist-rejection disconnect line, or null when

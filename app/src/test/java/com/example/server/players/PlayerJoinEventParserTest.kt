@@ -1,7 +1,9 @@
 package com.example.server.players
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlayerJoinEventParserTest {
@@ -33,6 +35,45 @@ class PlayerJoinEventParserTest {
                 "Floodgate player who is logged in as Steve 123e4567-e89b-12d3-a456-426614174000 joined",
             ),
         )
+    }
+
+    @Test
+    fun parsesFloodgateLoginNameAndUuid() {
+        assertEquals(
+            "Steve" to "123e4567-e89b-12d3-a456-426614174000",
+            EnginePlayerListParser.parseFloodgateLogin(
+                "[12:00:00] [Server thread/INFO]: Floodgate player who is logged in as Steve 123e4567-e89b-12d3-a456-426614174000 joined",
+            ),
+        )
+    }
+
+    @Test
+    fun floodgateLoginParserRequiresDashedUuidAndJoinLine() {
+        assertNull(
+            EnginePlayerListParser.parseFloodgateLogin(
+                "Floodgate player who is logged in as Steve not-a-uuid joined",
+            ),
+        )
+        assertNull(
+            EnginePlayerListParser.parseFloodgateLogin(
+                "Floodgate player who is logged in as Steve 123e4567-e89b-12d3-a456-426614174000",
+            ),
+        )
+    }
+
+    @Test
+    fun detectsBedrockWhitelistDisconnectLine() {
+        assertTrue(
+            EnginePlayerListParser.isBedrockWhitelistDisconnect(
+                "Steve_2 has disconnected from the Java server because of You are not whitelisted",
+            ),
+        )
+        assertFalse(
+            EnginePlayerListParser.isBedrockWhitelistDisconnect(
+                "[12:00:00] [Server thread/INFO]: Disconnecting Alex: You are not white-listed on this server!",
+            ),
+        )
+        assertFalse(EnginePlayerListParser.isBedrockWhitelistDisconnect("Alex lost connection: Timed out"))
     }
 
     @Test
