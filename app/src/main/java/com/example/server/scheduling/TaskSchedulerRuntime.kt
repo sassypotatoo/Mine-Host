@@ -121,6 +121,7 @@ class ServerManagerSchedulerBackend(
             engineVersionId = profile.engineVersionId,
             javaVersion = catalogRepository?.findVersion(profile.engineVersionId)?.runtimeJavaVersion ?: 17,
             levelName = profile.levelName,
+            backupUid = profile.backupUid,
         )
         val creation = runCatching {
             BackupManagerV2(root).createWithResult(metadata, "scheduled-backup")

@@ -2544,6 +2544,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             engineVersionId = profile.engineVersionId,
             javaVersion = catalogRepository.findVersion(profile.engineVersionId)?.runtimeJavaVersion ?: 17,
             levelName = profile.levelName,
+            backupUid = profile.backupUid,
         )
 
     private fun safePlayerCommandName(name: String): String? {
@@ -3057,8 +3058,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val root = File(profile.serverDirectory).canonicalFile
                 if (!root.isDirectory) return@launch
-                val result = BackupManagerV2(root).create(backupMetadata(profile), "auto-backup-on-stop")
+                val creation = BackupManagerV2(root).createWithResult(backupMetadata(profile), "auto-backup-on-stop")
+                val result = creation.result
                 if (result.success) {
+                    if (creation.skipped) return@launch
                     val retention = BackupRetention.pruneAutomaticBackups(
                         root,
                         BackupRetention.effectiveKeep(profile.autoBackupKeep),
@@ -3661,15 +3664,24 @@ private fun startRuntimeReconciliationLoop() {
                     } else if (status.isBlocking()) {
                         return@forEach
                     }
-                    val result = com.example.backup.BackupManagerV2(root).create(
+                    val creation = com.example.backup.BackupManagerV2(root).createWithResult(
                         backupMetadata(profile),
                         "scheduled-backup",
                     )
+                    val result = creation.result
                     if (result.success) {
                         uiPrefs.edit().putLong(key, policy.nextDueMs(System.currentTimeMillis())).apply()
+                        if (creation.skipped) return@forEach
+                        val retention = BackupRetention.pruneAutomaticBackups(
+                            root,
+                            BackupRetention.effectiveKeep(profile.autoBackupKeep),
+                        )
                         withContext(Dispatchers.Main) {
                             if (_selectedServerId.value == profile.id) refreshBackups()
                             addActivity("Automatic backup completed", result.message, ActivityType.SUCCESS, profile.id)
+                            if (!retention.success) {
+                                addActivity("Backup retention warning", retention.message, ActivityType.WARNING, profile.id)
+                            }
                             notificationManager.notifyBackupCompleted(result.message, _notificationSettings.value)
                         }
                     } else {

@@ -25,7 +25,10 @@ import java.util.zip.ZipOutputStream
  * overlays the live directory file-by-file; it builds a complete sibling root,
  * verifies it, and then swaps roots with an external transaction journal.
  */
-class BackupManagerV2(private val serverRoot: File) {
+class BackupManagerV2(
+    private val serverRoot: File,
+    private val availableBytesProvider: () -> Long = { serverRoot.usableSpace },
+) {
     companion object {
         const val MANIFEST_ENTRY = "minehost-manifest.json"
         private const val FORMAT_VERSION = 2
@@ -41,6 +44,7 @@ class BackupManagerV2(private val serverRoot: File) {
         val engineVersionId: String,
         val javaVersion: Int,
         val levelName: String,
+        val backupUid: String? = null,
     )
 
     data class Verification(
@@ -52,6 +56,7 @@ class BackupManagerV2(private val serverRoot: File) {
     data class Creation(
         val result: OperationResult,
         val archive: File? = null,
+        val skipped: Boolean = false,
     )
 
     private enum class RestorePhase {
@@ -67,10 +72,17 @@ class BackupManagerV2(private val serverRoot: File) {
     private val restoreTransactionDir: File
         get() = File(canonicalRoot.parentFile, ".minehost-restore-${canonicalRoot.name}")
 
-    fun create(metadata: Metadata, reason: String = "manual"): OperationResult =
-        createWithResult(metadata, reason).result
+    fun create(
+        metadata: Metadata,
+        reason: String = "manual",
+        trigger: BackupTrigger = BackupTrigger.fromReason(reason),
+    ): OperationResult = createWithResult(metadata, reason, trigger).result
 
-    fun createWithResult(metadata: Metadata, reason: String = "manual"): Creation {
+    fun createWithResult(
+        metadata: Metadata,
+        reason: String = "manual",
+        trigger: BackupTrigger = BackupTrigger.fromReason(reason),
+    ): Creation {
         recoverInterruptedRestore().takeIf { !it.success }?.let { return Creation(it) }
         if (metadata.serverUuid.isBlank()) return Creation(OperationResult(false, "Backup server UUID is missing"))
 
@@ -84,7 +96,29 @@ class BackupManagerV2(private val serverRoot: File) {
         val snapshotRoot = File(canonicalRoot.parentFile, ".minehost-backup-snapshot-${canonicalRoot.name}-${UUID.randomUUID()}")
 
         return try {
-            val snapshotEntries = createStableSnapshot(snapshotRoot)
+            val sourceFiles = collectBackupFiles()
+            val latestChangeMs = BackupSafeguards.latestChangeMs(canonicalRoot, sourceFiles)
+            val backupUid = BackupSafeguards.effectiveBackupUid(metadata.serverUuid, metadata.backupUid)
+            if (trigger.isAutomatic &&
+                BackupSafeguards.shouldSkipAutomatic(
+                    trigger,
+                    latestChangeMs,
+                    BackupSafeguards.readMarker(backupsDir, backupUid),
+                )
+            ) {
+                return Creation(OperationResult(true, "No server changes since the last automatic backup"), skipped = true)
+            }
+            val snapshotBytes = sourceFiles.sumOf { it.length() }
+            val headroom = BackupSafeguards.headroom(snapshotBytes, availableBytesProvider())
+            if (!headroom.canProceed) {
+                return Creation(
+                    OperationResult(
+                        false,
+                        "Not enough free space for backup: need at least ${headroom.requiredBytes} bytes available",
+                    ),
+                )
+            }
+            val snapshotEntries = createStableSnapshot(snapshotRoot, sourceFiles)
             val entriesJson = JSONArray()
             snapshotEntries.forEach { snapshot ->
                 entriesJson.put(
@@ -129,6 +163,9 @@ class BackupManagerV2(private val serverRoot: File) {
             checksumPart.writeText(sha256(part) + "  " + final.name + "\n")
             atomicMove(part, final)
             atomicMove(checksumPart, checksumFinal)
+            if (trigger.isAutomatic) {
+                BackupSafeguards.writeMarker(backupsDir, backupUid, latestChangeMs)
+            }
             Creation(OperationResult(true, "Verified backup created: ${final.name}"), final)
         } catch (error: Throwable) {
             part.delete()
@@ -335,9 +372,8 @@ class BackupManagerV2(private val serverRoot: File) {
         val lastModified: Long,
     )
 
-    private fun createStableSnapshot(snapshotRoot: File): List<SnapshotFile> {
+    private fun createStableSnapshot(snapshotRoot: File, sourceFiles: List<File>): List<SnapshotFile> {
         snapshotRoot.mkdirs()
-        val sourceFiles = collectBackupFiles()
         check(sourceFiles.size <= MAX_ENTRY_COUNT) { "Server contains too many files to back up safely" }
         var total = 0L
         return sourceFiles.map { source ->

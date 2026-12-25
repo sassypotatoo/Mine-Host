@@ -95,15 +95,19 @@ class ScheduledBackupWorker(
                 javaVersion = application.catalogRepository
                     .findVersion(profile.engineVersionId)?.runtimeJavaVersion ?: 17,
                 levelName = profile.levelName,
+                backupUid = profile.backupUid,
             )
-            val result = BackupManagerV2(root).create(metadata, "scheduled-backup")
+            val creation = BackupManagerV2(root).createWithResult(metadata, "scheduled-backup")
+            val result = creation.result
             if (result.success) {
-                // Persist the next due time after a successful backup.
+                // Persist the next due time after a successful or unchanged backup.
                 uiPrefs.edit().putLong(key, policy.nextDueMs(System.currentTimeMillis())).apply()
-                // F43 / Anvil A-117: prune older automatic backups according to autoBackupKeep.
-                BackupRetention.pruneAutomaticBackups(root, BackupRetention.effectiveKeep(profile.autoBackupKeep))
-                MineHostNotificationManager(applicationContext)
-                    .notifyBackupCompleted(result.message, notificationSettings)
+                if (!creation.skipped) {
+                    // F43 / Anvil A-117: prune older automatic backups according to autoBackupKeep.
+                    BackupRetention.pruneAutomaticBackups(root, BackupRetention.effectiveKeep(profile.autoBackupKeep))
+                    MineHostNotificationManager(applicationContext)
+                        .notifyBackupCompleted(result.message, notificationSettings)
+                }
             } else {
                 anyFailure = true
             }

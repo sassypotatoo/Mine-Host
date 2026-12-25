@@ -662,6 +662,8 @@ class LocalServerDataService(
             engineVersionId = profile?.engineVersionId ?: local?.optString("engineVersionId").orEmpty().ifBlank { installed?.versionId ?: "unknown" },
             javaVersion = installed?.runtimeJavaVersion ?: 17,
             levelName = profile?.levelName ?: readProperties().levelName,
+            backupUid = profile?.backupUid
+                ?: local?.optString("backupUid")?.takeIf(String::isNotBlank),
         )
     }
 
