@@ -53,7 +53,7 @@ class GeyserConfigSupportTest {
     fun configureCreatesMissingServerPropertiesWhenGeyserConfigExists() {
         val root = temp.newFolder("geyser-props-missing")
         val config = File(root, "plugins/Geyser-Spigot/config.yml")
-        config.parentFile.mkdirs()
+        config.parentFile?.mkdirs()
         config.writeText("bedrock:\n  port: 19132\n")
 
         val result = GeyserConfigSupport.configureFloodgateAuth(root)
@@ -69,7 +69,7 @@ class GeyserConfigSupportTest {
         assertFalse(GeyserConfigSupport.configureFloodgateAuth(root).configFound)
 
         val fabricConfig = File(root, "config/Geyser-Fabric/config.yml")
-        fabricConfig.parentFile.mkdirs()
+        fabricConfig.parentFile?.mkdirs()
         fabricConfig.writeText("bedrock:\n  port: 19132\n")
         File(root, "server.properties").writeText("online-mode=true\n")
 
@@ -86,7 +86,7 @@ class GeyserConfigSupportTest {
 
         // Priority order prefers plugins/Geyser-Spigot/config.yml when both exist.
         val spigotConfig = File(root, "plugins/Geyser-Spigot/config.yml")
-        spigotConfig.parentFile.mkdirs()
+        spigotConfig.parentFile?.mkdirs()
         spigotConfig.writeText("auth-type: online\n")
         assertEquals(spigotConfig, GeyserConfigSupport.findConfig(root))
         val second = GeyserConfigSupport.configureFloodgateAuth(root)
@@ -94,6 +94,6 @@ class GeyserConfigSupportTest {
         assertTrue(second.configChanged)
         assertFalse(second.serverPropertiesChanged)
         assertEquals("auth-type: floodgate\n", spigotConfig.readText())
-        assertEquals("bedrock:\n  port: 19132\n", fabricConfig.readText())
+        assertEquals("auth-type: floodgate\nbedrock:\n  port: 19132\n", fabricConfig.readText())
     }
 }
