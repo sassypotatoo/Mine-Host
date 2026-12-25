@@ -9,6 +9,11 @@ import java.io.File
 
 class ServerLogManagerTest {
 
+    private fun tempLogFile(): File {
+        val directory = File(System.getProperty("java.io.tmpdir"), "minehost-logmanager-${System.nanoTime()}")
+        return File(directory, ServerLogManager.PERSISTED_FILE_NAME)
+    }
+
     @Test
     fun detectLogLevel_matchesAnvilPatterns() {
         val manager = ServerLogManager()
@@ -91,7 +96,7 @@ class ServerLogManagerTest {
 
     @Test
     fun persistAndLoadRoundTripPreservesFormattingAndEscapes() {
-        val file = File(System.getProperty("java.io.tmpdir"), "minehost-logmanager-${System.nanoTime()}", ServerLogManager.PERSISTED_FILE_NAME)
+        val file = tempLogFile()
         try {
             val manager = ServerLogManager(
                 clock = { 1234L },
@@ -125,7 +130,7 @@ class ServerLogManagerTest {
 
     @Test
     fun loadPersistedSkipsInvalidLinesAndKeepsLastEntries() {
-        val file = File(System.getProperty("java.io.tmpdir"), "minehost-logmanager-${System.nanoTime()}", ServerLogManager.PERSISTED_FILE_NAME)
+        val file = tempLogFile()
         try {
             file.parentFile?.mkdirs()
             val content = buildString {
@@ -165,7 +170,7 @@ class ServerLogManagerTest {
 
     @Test
     fun persistEmptyBufferWritesEmptyFile() {
-        val file = File(System.getProperty("java.io.tmpdir"), "minehost-logmanager-${System.nanoTime()}", ServerLogManager.PERSISTED_FILE_NAME)
+        val file = tempLogFile()
         try {
             val manager = ServerLogManager()
             manager.persist(file)
