@@ -340,8 +340,8 @@ class TaskSchedulerRuntimeTest {
             assertTrue(runtime.scheduler.isBusy())
             advanceTimeBy(TaskScheduler.CLEAR_ITEMS_WARN_DELAY_MS)
             runCurrent()
-            assertEquals(1, backend.commands.size)
-            assertEquals("kill @e[type=item]", backend.commands[0].second)
+            assertEquals(2, backend.commands.size)
+            assertEquals("kill @e[type=item]", backend.commands[1].second)
             assertFalse(runtime.scheduler.isBusy())
         } finally {
             runtime.close()
@@ -388,7 +388,7 @@ class TaskSchedulerRuntimeTest {
         val context = RuntimeEnvironment.application
         val dispatcher = StandardTestDispatcher(testScheduler)
 
-        fun runSingle(action: String, payload: String? = null, warn: Boolean = true, configure: (FakeBackend) -> Unit = {}) {
+        fun runSingle(action: String, payload: String? = null, warn: Boolean = true, configure: (FakeBackend) -> Unit = {}): FakeBackend {
             clearState(context)
             val backend = FakeBackend()
             backend.profilesList += profile(

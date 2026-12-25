@@ -127,7 +127,7 @@ class TaskSchedulerTest {
         FIXTURE.restartAccepted = true
         FIXTURE.backupAccepted = true
         FIXTURE.operationDuringRestart = null
-        TaskSchedulerOperationStore(context).clear()
+        TaskSchedulerOperationStore(org.robolectric.RuntimeEnvironment.application).clear()
     }
 
     private fun scheduler(context: android.content.Context): TaskScheduler {
