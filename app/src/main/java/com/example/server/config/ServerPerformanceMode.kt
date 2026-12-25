@@ -12,7 +12,7 @@ import java.io.File
  *  - `-XX:MaxHeapFreeRatio=45` / `-XX:MinHeapFreeRatio=30`
  *  - G1 sizing `-XX:G1NewSizePercent=30`, `-XX:G1MaxNewSizePercent=40`, `-XX:G1ReservePercent`
  *    (10/15/20 for <2048/>=2048/>=6144 MB) and `-XX:G1HeapRegionSize=8M` at >=2048 MB
- *  - `-XX:+UseTransparentHugePages` only when the device reports THP support
+ *  - `-XX:+UseTransparentHugePages` when the device reports THP support, independent of G1 suppression
  *  - big-core CPU affinity through the native launcher
  *
  * Honest deviations:
@@ -46,7 +46,7 @@ object ServerPerformanceMode {
         thpSupported: Boolean,
         includeG1: Boolean = true,
     ): List<String> {
-        val heapMb = memoryMb.coerceIn(384, 4096)
+        val heapMb = memoryMb.coerceAtLeast(0)
         val flags = mutableListOf<String>()
         flags += "-Xms${minOf(heapMb, 512)}m"
         flags += "-XX:MaxHeapFreeRatio=45"
@@ -64,8 +64,9 @@ object ServerPerformanceMode {
             }
             flags += "-XX:G1ReservePercent=$reserve"
             if (heapMb >= 2048) flags += "-XX:G1HeapRegionSize=8M"
-            if (thpSupported) flags += "-XX:+UseTransparentHugePages"
         }
+        // Anvil adds THP for performance mode regardless of GC suppression (G1/c.a).
+        if (thpSupported) flags += "-XX:+UseTransparentHugePages"
         return flags
     }
 
@@ -104,8 +105,9 @@ object ServerPerformanceMode {
     ): String? {
         if (!performanceMode) return userFlags
         val userTokens = tokenize(userFlags)
-        val includeG1 = !userSelectedOtherGc(userTokens) && memoryMb.coerceIn(384, 4096) >= BASE_G1_MIN_HEAP_MB
-        val preset = buildFlags(memoryMb, thpSupported, includeG1)
+        val clampedMemoryMb = memoryMb.coerceIn(384, 4096)
+        val includeG1 = !userSelectedOtherGc(userTokens) && clampedMemoryMb >= BASE_G1_MIN_HEAP_MB
+        val preset = buildFlags(clampedMemoryMb, thpSupported, includeG1)
         return (preset + userTokens).joinToString(" ")
     }
 }

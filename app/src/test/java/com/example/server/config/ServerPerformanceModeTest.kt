@@ -62,7 +62,7 @@ class ServerPerformanceModeTest {
         )!!
         assertTrue(low.startsWith("-Xms384m "))
         assertFalse(low.contains("-XX:+UseG1GC"))
-        assertFalse(low.contains("UseTransparentHugePages"))
+        assertTrue(low.contains("-XX:+UseTransparentHugePages"))
     }
 
     @Test
@@ -71,10 +71,19 @@ class ServerPerformanceModeTest {
         assertTrue(medium.contains("-XX:G1ReservePercent=15"))
         assertTrue(medium.contains("-XX:G1HeapRegionSize=8M"))
 
-        val large = ServerPerformanceMode.buildFlags(4096, false)
+        val large = ServerPerformanceMode.buildFlags(6144, false)
         assertTrue(large.contains("-XX:G1ReservePercent=20"))
         assertTrue(large.contains("-XX:G1HeapRegionSize=8M"))
         assertTrue(large.first() == "-Xms512m")
+
+        val capped = ServerPerformanceMode.effectiveJavaStartFlags(
+            userFlags = null,
+            memoryMb = 8192,
+            performanceMode = true,
+            thpSupported = false,
+        )!!
+        assertTrue(capped.contains("-XX:G1ReservePercent=15"))
+        assertTrue(capped.startsWith("-Xms512m "))
     }
 
     @Test
@@ -107,6 +116,7 @@ class ServerPerformanceModeTest {
         assertTrue(flags.startsWith("-Xms512m -XX:MaxHeapFreeRatio=45 -XX:MinHeapFreeRatio=30 -XX:+UnlockExperimentalVMOptions "))
         assertFalse(flags.contains("-XX:+UseG1GC"))
         assertFalse(flags.contains("G1NewSizePercent"))
+        assertTrue(flags.contains("-XX:+UseTransparentHugePages"))
         assertTrue(flags.endsWith("-XX:+UseZGC -Xmx2G"))
     }
 
