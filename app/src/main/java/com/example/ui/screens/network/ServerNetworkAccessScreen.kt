@@ -40,6 +40,7 @@ import com.example.MainViewModel
 import com.example.auth.AuthState
 import com.example.friends.ServerRole
 import com.example.tunnel.TunnelStatus
+import com.example.tunnel.toUiStatus
 import com.example.ui.components.GlassCard
 import com.example.ui.components.MineHostBrandHeader
 import com.example.ui.components.MineHostButton
@@ -101,7 +102,7 @@ fun ServerNetworkAccessScreen(
             GlassCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("FRP UDP tunnel", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text("Status: ${tunnelStatus.name}")
+                    Text("Status: ${tunnelStatus.toUiStatus().name}")
                     tunnelHealth?.publicAddress?.takeIf(String::isNotBlank)?.let { Text("Public address: $it") }
                     tunnelHealth?.latencyMs?.let { Text("Relay latency: ${it} ms") }
                     tunnelHealth?.lastError?.let { Text("Error: $it", color = MaterialTheme.colorScheme.error) }

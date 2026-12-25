@@ -167,15 +167,23 @@ class CdsArchiveManagerTest {
     @Test
     fun shouldAttemptDumpReturnsFalseWhenMaxAttemptsReached() {
         val attempts = File(temporaryFolder.root, "attempts.txt")
-        CdsArchiveManager.writeAttempts(attempts, 3)
+        CdsArchiveManager.writeAttempts(attempts, 2)
         assertFalse(CdsArchiveManager.shouldAttemptDump(runtimeHome, attempts))
     }
 
     @Test
     fun shouldAttemptDumpReturnsTrueWhenBelowMaxAttempts() {
         val attempts = File(temporaryFolder.root, "attempts.txt")
-        CdsArchiveManager.writeAttempts(attempts, 2)
+        CdsArchiveManager.writeAttempts(attempts, 1)
         assertTrue(CdsArchiveManager.shouldAttemptDump(runtimeHome, attempts))
+    }
+
+    @Test
+    fun hasEnoughFreeSpaceRequiresAtLeast300Mb() {
+        assertFalse(CdsArchiveManager.hasEnoughFreeSpace(0L))
+        assertFalse(CdsArchiveManager.hasEnoughFreeSpace(CdsArchiveManager.MIN_FREE_SPACE_BYTES - 1))
+        assertTrue(CdsArchiveManager.hasEnoughFreeSpace(CdsArchiveManager.MIN_FREE_SPACE_BYTES))
+        assertTrue(CdsArchiveManager.hasEnoughFreeSpace(CdsArchiveManager.MIN_FREE_SPACE_BYTES + 1))
     }
 
     @Test

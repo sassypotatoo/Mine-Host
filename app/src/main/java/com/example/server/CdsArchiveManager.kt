@@ -31,7 +31,9 @@ object CdsArchiveManager {
 
     private const val TAG = "CdsArchiveManager"
     private const val DUMP_TIMEOUT_SECONDS = 60L
-    private const val MAX_DUMP_ATTEMPTS = 3
+    private const val MAX_DUMP_ATTEMPTS = 2
+    /** Anvil requires at least 300 MB free before starting the CDS dump service. */
+    const val MIN_FREE_SPACE_BYTES = 300L * 1024L * 1024L
 
     /** Relative path inside the runtime home where the JDK expects its CDS archive. */
     private const val ARCHIVE_RELATIVE_PATH = "lib/server/classes.jsa"
@@ -113,6 +115,8 @@ object CdsArchiveManager {
         return readAttempts(attemptsFile) < maxAttempts
     }
 
+    fun hasEnoughFreeSpace(usableBytes: Long): Boolean = usableBytes >= MIN_FREE_SPACE_BYTES
+
     // ── Dump execution ────────────────────────────────────────────────────
 
     /**
@@ -135,6 +139,10 @@ object CdsArchiveManager {
         val attempts = attemptsFile(context, javaMajor)
         if (!shouldAttemptDump(runtimeHome, attempts)) {
             onLog("[CDS] Archive unavailable for Java $javaMajor; attempt budget exhausted. Server will start without CDS.")
+            return@withContext false
+        }
+        if (!hasEnoughFreeSpace(runtimeHome.usableSpace)) {
+            onLog("[CDS] Not enough free storage (300 MB required) to generate the startup cache for Java $javaMajor. Server will start without CDS.")
             return@withContext false
         }
 

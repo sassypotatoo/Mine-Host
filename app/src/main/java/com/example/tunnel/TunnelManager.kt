@@ -23,6 +23,18 @@ import java.util.concurrent.TimeUnit
 
 enum class TunnelStatus { STOPPED, STARTING, CONNECTING, RUNNING, RECONNECTING, STOPPING, ERROR }
 
+/** F65 / Anvil A-066 UI status names, mapped from MineHost's FRPC process states. */
+enum class TunnelUiStatus { DISCONNECTED, WAITING_FOR_STARTUP, CONNECTING, CONNECTED, RECONNECTING, FAILED }
+
+fun TunnelStatus.toUiStatus(): TunnelUiStatus = when (this) {
+    TunnelStatus.STOPPED, TunnelStatus.STOPPING -> TunnelUiStatus.DISCONNECTED
+    TunnelStatus.STARTING -> TunnelUiStatus.WAITING_FOR_STARTUP
+    TunnelStatus.CONNECTING -> TunnelUiStatus.CONNECTING
+    TunnelStatus.RUNNING -> TunnelUiStatus.CONNECTED
+    TunnelStatus.RECONNECTING -> TunnelUiStatus.RECONNECTING
+    TunnelStatus.ERROR -> TunnelUiStatus.FAILED
+}
+
 data class FrpTunnelConfig(
     val serverId: String,
     val frpsHost: String,
