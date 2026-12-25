@@ -37,6 +37,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.example.server.config.ServerPerformanceMode
+import com.example.server.logs.ServerLogManager
 import android.os.Handler
 import android.os.Looper
 
@@ -77,6 +78,7 @@ class ServerManager(
     private val logListeners = CopyOnWriteArrayList<(String, String, String) -> Unit>()
     private val statusListeners = CopyOnWriteArrayList<(ServerRuntimeEvent) -> Unit>()
     private val recentLogs = ConcurrentHashMap<String, ArrayDeque<String>>()
+    private val logManagers = ConcurrentHashMap<String, ServerLogManager>()
     private val playerTrackers = ConcurrentHashMap<String, PlayerTrackerState>()
     private val saveWaiters = ConcurrentHashMap<String, CopyOnWriteArrayList<CompletableDeferred<Boolean>>>()
     private val commandRouter = ServerCommandRouter()
@@ -114,15 +116,8 @@ class ServerManager(
             val serverDir = File(profile.serverDirectory)
             if (!serverDir.exists()) continue
 
-            // Restore persisted logs
-            val persistedLogs = com.example.world.ServerRunStateStore.readPersistedLogs(serverDir)
-            if (persistedLogs.isNotEmpty()) {
-                val queue = recentLogs.getOrPut(profile.id) { ArrayDeque() }
-                synchronized(queue) {
-                    queue.clear()
-                    persistedLogs.forEach { queue.addLast(it) }
-                }
-            }
+            // Restore persisted logs (Anvil console_logs.tmp first, legacy recent-logs.json fallback)
+            restorePersistedLogs(profile.id)
 
             // Restore persisted status — if the process is dead, mark as STOPPED
             val persisted = com.example.world.ServerRunStateStore.readPersistedStatus(serverDir)
@@ -145,38 +140,83 @@ class ServerManager(
     fun addStatusListener(listener: (ServerRuntimeEvent) -> Unit) { statusListeners += listener }
     fun removeStatusListener(listener: (ServerRuntimeEvent) -> Unit) { statusListeners -= listener }
 
+    private fun logManagerFor(serverId: String): ServerLogManager =
+        logManagers.getOrPut(serverId) { ServerLogManager() }
+
+    private fun serverDirFor(serverId: String): File? =
+        profileRepositoryProvider?.invoke()
+            ?.firstOrNull { it.id == serverId }
+            ?.let { File(it.serverDirectory) }
+
+    /**
+     * Restores persisted console logs for a profile. Prefers Anvil's `console_logs.tmp`
+     * (via [ServerLogManager]) and falls back to MineHost's older `recent-logs.json` cache.
+     */
+    fun restorePersistedLogs(serverId: String): List<String> {
+        val manager = logManagerFor(serverId)
+        if (manager.size() == 0) {
+            val serverDir = serverDirFor(serverId)
+            if (serverDir != null && serverDir.exists()) {
+                val consoleFile = File(serverDir, ServerLogManager.PERSISTED_FILE_NAME)
+                val restoredFromConsole = if (consoleFile.isFile) manager.loadPersisted(consoleFile) else 0
+                if (restoredFromConsole == 0) {
+                    val legacy = com.example.world.ServerRunStateStore.readPersistedLogs(serverDir)
+                    legacy.forEach { manager.append(it) }
+                }
+            }
+        }
+        val messages = manager.messages()
+        if (messages.isNotEmpty()) {
+            val queue = recentLogs.getOrPut(serverId) { ArrayDeque() }
+            synchronized(queue) {
+                queue.clear()
+                messages.forEach { queue.addLast(it) }
+            }
+        }
+        return getRecentLogs(serverId, ServerLogManager.MAX_ENTRIES)
+    }
+
     fun clearLogs(serverId: String) {
+        logManagers[serverId]?.clearLogs()
         recentLogs[serverId]?.let { queue ->
             synchronized(queue) { queue.clear() }
+        }
+        serverDirFor(serverId)?.let { serverDir ->
+            runCatching {
+                File(serverDir, ServerLogManager.PERSISTED_FILE_NAME).delete()
+                com.example.world.ServerRunStateStore.clearPersistedLogs(serverDir)
+            }
         }
     }
 
     private val logPersistCounter = ConcurrentHashMap<String, Int>()
 
     private fun emitLog(serverId: String, sessionId: String, line: String) {
+        val manager = logManagerFor(serverId)
+        val entry = manager.append(line)
+        val storedLine = entry.message
         val queue = recentLogs.getOrPut(serverId) { ArrayDeque() }
         synchronized(queue) {
-            queue.addLast(line)
-            while (queue.size > 1_000) queue.removeFirst()
+            queue.addLast(storedLine)
+            while (queue.size > ServerLogManager.MAX_ENTRIES) queue.removeFirst()
         }
         // Persist logs to disk every 50 lines so at most 50 lines are lost on process death.
         val count = logPersistCounter.compute(serverId) { _, prev -> (prev ?: 0) + 1 } ?: 0
         if (count % 50 == 0) {
             try {
-                val serverDir = profileRepositoryProvider?.invoke()
-                    ?.firstOrNull { it.id == serverId }
-                    ?.let { File(it.serverDirectory) }
+                val serverDir = serverDirFor(serverId)
                 if (serverDir != null) {
+                    manager.persist(File(serverDir, ServerLogManager.PERSISTED_FILE_NAME))
                     val snapshot = synchronized(queue) { queue.toList() }
                     com.example.world.ServerRunStateStore.persistLogs(serverDir, snapshot)
                 }
             } catch (_: Exception) { /* best-effort persistence */ }
         }
-        trackPlayers(serverId, line)
-        if (SAVE_COMPLETE.containsMatchIn(line)) {
+        trackPlayers(serverId, storedLine)
+        if (SAVE_COMPLETE.containsMatchIn(storedLine)) {
             saveWaiters.remove(serverId)?.forEach { it.complete(true) }
         }
-        logListeners.forEach { listener -> runCatching { listener(serverId, sessionId, line) } }
+        logListeners.forEach { listener -> runCatching { listener(serverId, sessionId, storedLine) } }
     }
 
     private fun emitStatus(event: ServerRuntimeEvent) {
@@ -285,7 +325,7 @@ class ServerManager(
 
     fun getRecentLogs(serverId: String, limit: Int = 200): List<String> {
         val queue = recentLogs[serverId] ?: return emptyList()
-        return synchronized(queue) { queue.toList().takeLast(limit.coerceIn(1, 1_000)) }
+        return synchronized(queue) { queue.toList().takeLast(limit.coerceIn(1, ServerLogManager.MAX_ENTRIES)) }
     }
 
     fun getPlayerNames(serverId: String): List<String> {

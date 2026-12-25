@@ -16,6 +16,7 @@ import com.example.server.ServerStatus
 import com.example.server.canStart
 import com.example.server.isBlocking
 import com.example.server.engine.TerminationCause
+import com.example.server.logs.ServerLogManager
 import com.example.server.addons.OkHttpAddonDownloader
 import com.example.server.addons.OkHttpModrinthTransport
 import com.example.server.addons.ModrinthAddonResolver
@@ -518,6 +519,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             
+            // Restore persisted console logs (console_logs.tmp / legacy cache) into UI state
+            profiles.value.forEach { profile ->
+                val restoredLogs = serverManager.restorePersistedLogs(profile.id)
+                if (restoredLogs.isNotEmpty()) {
+                    _logsByServer.update { current -> current + (profile.id to restoredLogs) }
+                }
+            }
+            _selectedServerId.value?.let { selectedId ->
+                _logs.value = _logsByServer.value[selectedId].orEmpty()
+            }
+
             _status.value = serverManager.getCurrentStatus()
             updateIpAddress()
             serverManager.checkIntegrity()
@@ -3036,7 +3048,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         viewModelScope.launch {
             _logsByServer.update { current ->
-                current + (serverId to (current[serverId].orEmpty() + newLog).takeLast(1000))
+                current + (serverId to (current[serverId].orEmpty() + newLog).takeLast(ServerLogManager.MAX_ENTRIES))
             }
             syncPlayersFromStateProvider(serverId)
             parseTps(newLog, serverId)
@@ -3111,6 +3123,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun addCrash(title: String, details: String, severity: CrashSeverity, serverId: String? = null) {
         val entry = CrashEntry(UUID.randomUUID().toString(), System.currentTimeMillis(), title, details.take(4000), severity, serverId)
         _crashes.value = (listOf(entry) + _crashes.value).take(50)
+        // Anvil LogManager.addCrashLog appends a prefixed error-level console line.
+        val targetId = serverId ?: _selectedServerId.value
+        if (targetId != null) {
+            val crashLine = ServerLogManager.CRASH_PREFIX + title
+            _logsByServer.update { current ->
+                current + (targetId to (current[targetId].orEmpty() + crashLine).takeLast(ServerLogManager.MAX_ENTRIES))
+            }
+            if (_selectedServerId.value == targetId) {
+                _logs.value = _logsByServer.value[targetId].orEmpty()
+            }
+        }
         refreshHealthAndRecommendations()
     }
 
