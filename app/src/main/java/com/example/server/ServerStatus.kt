@@ -11,6 +11,7 @@ enum class ServerStatus {
     WORLD_PROVISIONALLY_LOADED,
     WORLD_VERIFIED,
     ONLINE,
+    SLEEPING,
     STOPPING,
     CRASHED,
     FAILED,

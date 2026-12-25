@@ -36,6 +36,7 @@ fun StatusBadge(
 fun StatusBadge(status: ServerStatus, modifier: Modifier = Modifier) {
     val (text, color, bg) = when (status) {
         ServerStatus.ONLINE -> Triple("Online", MineHostGreen, GreenSoft)
+        ServerStatus.SLEEPING -> Triple("Sleeping", MineHostBlue, BlueSoft)
         ServerStatus.STARTING -> Triple("Starting", MineHostBlue, BlueSoft)
         ServerStatus.PROCESS_STARTED -> Triple("Process Started", MineHostBlue, BlueSoft)
         ServerStatus.NETWORK_READY -> Triple("Network Ready", MineHostBlue, BlueSoft)

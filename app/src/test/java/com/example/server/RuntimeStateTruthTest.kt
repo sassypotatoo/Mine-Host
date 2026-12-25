@@ -1,6 +1,8 @@
 package com.example.server
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RuntimeStateTruthTest {
@@ -36,6 +38,17 @@ class RuntimeStateTruthTest {
 
     @Test fun deadNetworkReadyProcessBecomesFailed() {
         assertEquals(ServerStatus.FAILED, RuntimeStateTruth.reconcile(ServerStatus.NETWORK_READY, false))
+    }
+
+    @Test fun deadSleepingListenerRemainsSleeping() {
+        assertEquals(ServerStatus.SLEEPING, RuntimeStateTruth.reconcile(ServerStatus.SLEEPING, false))
+        assertEquals(ServerStatus.SLEEPING, RuntimeStateTruth.reconcile(ServerStatus.SLEEPING, true))
+    }
+
+    @Test fun sleepingIsWakeableAndStillOwnsTheActiveSlot() {
+        assertTrue(ServerStatus.SLEEPING.canStart())
+        assertTrue(ServerStatus.SLEEPING.isBlocking())
+        assertFalse(ServerStatus.SLEEPING.isTransitioning())
     }
 
 }

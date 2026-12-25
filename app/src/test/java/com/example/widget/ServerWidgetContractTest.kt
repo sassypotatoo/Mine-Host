@@ -13,6 +13,7 @@ class ServerWidgetContractTest {
         assertEquals(WidgetStatusStyle.ONLINE, ServerStatus.ONLINE.widgetStyle())
         assertEquals(WidgetStatusStyle.ONLINE, ServerStatus.WORLD_VERIFIED.widgetStyle())
         assertEquals(WidgetStatusStyle.STOPPING, ServerStatus.STOPPING.widgetStyle())
+        assertEquals(WidgetStatusStyle.SLEEPING, ServerStatus.SLEEPING.widgetStyle())
         assertEquals(WidgetStatusStyle.STOPPED, ServerStatus.STOPPED.widgetStyle())
         listOf(
             ServerStatus.CRASHED,
@@ -59,6 +60,7 @@ class ServerWidgetContractTest {
             ServerStatus.WORLD_LOAD_FAILED,
             ServerStatus.PORT_MISMATCH,
             ServerStatus.PROTOCOL_MISMATCH,
+            ServerStatus.SLEEPING,
         ).forEach { status ->
             assertTrue("${status.name} must be toggleable", status.widgetToggleEnabled())
             assertTrue("${status.name} must request start", status.widgetToggleWantsStart())

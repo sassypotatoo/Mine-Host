@@ -48,7 +48,9 @@ fun DashboardServerCard(
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
     val isBusy = server.status.isActiveOperation()
-    val canStop = server.status.isBlocking()
+    val isSleeping = server.status == ServerStatus.SLEEPING
+    val holdsRuntime = server.status.isBlocking()
+    val canStop = holdsRuntime && !isSleeping
     val isStopped = server.status == ServerStatus.STOPPED
     val isOnline = server.status == ServerStatus.ONLINE // Added by AI Studio
 
@@ -81,6 +83,7 @@ fun DashboardServerCard(
                         ServerStatus.ONLINE,
                         ServerStatus.WORLD_VERIFIED -> MineHostGreen
                         ServerStatus.STOPPED -> MineHostTextSecondary.copy(alpha = 0.6f)
+                        ServerStatus.SLEEPING -> MineHostBlue
                         ServerStatus.STARTING,
                         ServerStatus.PREPARING,
                         ServerStatus.DOWNLOADING,
@@ -93,6 +96,7 @@ fun DashboardServerCard(
                     }
                     val statusText = when (server.status) {
                         ServerStatus.ONLINE -> "ONLINE"
+                        ServerStatus.SLEEPING -> "SLEEPING"
                         ServerStatus.STOPPED -> "OFFLINE"
                         ServerStatus.STARTING -> "STARTING SERVER..."
                         ServerStatus.STOPPING -> "STOPPING SERVER..."
@@ -110,7 +114,7 @@ fun DashboardServerCard(
                     )
                 }
                 
-                if (!isStopped) {
+                if (!isStopped && !isSleeping) {
                     Text(
                         text = formatUptime(server.uptimeMillis),
                         style = MaterialTheme.typography.labelMedium,
@@ -175,8 +179,8 @@ fun DashboardServerCard(
                 }
             }
             
-            // Metrics and Connection Row (Only if not stopped)
-            if (!isStopped) {
+            // Metrics and Connection Row (Only if not stopped or sleeping)
+            if (!isStopped && !isSleeping) {
                 Spacer(Modifier.height(12.dp))
                 
                 if (isOnline) {
@@ -286,6 +290,7 @@ fun DashboardServerCard(
                         Spacer(Modifier.width(8.dp))
                         val buttonText = when {
                             canStop -> "Stop"
+                            isSleeping -> "Wake"
                             server.blockingReason != null -> "Busy"
                             else -> "Start"
                         }
@@ -307,9 +312,9 @@ fun DashboardServerCard(
                 ActionIconButton(
                     icon = Icons.Outlined.Delete, 
                     contentDescription = "Delete", 
-                    background = if (canStop || isBusy) Color.LightGray.copy(alpha = 0.1f) else RedSoft, 
-                    tint = if (canStop || isBusy) MineHostTextSecondary.copy(alpha = 0.3f) else MineHostRed,
-                    enabled = !canStop && !isBusy
+                    background = if (holdsRuntime || isBusy) Color.LightGray.copy(alpha = 0.1f) else RedSoft,
+                    tint = if (holdsRuntime || isBusy) MineHostTextSecondary.copy(alpha = 0.3f) else MineHostRed,
+                    enabled = !holdsRuntime && !isBusy
                 ) { 
                     onDelete(server.serverId) 
                 }

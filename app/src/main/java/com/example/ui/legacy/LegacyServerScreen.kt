@@ -106,19 +106,19 @@ fun LegacyServerScreen(viewModel: MainViewModel, modifier: Modifier = Modifier) 
         ) {
             Button(
                 onClick = { viewModel.startServer() },
-                enabled = status == ServerStatus.STOPPED || status == ServerStatus.FAILED || status == ServerStatus.CRASHED,
+                enabled = status == ServerStatus.STOPPED || status == ServerStatus.FAILED || status == ServerStatus.CRASHED || status == ServerStatus.SLEEPING,
                 modifier = Modifier.weight(1f).height(56.dp),
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = ServerSuccess)
             ) {
                 Icon(Icons.Filled.PlayArrow, contentDescription = "Start", modifier = Modifier.size(24.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Start", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text(if (status == ServerStatus.SLEEPING) "Wake" else "Start", fontWeight = FontWeight.Bold, fontSize = 16.sp)
             }
 
             Button(
                 onClick = { viewModel.stopServer() },
-                enabled = status == ServerStatus.ONLINE || status == ServerStatus.STARTING || status == ServerStatus.PREPARING || status == ServerStatus.DOWNLOADING,
+                enabled = status == ServerStatus.ONLINE || status == ServerStatus.SLEEPING || status == ServerStatus.STARTING || status == ServerStatus.PREPARING || status == ServerStatus.DOWNLOADING,
                 colors = ButtonDefaults.buttonColors(containerColor = ServerError),
                 modifier = Modifier.weight(1f).height(56.dp),
                 shape = RoundedCornerShape(12.dp)
@@ -352,6 +352,7 @@ fun StatusBadge(status: ServerStatus) {
         ServerStatus.PROCESS_STARTED, ServerStatus.NETWORK_READY, ServerStatus.ENGINE_READY,
         ServerStatus.WORLD_PROVISIONALLY_LOADED -> ServerWarning
         ServerStatus.WORLD_VERIFIED, ServerStatus.ONLINE -> ServerSuccess
+        ServerStatus.SLEEPING -> ServerWarning
         ServerStatus.STOPPING -> ServerWarning
         ServerStatus.CRASHED, ServerStatus.FAILED, ServerStatus.WORLD_LOAD_FAILED, ServerStatus.PORT_MISMATCH, ServerStatus.PROTOCOL_MISMATCH -> ServerError
     }
@@ -362,6 +363,7 @@ fun StatusBadge(status: ServerStatus) {
         ServerStatus.PREPARING -> "PREPARING"
         ServerStatus.DOWNLOADING -> "DOWNLOADING"
         ServerStatus.ONLINE -> "ONLINE"
+        ServerStatus.SLEEPING -> "SLEEPING"
         ServerStatus.STOPPING -> "STOPPING"
         ServerStatus.CRASHED -> "CRASHED"
         ServerStatus.FAILED -> "FAILED"

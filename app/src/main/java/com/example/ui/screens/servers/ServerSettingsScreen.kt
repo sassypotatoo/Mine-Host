@@ -14,6 +14,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CleaningServices
@@ -405,6 +406,50 @@ fun ServerSettingsScreen(viewModel: MainViewModel, serverId: String) {
                             val snapped = ((it / 100).toInt() * 100).coerceIn(100, 5000)
                             draft = draft.copy(pregenRadius = snapped)
                         }
+                    )
+                }
+            }
+        }
+
+        Text("Idle Sleep", style = MaterialTheme.typography.titleLarge)
+        GlassCard(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(horizontal = 15.dp)) {
+                AutomationRow(
+                    title = "Sleep When Idle",
+                    subtitle = "Stop the server after a period with no players and wake it when someone joins",
+                    icon = Icons.Outlined.Bedtime,
+                    checked = draft.idleSleepMinutes > 0,
+                    onChecked = { enabled ->
+                        draft = draft.copy(idleSleepMinutes = if (enabled) 30 else 0)
+                    }
+                )
+                if (draft.idleSleepMinutes > 0) {
+                    HorizontalDivider(color = MineHostDivider)
+                    SliderRow(
+                        title = "Idle Timeout",
+                        subtitle = "Sleep after ${draft.idleSleepMinutes} minute(s) without players",
+                        icon = Icons.Outlined.Bedtime,
+                        value = draft.idleSleepMinutes.coerceIn(1, 1440).toFloat(),
+                        range = 1f..1440f,
+                        onValue = {
+                            draft = draft.copy(idleSleepMinutes = it.toInt().coerceIn(1, 1440))
+                        }
+                    )
+                    HorizontalDivider(color = MineHostDivider)
+                    EditableTextRow(
+                        title = "Sleeping MOTD",
+                        subtitle = "Shown while sleeping (blank uses the default)",
+                        icon = Icons.Outlined.Bedtime,
+                        value = draft.sleepMotd,
+                        onValue = { draft = draft.copy(sleepMotd = it) }
+                    )
+                    HorizontalDivider(color = MineHostDivider)
+                    EditableTextRow(
+                        title = "Wake Kick Message",
+                        subtitle = "Shown to a player whose join wakes the server (blank uses the default)",
+                        icon = Icons.Outlined.Bedtime,
+                        value = draft.sleepKickMessage,
+                        onValue = { draft = draft.copy(sleepKickMessage = it) }
                     )
                 }
             }

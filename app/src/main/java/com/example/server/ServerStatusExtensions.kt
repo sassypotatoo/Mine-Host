@@ -6,7 +6,8 @@ fun ServerStatus.canStart(): Boolean =
     this == ServerStatus.CRASHED ||
     this == ServerStatus.WORLD_LOAD_FAILED ||
     this == ServerStatus.PORT_MISMATCH ||
-    this == ServerStatus.PROTOCOL_MISMATCH
+    this == ServerStatus.PROTOCOL_MISMATCH ||
+    this == ServerStatus.SLEEPING
 
 /**
  * Returns true if the server is in a transitional state where a loading spinner should be shown.
@@ -37,6 +38,7 @@ fun ServerStatus.isBlocking(): Boolean =
     this == ServerStatus.WORLD_PROVISIONALLY_LOADED ||
     this == ServerStatus.WORLD_VERIFIED ||
     this == ServerStatus.ONLINE ||
+    this == ServerStatus.SLEEPING ||
     this == ServerStatus.STOPPING
 
 // Alias for transition states (Busy Spinner)

@@ -10,6 +10,7 @@
     <string name="widget_detail_placeholder">Tap refresh to load</string>
     <string name="widget_status_online">Online</string>
     <string name="widget_status_starting">Starting</string>
+    <string name="widget_status_sleeping">Sleeping</string>
     <string name="widget_status_stopping">Stopping</string>
     <string name="widget_status_stopped">Offline</string>
     <string name="widget_status_error">Error</string>

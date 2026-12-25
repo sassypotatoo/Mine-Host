@@ -38,6 +38,20 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.example.server.config.ServerPerformanceMode
 import com.example.server.logs.ServerLogManager
+import com.example.server.setup.BentoboxSetupSupport
+import com.example.server.sleep.IdleSleepController
+import com.example.server.sleep.SleepFace
+import com.example.server.sleep.SleepListener
+import com.example.server.sleep.SleepPorts
+import com.example.javaedition.JavaStatusPingProbe
+import com.example.server.engine.BedrockRakNetProbe
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import android.os.Handler
 import android.os.Looper
 
@@ -88,6 +102,254 @@ class ServerManager(
     private var profileRepositoryProvider: (() -> List<ServerProfile>)? = null
     private var selectedProfileProvider: (() -> ServerProfile?)? = null
     var activeTemplate: ServerTemplate = TemplateRegistry.BEDROCK_POWER_NUKKIT_X
+
+    private data class SleepingState(
+        val serverId: String,
+        val profile: ServerProfile,
+        val listener: SleepListener,
+        val sleepingSince: Long = System.currentTimeMillis(),
+    )
+
+    private data class SleepProbeCache(
+        val rakNetProtocol: Int? = null,
+        val rakNetVersion: String? = null,
+        val netherNetProtocol: Int? = null,
+        val netherNetVersion: String? = null,
+        val javaVersionName: String? = null,
+    )
+
+    private val sleepScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val idleSleepController = IdleSleepController()
+    private val sleepProbeCaches = ConcurrentHashMap<String, SleepProbeCache>()
+    private val sleepingServers = ConcurrentHashMap<String, SleepingState>()
+    private val sleepListeners = ConcurrentHashMap<String, SleepListener>()
+    private val sleepTransitions = ConcurrentHashMap<String, String>()
+    private val wakeInProgress = ConcurrentHashMap.newKeySet<String>()
+    private val wakeWatchdogs = ConcurrentHashMap<String, Job>()
+    @Volatile
+    private var sleepSuppressionProvider: ((ServerProfile) -> Boolean)? = null
+
+    init {
+        sleepListeners.clear()
+        sleepProbeCaches.clear()
+        sleepScope.launch {
+            while (isActive) {
+                delay(IdleSleepController.POLL_INTERVAL_MS)
+                runCatching { runIdleSleepPoll() }
+            }
+        }
+    }
+
+    fun setSleepSuppressionProvider(provider: ((ServerProfile) -> Boolean)?) {
+        sleepSuppressionProvider = provider
+    }
+
+    /**
+     * One idle-sleep poll tick: probes each ONLINE server with idle sleep configured and
+     * transitions it to sleep when the real player count has stayed empty past its threshold.
+     */
+    private suspend fun runIdleSleepPoll() {
+        val profiles = profileRepositoryProvider?.invoke().orEmpty()
+        for (profile in profiles) {
+            val serverId = profile.id
+            val minutes = profile.idleSleepMinutes ?: 0
+            if (!IdleSleepController.isEnabled(minutes)) {
+                idleSleepController.reset(serverId)
+                continue
+            }
+            if (sleepingServers.containsKey(serverId) || sleepTransitions.containsKey(serverId)) continue
+            val snapshot = getRuntimeSnapshot(serverId)
+            if (snapshot.status != ServerStatus.ONLINE || !snapshot.processAlive) {
+                idleSleepController.reset(serverId)
+                continue
+            }
+            val handle = runtimes[serverId] ?: continue
+            if (isSleepSuppressed(profile)) {
+                idleSleepController.reset(serverId)
+                continue
+            }
+            val onlinePlayers = probeOnlinePlayers(serverId, profile, handle.transport)
+            val threshold = IdleSleepController.thresholdMs(minutes)
+            if (idleSleepController.evaluate(serverId, onlinePlayers, threshold)) {
+                requestIdleSleep(serverId, minutes)
+            }
+        }
+    }
+
+    private fun isSleepSuppressed(profile: ServerProfile): Boolean {
+        if (sleepSuppressionProvider?.invoke(profile) == true) return true
+        val gamemodeType = profile.gamemodeType?.takeIf { it.isNotBlank() }
+        if (gamemodeType != null && !BentoboxSetupSupport.isSetupComplete(File(profile.serverDirectory))) {
+            return true
+        }
+        return false
+    }
+
+    /**
+     * Probes the real player count and caches the advertised version/protocol fields the
+     * way Anvil's `O1.k.a` loop does (only non-null probe fields update the cache).
+     */
+    private suspend fun probeOnlinePlayers(
+        serverId: String,
+        profile: ServerProfile,
+        transport: PortTransport,
+    ): Int? {
+        return try {
+            when (transport) {
+                PortTransport.TCP -> {
+                    val result = JavaStatusPingProbe.ping("127.0.0.1", profile.port).getOrNull()
+                    val versionName = result?.versionName
+                    if (versionName != null) {
+                        updateSleepProbeCache(serverId) { it.copy(javaVersionName = versionName) }
+                    }
+                    result?.onlinePlayers
+                }
+                PortTransport.UDP -> {
+                    val ping = BedrockRakNetProbe.probe(profile.port)
+                    if (ping.responded) {
+                        updateSleepProbeCache(serverId) {
+                            it.copy(
+                                rakNetProtocol = ping.protocol ?: it.rakNetProtocol,
+                                rakNetVersion = ping.minecraftVersion ?: it.rakNetVersion,
+                            )
+                        }
+                        ping.currentPlayers
+                    } else {
+                        null
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun updateSleepProbeCache(serverId: String, update: (SleepProbeCache) -> SleepProbeCache) {
+        sleepProbeCaches.compute(serverId) { _, current -> update(current ?: SleepProbeCache()) }
+    }
+
+    private fun requestIdleSleep(serverId: String, minutes: Int) {
+        val handle = runtimes[serverId] ?: return
+        val profile = findServerProfile(serverId) ?: return
+        if (sleepTransitions.putIfAbsent(serverId, handle.sessionId) != null) return
+        emitLog(serverId, handle.sessionId, "Server $serverId idle for $minutes min, requesting sleep")
+        sleepScope.launch {
+            try {
+                handle.engine.stopServer()
+            } catch (error: Throwable) {
+                sleepTransitions.remove(serverId, handle.sessionId)
+                emitLog(serverId, handle.sessionId, "Failed to put server to sleep: ${error.message}")
+            }
+        }
+    }
+
+    private fun buildSleepListener(serverId: String, sessionId: String, profile: ServerProfile): SleepListener {
+        // MineHost has no NetherNet server mode, so sleep ports never bind HTTP.
+        val netherNet = false
+        val ports = SleepPorts.forProfile(profile, netherNet = netherNet)
+        val cache = sleepProbeCaches[serverId]
+        return SleepListener(
+            tcpPort = ports.tcpPort,
+            udpPort = ports.udpPort,
+            httpPort = ports.httpPort,
+            face = SleepFace.fromProfile(
+                profile = profile,
+                netherNet = netherNet,
+                cachedRakNetProtocol = cache?.rakNetProtocol,
+                cachedRakNetVersion = cache?.rakNetVersion,
+                cachedNetherNetProtocol = cache?.netherNetProtocol,
+                cachedNetherNetVersion = cache?.netherNetVersion,
+                javaVersionName = cache?.javaVersionName,
+            ),
+            log = { line -> emitLog(serverId, sessionId, line) },
+            onWake = { reason -> handleSleepWake(serverId, reason) },
+        )
+    }
+
+    /** Transitions a stopped-for-sleep runtime into the listener-backed SLEEPING state. */
+    private fun enterSleep(serverId: String, sessionId: String, profile: ServerProfile) {
+        saveWaiters.remove(serverId)?.forEach { it.complete(false) }
+        commandRouter.detach(serverId, sessionId)
+        val handle = runtimes.remove(serverId)
+        if (handle?.sessionId == sessionId) {
+            portReservations.release(serverId, sessionId, handle.port, handle.transport)
+            runCatching { handle.tunnelManager.close() }
+            runCatching { handle.engine.close() }
+        } else if (handle != null) {
+            runtimes[serverId] = handle
+        }
+        restartDispatches.remove(serverId, sessionId)
+        val currentProfile = findServerProfile(serverId) ?: profile
+        val listener = buildSleepListener(serverId, sessionId, currentProfile)
+        if (!listener.start()) {
+            runtimeStateCache[serverId] = ActiveServerRuntimeState(serverId = serverId, status = ServerStatus.STOPPED)
+            emitStatus(ServerRuntimeEvent(serverId, sessionId, ServerStatus.STOPPED))
+            return
+        }
+        sleepingServers[serverId] = SleepingState(serverId = serverId, profile = currentProfile, listener = listener)
+        sleepListeners[serverId] = listener
+        idleSleepController.reset(serverId)
+        emitStatus(ServerRuntimeEvent(serverId, sessionId, ServerStatus.SLEEPING))
+    }
+
+    private fun rebindSleepListener(serverId: String, profile: ServerProfile) {
+        if (sleepingServers.containsKey(serverId)) return
+        if (runtimes[serverId]?.engine?.isProcessAlive() == true) return
+        val current = runtimeStateCache[serverId]?.status
+        if (current != null && current != ServerStatus.STOPPED && current != ServerStatus.FAILED &&
+            current != ServerStatus.CRASHED && current != ServerStatus.SLEEPING
+        ) return
+        val sessionId = "sleep-${UUID.randomUUID()}"
+        val listener = buildSleepListener(serverId, sessionId, profile)
+        if (!listener.start()) return
+        sleepingServers[serverId] = SleepingState(serverId = serverId, profile = profile, listener = listener)
+        sleepListeners[serverId] = listener
+        emitStatus(ServerRuntimeEvent(serverId, sessionId, ServerStatus.SLEEPING))
+    }
+
+    private fun handleSleepWake(serverId: String, reason: String) {
+        sleepScope.launch { wakeSleepingServer(serverId, reason) }
+    }
+
+    private suspend fun wakeSleepingServer(serverId: String, reason: String) {
+        val state = sleepingServers[serverId] ?: return
+        if (!wakeInProgress.add(serverId)) return
+        try {
+            sleepingServers.remove(serverId, state)
+            sleepListeners.remove(serverId, state.listener)
+            state.listener.stop()
+            val profile = findServerProfile(serverId) ?: state.profile
+            emitLog(serverId, "sleep", "Waking server $serverId: $reason")
+            val result = startServer(serverId, profile.memoryMb)
+            if (result is StartServerResult.Started) {
+                wakeWatchdogs.remove(serverId)?.cancel()
+                wakeWatchdogs[serverId] = sleepScope.launch {
+                    delay(90_000L)
+                    val alive = runtimes[serverId]?.engine?.isProcessAlive() == true
+                    if (!alive && sleepingServers[serverId] == null) {
+                        emitLog(serverId, "sleep", "Wake of server $serverId never produced a process, holding the port again")
+                        val status = getRuntimeSnapshot(serverId).status
+                        if (status == ServerStatus.STOPPED || status == ServerStatus.FAILED ||
+                            status == ServerStatus.CRASHED || status == ServerStatus.SLEEPING
+                        ) {
+                            rebindSleepListener(serverId, findServerProfile(serverId) ?: profile)
+                        }
+                    }
+                }
+            } else {
+                val message = when (result) {
+                    is StartServerResult.OperationBlocked -> result.reason
+                    is StartServerResult.ValidationFailed -> result.reason
+                    is StartServerResult.Failed -> result.reason
+                    else -> "Unable to start the server"
+                }
+                emitLog(serverId, "sleep", "Wake failed: $message")
+                rebindSleepListener(serverId, findServerProfile(serverId) ?: profile)
+            }
+        } finally {
+            wakeInProgress.remove(serverId)
+        }
+    }
 
     /** Legacy compatibility for the current UI. Returns the selected runtime first. */
     val activeOperationServerId: String?
@@ -260,8 +522,12 @@ class ServerManager(
         } catch (_: Exception) { /* best-effort persistence */ }
         if (enriched.status == ServerStatus.ONLINE) {
             restartDispatches.remove(enriched.serverId, enriched.sessionId)
+            wakeWatchdogs.remove(enriched.serverId)?.cancel()
         }
         if (enriched.status.canStart()) playerTrackers.remove(enriched.serverId)
+        if (enriched.status == ServerStatus.ONLINE || enriched.status.canStart()) {
+            idleSleepController.reset(enriched.serverId)
+        }
         statusListeners.forEach { listener -> runCatching { listener(enriched) } }
 
         _events.tryEmit(
@@ -397,6 +663,16 @@ class ServerManager(
         val profile = profiles.find { it.id == serverId }
             ?: return StartServerResult.ValidationFailed("Server profile not found.")
 
+        // Starting a sleeping server wakes it: release the held sleep listener ports first.
+        sleepingServers.remove(serverId)?.let { state ->
+            sleepListeners.remove(serverId, state.listener)
+            state.listener.stop()
+        }
+        sleepListeners[serverId]?.let { it.stop(); sleepListeners.remove(serverId) }
+        sleepTransitions.remove(serverId)
+        wakeWatchdogs.remove(serverId)?.cancel()
+        wakeInProgress.remove(serverId)
+
         val existing = runtimes[serverId]
         if (existing?.engine?.getStatus()?.isBlocking() == true) {
             return StartServerResult.OperationBlocked("This server is already starting or running.")
@@ -478,6 +754,13 @@ class ServerManager(
             val handle = runtimes[serverId]
             if (handle?.sessionId != sessionId) return@statusCallback
             val cause = handle.engine.getTerminationCause()
+            if (status.canStart() && sleepTransitions.remove(serverId, sessionId)) {
+                // Captured stop for idle sleep: do not publish STOPPED; hold the port and
+                // transition to SLEEPING once the runtime has fully released it.
+                commandRouter.detach(serverId, sessionId)
+                sleepScope.launch { enterSleep(serverId, sessionId, profile) }
+                return@statusCallback
+            }
             emitStatus(ServerRuntimeEvent(serverId, sessionId, status, cause))
             if (status.canStart() && runtimes[serverId]?.sessionId == sessionId) {
                 saveWaiters.remove(serverId)?.forEach { it.complete(false) }
@@ -595,6 +878,24 @@ class ServerManager(
     }
 
     fun stopServer(serverId: String) {
+        val sleeping = sleepingServers.remove(serverId)
+        if (sleeping != null) {
+            sleepListeners.remove(serverId, sleeping.listener)
+            sleeping.listener.stop()
+            sleepTransitions.remove(serverId)
+            wakeWatchdogs.remove(serverId)?.cancel()
+            wakeInProgress.remove(serverId)
+            val sessionId = UUID.randomUUID().toString()
+            runtimeStateCache[serverId] = ActiveServerRuntimeState(
+                serverId = serverId,
+                status = ServerStatus.STOPPED,
+            )
+            emitStatus(ServerRuntimeEvent(serverId, sessionId, ServerStatus.STOPPED))
+            return
+        }
+        sleepTransitions.remove(serverId)
+        wakeWatchdogs.remove(serverId)?.cancel()
+        wakeInProgress.remove(serverId)
         runtimes[serverId]?.engine?.stopServer()
     }
 
@@ -832,7 +1133,8 @@ class ServerManager(
     fun getVerifiedRuntimeSessionId(serverId: String): String? =
         if (isRuntimeVerifiedOnline(serverId)) runtimes[serverId]?.sessionId else null
 
-    fun getRuntimePort(serverId: String): Int? = runtimes[serverId]?.port
+    fun getRuntimePort(serverId: String): Int? =
+        runtimes[serverId]?.port ?: sleepingServers[serverId]?.profile?.port
 
     private fun selectedRuntime(): RuntimeHandle? = selectedProfile()?.id?.let(runtimes::get)
 
@@ -841,6 +1143,16 @@ class ServerManager(
     }
 
     fun close() {
+        wakeWatchdogs.values.forEach { it.cancel() }
+        wakeWatchdogs.clear()
+        wakeInProgress.clear()
+        sleepTransitions.clear()
+        sleepListeners.values.toList().forEach { runCatching { it.stop() } }
+        sleepListeners.clear()
+        sleepingServers.clear()
+        sleepScope.cancel()
+        idleSleepController.clear()
+        sleepProbeCaches.clear()
         saveWaiters.values.flatten().forEach { it.complete(false) }
         saveWaiters.clear()
         commandRouter.clear()

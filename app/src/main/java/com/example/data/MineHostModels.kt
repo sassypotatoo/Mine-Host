@@ -148,7 +148,13 @@ data class ServerSettingsState(
     /** Anvil F42: create a verified local backup when the server stops. */
     val autoBackupOnStop: Boolean = false,
     /** Anvil F43: number of automatic backups retained (default 5). */
-    val autoBackupKeep: Int = 5
+    val autoBackupKeep: Int = 5,
+    /** Anvil F33: idle-sleep threshold in minutes with no players; 0 disables sleeping. */
+    val idleSleepMinutes: Int = 0,
+    /** Anvil F34: MOTD shown while sleeping (blank uses Anvil's default). */
+    val sleepMotd: String = "",
+    /** Anvil F35: kick message shown when a join wakes the server (blank uses Anvil's default). */
+    val sleepKickMessage: String = ""
 )
 
 data class PlayerSession(

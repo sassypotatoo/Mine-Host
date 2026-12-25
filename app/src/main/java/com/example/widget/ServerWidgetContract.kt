@@ -61,6 +61,7 @@ internal object ServerWidgetContract {
 /** Visual styling attached to a status, chosen so the pill and text read at a glance. */
 internal enum class WidgetStatusStyle(val labelRes: Int, val pillRes: Int, val textColor: Int) {
     ONLINE(R.string.widget_status_online, R.drawable.widget_status_online, 0xFF6EE7A0.toInt()),
+    SLEEPING(R.string.widget_status_sleeping, R.drawable.widget_status_starting, 0xFF93C5FD.toInt()),
     STARTING(R.string.widget_status_starting, R.drawable.widget_status_starting, 0xFFFFD27A.toInt()),
     STOPPING(R.string.widget_status_stopping, R.drawable.widget_status_starting, 0xFFFFD27A.toInt()),
     STOPPED(R.string.widget_status_stopped, R.drawable.widget_status_stopped, 0xFFB3FFFFFF.toInt()),
@@ -71,6 +72,7 @@ internal enum class WidgetStatusStyle(val labelRes: Int, val pillRes: Int, val t
 internal fun ServerStatus.widgetStyle(): WidgetStatusStyle = when (this) {
     ServerStatus.ONLINE,
     ServerStatus.WORLD_VERIFIED -> WidgetStatusStyle.ONLINE
+    ServerStatus.SLEEPING -> WidgetStatusStyle.SLEEPING
     ServerStatus.STOPPING -> WidgetStatusStyle.STOPPING
     ServerStatus.STOPPED -> WidgetStatusStyle.STOPPED
     ServerStatus.CRASHED,
@@ -85,7 +87,7 @@ internal fun ServerStatus.widgetStyle(): WidgetStatusStyle = when (this) {
  * True while the widget's toggle button may be pressed. A blocking runtime (any transition or
  * ONLINE) is already owned by the app process, so the widget must not race it.
  */
-internal fun ServerStatus.widgetToggleEnabled(): Boolean = !isBlocking()
+internal fun ServerStatus.widgetToggleEnabled(): Boolean = !isBlocking() || canStart()
 
 /** True when the widget's toggle button should offer a start (stopped / failed / crashed). */
 internal fun ServerStatus.widgetToggleWantsStart(): Boolean = canStart()

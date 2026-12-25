@@ -453,6 +453,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         serverManager.setSelectedProfileProvider {
             profiles.value.find { it.id == _selectedServerId.value }
         }
+        // F33: suppress idle sleep while startup preflight (BentoBox / Chunky pregen) runs.
+        serverManager.setSleepSuppressionProvider { profile ->
+            profile.id in preflightServerIds ||
+                activePregenOrchestrators.containsKey(profile.id) ||
+                activeBentoOrchestrators.containsKey(profile.id)
+        }
         serverManager.addLogListener(runtimeLogListener)
         serverManager.addStatusListener(runtimeStatusListener)
         viewModelScope.launch {
@@ -1617,6 +1623,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 joinRequests = profile.joinRequests != false,
                 autoBackupOnStop = profile.autoBackupOnStop == true,
                 autoBackupKeep = BackupRetention.effectiveKeep(profile.autoBackupKeep),
+                idleSleepMinutes = profile.idleSleepMinutes?.takeIf { it > 0 } ?: 0,
+                sleepMotd = profile.sleepMotd.orEmpty(),
+                sleepKickMessage = profile.sleepKickMessage.orEmpty(),
             )
             val files = toFileInfo(service.list(""), "", service)
             val plugins = service.listPlugins()
@@ -2319,6 +2328,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             memoryMb = settings.memoryMb.coerceIn(ServerProfile.MIN_MEMORY_MB, ServerProfile.MAX_MEMORY_MB),
             pregenRadius = settings.pregenRadius.coerceIn(100, 5000),
             autoBackupKeep = settings.autoBackupKeep.coerceIn(1, 100),
+            idleSleepMinutes = settings.idleSleepMinutes.coerceIn(0, 10080),
         )
         viewModelScope.launch {
             beginOperation()
@@ -2369,6 +2379,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     joinRequests = safe.joinRequests,
                     autoBackupOnStop = safe.autoBackupOnStop,
                     autoBackupKeep = safe.autoBackupKeep.coerceIn(1, 100),
+                    idleSleepMinutes = safe.idleSleepMinutes,
+                    sleepMotd = safe.sleepMotd.trim(),
+                    sleepKickMessage = safe.sleepKickMessage.trim(),
                 ),
             )
             val result = update.fold(
@@ -3176,6 +3189,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 addActivity("Server stopped", "$name is offline", ActivityType.INFO, serverId)
                 manualStopRequested.remove(serverId)
             }
+            ServerStatus.SLEEPING -> {
+                autoRestartJobs.remove(serverId)?.cancel()
+                addActivity("Server sleeping", "$name is sleeping until a player joins", ActivityType.INFO, serverId)
+            }
             else -> Unit
         }
     }
@@ -3226,6 +3243,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
                 manualStopRequested.remove(serverId)
+            }
+            ServerStatus.SLEEPING -> {
+                autoRestartJobs.remove(serverId)?.cancel()
+                addActivity("Server sleeping", "$engineName is sleeping until a player joins", ActivityType.INFO, serverId)
             }
             ServerStatus.CRASHED, ServerStatus.FAILED -> {
                 addActivity("Server problem detected", "$engineName: ${newStatus.name}", ActivityType.ERROR, serverId)
@@ -3541,6 +3562,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             ServerStatus.PROCESS_STARTED, ServerStatus.NETWORK_READY, ServerStatus.ENGINE_READY -> 85
             ServerStatus.WORLD_PROVISIONALLY_LOADED -> 55
             ServerStatus.WORLD_VERIFIED -> 92
+            ServerStatus.SLEEPING -> 85
             ServerStatus.STOPPING -> 80
             ServerStatus.STOPPED -> 75
             ServerStatus.FAILED, ServerStatus.CRASHED, ServerStatus.WORLD_LOAD_FAILED, ServerStatus.PORT_MISMATCH, ServerStatus.PROTOCOL_MISMATCH -> 30
