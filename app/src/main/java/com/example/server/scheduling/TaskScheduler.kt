@@ -7,6 +7,7 @@ import com.example.data.ScheduledAction
 import com.example.data.ScheduledTask
 import com.example.data.ServerProfile
 import com.example.server.ServerStatus
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -16,6 +17,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.Calendar
 import java.util.TimeZone
+import java.util.UUID
 
 /**
  * Direct port of Anvil MC's `LM1/i` (TaskScheduler) execution engine, recovered from
@@ -62,6 +64,7 @@ class TaskScheduler(
     /** Coroutine the ticker and step chain run on. Anvil: its `ScheduleThread`. */
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val callbacks: TaskSchedulerCallbacks,
+    private val operationStore: TaskSchedulerOperationStore = TaskSchedulerOperationStore(context),
 ) {
     /**
      * Callback sink — replaces Anvil's `n4/b` console/socket sink plus the service
@@ -104,6 +107,43 @@ class TaskScheduler(
 
         /** Anvil `caps.b == Y1/m1.b` — legacy rawtext tellraw (Bedrock) vs modern JSON. */
         fun isLegacyTellraw(serverId: String): Boolean
+
+        /**
+         * Result-bearing command dispatch. Production wiring routes this through
+         * `ServerManager.sendCommandResult` / `ServerCommandRouter` so a router
+         * refusal is observable. The default preserves compatibility with older
+         * test doubles by delegating to [sendCommand].
+         */
+        fun dispatchCommand(serverId: String, command: String): Boolean {
+            sendCommand(serverId, command)
+            return true
+        }
+
+        /** Result-bearing restart dispatch. False means the restart was not accepted. */
+        fun requestRestart(serverId: String): Boolean {
+            restartServer(serverId)
+            return true
+        }
+
+        /** Result-bearing backup dispatch. False means the backup failed or was not run. */
+        suspend fun createBackupWithResult(serverId: String): Boolean {
+            createBackup(serverId)
+            return true
+        }
+
+        /**
+         * Current live runtime session id. Used for operation ownership and for
+         * ignoring stale session events. Null when no live runtime is owned.
+         */
+        fun getRuntimeSessionId(serverId: String): String? = null
+
+        /**
+         * Verified-live ONLINE predicate: status ONLINE AND process alive AND an
+         * owned runtime session exists. Defaults to the status check for legacy
+         * scheduler tests; production wiring overrides this with the snapshot check.
+         */
+        fun isRuntimeVerifiedOnline(serverId: String): Boolean =
+            getServerStatus(serverId) == ServerStatus.ONLINE
     }
 
     private val prefs: SharedPreferences =
@@ -120,6 +160,32 @@ class TaskScheduler(
 
     private var tickerJob: Job? = null
     private var chainJob: Job? = null
+    private var tickerStartCount: Int = 0
+
+    @Volatile private var activeChainServerId: String? = null
+    @Volatile private var activeChainSessionId: String? = null
+    @Volatile private var activeChainOperationId: String? = null
+
+    init {
+        // Process-recreation recovery: a fresh scheduler instance must start idle.
+        // It never restores busy=true and never replays the interrupted operation.
+        recoverInterruptedOperation()
+    }
+
+    internal fun recoverInterruptedOperation(): SchedulerOperationRecord? {
+        val record = operationStore.read() ?: return null
+        operationStore.clear()
+        val message = "[Anvil] Previous scheduled ${record.action.ifBlank { "operation" }} was interrupted; " +
+            "abandoned without replay."
+        Log.w(TAG, "$message server=${record.serverId} task=${record.taskId} session=${record.sessionId}")
+        safeLog(record.serverId, message)
+        return record
+    }
+
+    private fun safeLog(serverId: String, message: String) {
+        runCatching { callbacks.onLog(serverId, message) }
+            .onFailure { Log.e(TAG, "Scheduler log callback failed", it) }
+    }
 
     // ── Lifecycle (Anvil DashboardSocketService start/stop) ───────────────
 
@@ -127,11 +193,14 @@ class TaskScheduler(
     fun start() {
         if (tickerJob?.isActive == true) return
         shutdown = false
+        tickerStartCount += 1
         tickerJob = scope.launch(dispatcher) {
             Log.d(TAG, "TaskScheduler ticker started")
             while (isActive && !shutdown) {
                 try {
                     tick()
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     // Anvil `LM1/h` catches, logs "tick failed", and still reposts.
                     Log.e(TAG, "tick failed", e)
@@ -141,13 +210,48 @@ class TaskScheduler(
         }
     }
 
-    fun stop() {
-        shutdown = true
+    /** Pause only the ticker; an in-flight chain keeps its ownership. */
+    fun pauseTicker() {
         tickerJob?.cancel()
         tickerJob = null
+    }
+
+    /** Resume the ticker after [pauseTicker] (idempotent). */
+    fun resumeTicker() = start()
+
+    internal fun isTickerRunning(): Boolean = tickerJob?.isActive == true
+    internal fun tickerStartCount(): Int = tickerStartCount
+    internal fun isBusy(): Boolean = busy
+    internal fun activeOperation(): SchedulerOperationRecord? = operationStore.read()
+
+    /**
+     * Terminal/status lifecycle observation hook from the runtime owner.
+     * Invalidates the active chain ONLY when the event belongs to the exact
+     * server/session that owns the chain. A stale old-session event therefore
+     * cannot cancel or detach newer session ownership.
+     */
+    fun onRuntimeStatus(serverId: String, sessionId: String?, status: ServerStatus) {
+        if (status == ServerStatus.ONLINE) return
+        if (activeChainServerId != serverId) return
+        val activeSession = activeChainSessionId
+        if (activeSession != null && sessionId != null && activeSession != sessionId) return
+        Log.i(TAG, "Runtime session $sessionId for $serverId is no longer ONLINE ($status); invalidating chain")
+        chainJob?.cancel()
+    }
+
+    fun stop() {
+        shutdown = true
+        pauseTicker()
+        val operationId = activeChainOperationId
         chainJob?.cancel()
         chainJob = null
         busy = false
+        activeChainServerId = null
+        activeChainSessionId = null
+        activeChainOperationId = null
+        if (operationId != null) {
+            operationStore.clear()
+        }
     }
 
     // ── Tick body (Anvil `LM1/i.a(i)`) ────────────────────────────────────
@@ -188,10 +292,10 @@ class TaskScheduler(
                 playerCountFetched = true
             }
 
-            // onlyWithPlayers deferral (848-897): stamp lastRun, skip execution.
-            // playerCount == null -> execute (null counts as "has players").
-            // playerCount == 0    -> defer (stamp lastRun, continue to next task).
-            if (task.onlyWithPlayers && playerCount != null && playerCount == 0) {
+            // onlyWithPlayers deferral: unavailable tracking (null) is NOT a
+            // fabricated zero and is NOT evidence that players are online, so both
+            // null and an authoritative 0 defer the task. An authoritative > 0 runs.
+            if (task.onlyWithPlayers && (playerCount == null || playerCount == 0)) {
                 prefs.edit().putLong(stateKey(server.id, task.id), now).apply()
                 continue
             }
@@ -210,7 +314,7 @@ class TaskScheduler(
 
             // Console line + busy flag + dispatch, then the tick returns.
             callbacks.onLog(server.id, "[Anvil] Scheduled task: ${actionLabel(task)}")
-            executeChain(server, steps)
+            executeChain(server, task, steps)
             return
         }
     }
@@ -219,7 +323,7 @@ class TaskScheduler(
 
     private fun selectServer(): ServerProfile? {
         return callbacks.getProfiles().firstOrNull { profile ->
-            callbacks.getServerStatus(profile.id) == ServerStatus.ONLINE
+            runCatching { callbacks.isRuntimeVerifiedOnline(profile.id) }.getOrDefault(false)
         }
     }
 
@@ -417,9 +521,34 @@ class TaskScheduler(
 
     // ── Chain execution (Anvil `LM1/i.d` dispatcher + `LM1/e` executor) ────
 
-    private fun executeChain(server: ServerProfile, steps: List<ScheduledStep>) {
+    private fun executeChain(server: ServerProfile, task: ScheduledTask, steps: List<ScheduledStep>) {
         if (steps.isEmpty()) return
+        if (busy) return
+
+        val now = System.currentTimeMillis()
+        val sessionId = runCatching { callbacks.getRuntimeSessionId(server.id) }.getOrNull()
+        val deadline = now + steps.sumOf { it.delayMs } + RESTART_WAITER_TIMEOUT_MS
+        val operation = SchedulerOperationRecord(
+            operationId = UUID.randomUUID().toString(),
+            serverId = server.id,
+            taskId = task.id,
+            action = task.action,
+            phase = PHASE_RUNNING,
+            sessionId = sessionId,
+            startedAt = now,
+            deadlineAt = deadline,
+        )
+        if (!operationStore.save(operation)) {
+            safeLog(server.id, "[Anvil] Cannot persist scheduled task operation; task skipped.")
+            Log.e(TAG, "Failed to persist scheduler operation for ${server.id}/${task.id}")
+            return
+        }
+
         busy = true
+        activeChainServerId = server.id
+        activeChainSessionId = sessionId
+        activeChainOperationId = operation.operationId
+
         chainJob = scope.launch(dispatcher) {
             try {
                 for (step in steps) {
@@ -427,37 +556,85 @@ class TaskScheduler(
                     if (step.delayMs > 0) delay(step.delayMs)
                     if (shutdown) break
 
-                    // Re-check the server before EVERY step (M1/e.smali:66-114).
-                    if (callbacks.getServerStatus(server.id) != ServerStatus.ONLINE) {
+                    // Re-check a verified live runtime before EVERY step (M1/e.smali:66-114).
+                    val online = runCatching { callbacks.isRuntimeVerifiedOnline(server.id) }.getOrDefault(false)
+                    if (!online) {
                         // Anvil logs this to logcat (Log.i), NOT the console sink.
                         Log.i(TAG, "Server ${server.id} no longer running, dropping the rest of the task")
+                        safeLog(server.id, "[Anvil] Server is no longer running; remaining scheduled steps dropped.")
                         break
                     }
 
                     when {
                         step.restart -> {
-                            callbacks.onLog(server.id, "[Anvil] Scheduled restart in progress...")
-                            callbacks.restartServer(server.id)
+                            val liveSession = runCatching { callbacks.getRuntimeSessionId(server.id) }.getOrNull()
+                            val restartAt = System.currentTimeMillis()
+                            val restartOperation = operation.copy(
+                                phase = PHASE_RESTART_DISPATCHING,
+                                sessionId = liveSession ?: operation.sessionId,
+                                startedAt = restartAt,
+                                deadlineAt = restartAt + RESTART_WAITER_TIMEOUT_MS,
+                            )
+                            if (!operationStore.save(restartOperation)) {
+                                safeLog(server.id, "[Anvil] Cannot persist restart operation; restart aborted.")
+                                break
+                            }
+                            safeLog(server.id, "[Anvil] Scheduled restart in progress...")
+                            val accepted = runCatching { callbacks.requestRestart(server.id) }.getOrElse { error ->
+                                Log.e(TAG, "Restart dispatch failed for ${server.id}", error)
+                                false
+                            }
+                            if (!accepted) {
+                                safeLog(server.id, "[Anvil] Scheduled restart could not be dispatched.")
+                                break
+                            }
                             awaitRestart(server.id)
                             break // restart steps never chain further (M1/e:117-188)
                         }
                         step.backup -> {
                             // Anvil launches the LiveBackup job and returns without
                             // chaining; its completion callback releases the busy
-                            // gate. Our suspending createBackup is the release point.
-                            callbacks.createBackup(server.id)
+                            // gate. Our suspending backup is the release point.
+                            val backedUp = runCatching { callbacks.createBackupWithResult(server.id) }.getOrElse { error ->
+                                Log.e(TAG, "Scheduled backup failed for ${server.id}", error)
+                                false
+                            }
+                            if (!backedUp) {
+                                safeLog(server.id, "[Anvil] Scheduled backup failed.")
+                            }
                             break
                         }
                         step.command != null -> {
-                            callbacks.sendCommand(server.id, step.command)
+                            val dispatched = runCatching { callbacks.dispatchCommand(server.id, step.command) }.getOrElse { error ->
+                                Log.e(TAG, "Command dispatch failed for ${server.id}", error)
+                                false
+                            }
+                            if (!dispatched) {
+                                safeLog(server.id, "[Anvil] Scheduled command failed to dispatch: ${step.command}")
+                                break
+                            }
                             // command steps chain to the next step (M1/e:295-297)
                         }
                         // null command + no flags: Anvil just chains the next step.
                     }
                 }
+            } catch (e: CancellationException) {
+                Log.i(TAG, "Scheduled chain cancelled for ${server.id}")
+                throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Chain execution failed for ${server.id}", e)
+                safeLog(server.id, "[Anvil] Scheduled task failed: ${e.message ?: "unknown error"}")
             } finally {
+                val ownedOperation = activeChainOperationId
+                if (ownedOperation == operation.operationId) {
+                    val persisted = operationStore.read()
+                    if (persisted?.operationId == operation.operationId) {
+                        operationStore.clear()
+                    }
+                    activeChainOperationId = null
+                    activeChainServerId = null
+                    activeChainSessionId = null
+                }
                 busy = false
             }
         }
@@ -469,13 +646,18 @@ class TaskScheduler(
      * restarts it via the sleep controller. MineHost's restartServer performs the
      * whole cycle, so this only holds the busy gate until the server leaves ONLINE.
      * Exact constants: 1000 ms poll, 120000 ms timeout, exact timeout log message.
+     * A session replacement or cancellation ends the wait immediately.
      */
     private suspend fun awaitRestart(serverId: String) {
         val initiatedAt = System.currentTimeMillis()
+        val expectedSession = activeChainSessionId
         while (!shutdown) {
             delay(RESTART_WAITER_POLL_MS)
             if (shutdown) return
-            if (callbacks.getServerStatus(serverId) != ServerStatus.ONLINE) return
+            val currentSession = runCatching { callbacks.getRuntimeSessionId(serverId) }.getOrNull()
+            if (expectedSession != null && currentSession != null && currentSession != expectedSession) return
+            val online = runCatching { callbacks.isRuntimeVerifiedOnline(serverId) }.getOrDefault(false)
+            if (!online) return
             if (System.currentTimeMillis() - initiatedAt > RESTART_WAITER_TIMEOUT_MS) {
                 Log.w(TAG, "Restart never reached the sleeping state, leaving the server as it is")
                 return
@@ -504,6 +686,8 @@ class TaskScheduler(
     companion object {
         private const val TAG = "TaskScheduler"
         private const val PREFS_NAME = "scheduled_tasks_state"
+        private const val PHASE_RUNNING = "RUNNING"
+        private const val PHASE_RESTART_DISPATCHING = "RESTART_DISPATCHING"
 
         /** Anvil `0x3a98` = 15000 ms tick interval. */
         const val TICK_INTERVAL_MS = 15_000L

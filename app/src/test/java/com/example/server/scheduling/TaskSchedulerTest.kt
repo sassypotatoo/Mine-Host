@@ -35,6 +35,11 @@ class TaskSchedulerTest {
         val commands = mutableListOf<Pair<String, String>>()
         val restarts = mutableListOf<String>()
         val backups = mutableListOf<String>()
+        var commandAccepted = true
+        var restartAccepted = true
+        var backupAccepted = true
+        var operationStore: TaskSchedulerOperationStore? = null
+        var operationDuringRestart: SchedulerOperationRecord? = null
 
         fun log(s: String) = logs.add(s)
         fun cmd(srv: String, c: String) = commands.add(srv to c)
@@ -54,6 +59,21 @@ class TaskSchedulerTest {
         }
         override suspend fun createBackup(serverId: String) {
             FIXTURE.backup(serverId)
+        }
+        override fun dispatchCommand(serverId: String, command: String): Boolean {
+            if (!FIXTURE.commandAccepted) return false
+            sendCommand(serverId, command)
+            return true
+        }
+        override fun requestRestart(serverId: String): Boolean {
+            FIXTURE.operationDuringRestart = FIXTURE.operationStore?.read()
+            if (!FIXTURE.restartAccepted) return false
+            restartServer(serverId)
+            return true
+        }
+        override suspend fun createBackupWithResult(serverId: String): Boolean {
+            FIXTURE.backup(serverId)
+            return FIXTURE.backupAccepted
         }
         override fun getProfiles(): List<ServerProfile> = FIXTURE.profiles
         override fun getServerStatus(serverId: String): ServerStatus =
@@ -103,10 +123,18 @@ class TaskSchedulerTest {
         FIXTURE.commands.clear()
         FIXTURE.restarts.clear()
         FIXTURE.backups.clear()
+        FIXTURE.commandAccepted = true
+        FIXTURE.restartAccepted = true
+        FIXTURE.backupAccepted = true
+        FIXTURE.operationDuringRestart = null
+        TaskSchedulerOperationStore(context).clear()
     }
 
-    private fun scheduler(context: android.content.Context): TaskScheduler =
-        TaskScheduler(context, kotlinx.coroutines.CoroutineScope(dispatcher), dispatcher, callbacks)
+    private fun scheduler(context: android.content.Context): TaskScheduler {
+        val store = TaskSchedulerOperationStore(context)
+        FIXTURE.operationStore = store
+        return TaskScheduler(context, kotlinx.coroutines.CoroutineScope(dispatcher), dispatcher, callbacks, store)
+    }
 
     private val PREFS_NAME = "scheduled_tasks_state"
 
@@ -208,7 +236,7 @@ class TaskSchedulerTest {
     }
 
     @Test
-    fun `null player count does not defer`() = runTest {
+    fun `null player count defers onlyWithPlayers task and stamps lastRun`() = runTest {
         val context = org.robolectric.RuntimeEnvironment.application
         resetFixture()
         FIXTURE.statuses["srv-1"] = ServerStatus.ONLINE
@@ -218,7 +246,115 @@ class TaskSchedulerTest {
             ScheduledTask(id = "t1", action = "save".uppercase(), everyMinutes = 1, onlyWithPlayers = true),
         ))
         scheduler(context).tick()
+        assertTrue(FIXTURE.commands.isEmpty())
+        val prefs = context.getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE)
+        assertTrue(prefs.getLong("srv-1:t1", -1L) > 0L)
+    }
+
+    @Test
+    fun `onlyWithPlayers executes with authoritative positive player count`() = runTest {
+        val context = org.robolectric.RuntimeEnvironment.application
+        resetFixture()
+        FIXTURE.statuses["srv-1"] = ServerStatus.ONLINE
+        FIXTURE.playerCounts["srv-1"] = 2
+        FIXTURE.saveAll["srv-1"] = true
+        FIXTURE.profiles += onlineProfile("srv-1", "Test Server", scheduledTasks(
+            ScheduledTask(id = "t1", action = "save".uppercase(), everyMinutes = 1, onlyWithPlayers = true),
+        ))
+        scheduler(context).tick()
         assertEquals(1, FIXTURE.commands.size)
+    }
+
+    @Test
+    fun `persisted operation is abandoned on fresh scheduler without replay`() {
+        val context = org.robolectric.RuntimeEnvironment.application
+        resetFixture()
+        FIXTURE.statuses["srv-1"] = ServerStatus.ONLINE
+        val prefs = context.getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE)
+        prefs.edit().putLong("srv-1:t1", 123L).apply()
+        val store = TaskSchedulerOperationStore(context)
+        store.save(
+            SchedulerOperationRecord(
+                operationId = "op-old",
+                serverId = "srv-1",
+                taskId = "t1",
+                action = "RESTART",
+                phase = "RESTART_DISPATCHING",
+                sessionId = "old-session",
+                startedAt = 1000L,
+                deadlineAt = 121000L,
+            ),
+        )
+        val scheduler = scheduler(context)
+        assertFalse(scheduler.isBusy())
+        assertEquals(null, scheduler.activeOperation())
+        assertTrue(FIXTURE.commands.isEmpty())
+        assertTrue(FIXTURE.restarts.isEmpty())
+        assertTrue(FIXTURE.backups.isEmpty())
+        assertTrue(FIXTURE.logs.any { it.contains("abandoned without replay") })
+        assertEquals(123L, prefs.getLong("srv-1:t1", -1L))
+    }
+
+    @Test
+    fun `restart persists operation before dispatch and failed dispatch clears it`() = runTest {
+        val context = org.robolectric.RuntimeEnvironment.application
+        resetFixture()
+        FIXTURE.statuses["srv-1"] = ServerStatus.ONLINE
+        FIXTURE.playerCounts["srv-1"] = 1
+        FIXTURE.restartAccepted = false
+        FIXTURE.profiles += onlineProfile("srv-1", "Test Server", scheduledTasks(
+            ScheduledTask(id = "t1", action = "restart".uppercase(), everyMinutes = 1, warn = false),
+        ))
+        val scheduler = scheduler(context)
+        scheduler.tick()
+        val observed = FIXTURE.operationDuringRestart
+        assertTrue(observed != null)
+        assertEquals("srv-1", observed!!.serverId)
+        assertEquals("t1", observed.taskId)
+        assertEquals("RESTART", observed.action)
+        assertEquals("RESTART_DISPATCHING", observed.phase)
+        assertTrue(observed.deadlineAt > observed.startedAt)
+        assertTrue(FIXTURE.restarts.isEmpty())
+        assertFalse(scheduler.isBusy())
+        assertEquals(null, scheduler.activeOperation())
+        assertTrue(FIXTURE.logs.any { it.contains("could not be dispatched") })
+    }
+
+    @Test
+    fun `command dispatch refusal logs failure releases busy and clears operation`() = runTest {
+        val context = org.robolectric.RuntimeEnvironment.application
+        resetFixture()
+        FIXTURE.statuses["srv-1"] = ServerStatus.ONLINE
+        FIXTURE.playerCounts["srv-1"] = 1
+        FIXTURE.commandAccepted = false
+        FIXTURE.profiles += onlineProfile("srv-1", "Test Server", scheduledTasks(
+            ScheduledTask(id = "t1", action = "command".uppercase(), payload = "say hello", everyMinutes = 1),
+        ))
+        val scheduler = scheduler(context)
+        scheduler.tick()
+        assertTrue(FIXTURE.commands.isEmpty())
+        assertTrue(FIXTURE.logs.any { it.contains("failed to dispatch") })
+        assertFalse(scheduler.isBusy())
+        assertEquals(null, scheduler.activeOperation())
+    }
+
+    @Test
+    fun `backup failure logs failure releases busy and clears operation`() = runTest {
+        val context = org.robolectric.RuntimeEnvironment.application
+        resetFixture()
+        FIXTURE.statuses["srv-1"] = ServerStatus.ONLINE
+        FIXTURE.playerCounts["srv-1"] = 1
+        FIXTURE.backup["srv-1"] = true
+        FIXTURE.backupAccepted = false
+        FIXTURE.profiles += onlineProfile("srv-1", "Test Server", scheduledTasks(
+            ScheduledTask(id = "t1", action = "backup".uppercase(), everyMinutes = 1),
+        ))
+        val scheduler = scheduler(context)
+        scheduler.tick()
+        assertEquals(1, FIXTURE.backups.size)
+        assertTrue(FIXTURE.logs.any { it.contains("backup failed") })
+        assertFalse(scheduler.isBusy())
+        assertEquals(null, scheduler.activeOperation())
     }
 
     @Test

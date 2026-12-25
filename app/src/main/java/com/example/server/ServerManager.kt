@@ -77,6 +77,7 @@ class ServerManager(
     private val playerTrackers = ConcurrentHashMap<String, PlayerTrackerState>()
     private val saveWaiters = ConcurrentHashMap<String, CopyOnWriteArrayList<CompletableDeferred<Boolean>>>()
     private val commandRouter = ServerCommandRouter()
+    private val restartDispatches = ConcurrentHashMap<String, String>()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val emptyPublicAddress = MutableStateFlow("")
     private var profileRepositoryProvider: (() -> List<ServerProfile>)? = null
@@ -214,6 +215,9 @@ class ServerManager(
                 )
             }
         } catch (_: Exception) { /* best-effort persistence */ }
+        if (enriched.status == ServerStatus.ONLINE) {
+            restartDispatches.remove(enriched.serverId, enriched.sessionId)
+        }
         if (enriched.status.canStart()) playerTrackers.remove(enriched.serverId)
         statusListeners.forEach { listener -> runCatching { listener(enriched) } }
 
@@ -434,6 +438,7 @@ class ServerManager(
                 mainHandler.post {
                     val removed = runtimes.remove(serverId)
                     if (removed?.sessionId == sessionId) {
+                        restartDispatches.remove(serverId, sessionId)
                         removed.tunnelManager.close()
                         removed.engine.close()
                     } else if (removed != null) {
@@ -542,17 +547,57 @@ class ServerManager(
     }
 
     fun restartServer(serverId: String) {
-        runtimes[serverId]?.engine?.restartServer()
+        restartServerWithResult(serverId)
     }
 
     fun restartServer() {
         selectedProfile()?.id?.let(::restartServer)
     }
 
+    /**
+     * Result-bearing restart dispatch for the scheduler. Returns false when no
+     * verified live runtime session exists, when the exact session is already
+     * restarting, or when the engine rejects dispatch.
+     */
+    fun restartServerWithResult(serverId: String): Boolean {
+        val handle = runtimes[serverId] ?: return false
+        val snapshot = getRuntimeSnapshot(serverId)
+        if (snapshot.status != ServerStatus.ONLINE ||
+            !snapshot.processAlive ||
+            snapshot.sessionId == null ||
+            snapshot.sessionId != handle.sessionId
+        ) {
+            return false
+        }
+        val existingRestartSession = restartDispatches[serverId]
+        if (existingRestartSession == handle.sessionId) return false
+        if (existingRestartSession != null) {
+            restartDispatches.remove(serverId, existingRestartSession)
+        }
+        if (restartDispatches.putIfAbsent(serverId, handle.sessionId) != null) {
+            return false
+        }
+        return try {
+            handle.engine.restartServer()
+            true
+        } catch (error: Throwable) {
+            restartDispatches.remove(serverId, handle.sessionId)
+            emitLog(serverId, handle.sessionId, "[Console] Failed to dispatch restart: ${error.message}")
+            false
+        }
+    }
+
     fun sendCommand(serverId: String, command: String) {
-        if (!commandRouter.send(serverId, command)) {
+        sendCommandResult(serverId, command)
+    }
+
+    /** Result-bearing command dispatch through the exact-session command router. */
+    fun sendCommandResult(serverId: String, command: String): Boolean {
+        val sent = commandRouter.send(serverId, command)
+        if (!sent) {
             emitLog(serverId, "none", "[Console] Cannot send command: runtime is not active.")
         }
+        return sent
     }
 
     /** Emits a console line (e.g. from a scheduled task) into the live log stream for a server. */
@@ -683,6 +728,22 @@ class ServerManager(
 
     fun getRuntimeSessionId(serverId: String): String? = runtimes[serverId]?.sessionId
 
+    /**
+     * Verified-live ONLINE predicate for the scheduler: status ONLINE, process
+     * alive, and an owned runtime session matching the snapshot session id.
+     */
+    fun isRuntimeVerifiedOnline(serverId: String): Boolean {
+        val handle = runtimes[serverId] ?: return false
+        val snapshot = getRuntimeSnapshot(serverId)
+        return snapshot.status == ServerStatus.ONLINE &&
+            snapshot.processAlive &&
+            snapshot.sessionId != null &&
+            snapshot.sessionId == handle.sessionId
+    }
+
+    fun getVerifiedRuntimeSessionId(serverId: String): String? =
+        if (isRuntimeVerifiedOnline(serverId)) runtimes[serverId]?.sessionId else null
+
     fun getRuntimePort(serverId: String): Int? = runtimes[serverId]?.port
 
     private fun selectedRuntime(): RuntimeHandle? = selectedProfile()?.id?.let(runtimes::get)
@@ -695,6 +756,7 @@ class ServerManager(
         saveWaiters.values.flatten().forEach { it.complete(false) }
         saveWaiters.clear()
         commandRouter.clear()
+        restartDispatches.clear()
         runtimes.values.toList().forEach { handle ->
             handle.tunnelManager.close()
             handle.engine.close()

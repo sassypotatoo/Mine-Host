@@ -6,6 +6,8 @@ import com.example.backup.BackupManagerV2
 import com.example.data.ServerProfileRepository
 import com.example.server.ServerManager
 import com.example.server.scheduling.ScheduledTaskWorker
+import com.example.server.scheduling.ServerManagerSchedulerBackend
+import com.example.server.scheduling.TaskSchedulerRuntime
 import com.example.server.updates.EngineUpdateRepository
 import com.example.server.version.EngineVersionCatalogRepository
 import com.example.auth.SupabaseAuthManager
@@ -49,6 +51,23 @@ class MineHostApplication : Application(), Configuration.Provider {
         }
     }
 
+    /**
+     * Application-scoped scheduler runtime owner. Registers its lifecycle
+     * listener before any server start path can emit events and reconciles
+     * existing runtime snapshots.
+     */
+    val schedulerRuntime: TaskSchedulerRuntime by lazy {
+        TaskSchedulerRuntime(
+            context = this,
+            scope = applicationScope,
+            backend = ServerManagerSchedulerBackend(
+                serverManager = serverManager,
+                profileRepository = profileRepository,
+                catalogRepository = catalogRepository,
+            ),
+        )
+    }
+
     val authManager: SupabaseAuthManager by lazy { SupabaseAuthManager(this) }
 
     val supabaseRestClient: SupabaseRestClient by lazy { SupabaseRestClient(authManager) }
@@ -88,19 +107,21 @@ class MineHostApplication : Application(), Configuration.Provider {
         // Initialize long-lived repositories without coupling them to an Activity.
         serverManager
         authManager
-        // Load profiles (WorkManager handles scheduled task execution independently).
-        // The 15-minute ticker runs via WorkManager, not in-app coroutines.
+        // Install the lifecycle listener and reconcile snapshots before any
+        // Activity/runtime start path can emit status events.
+        schedulerRuntime
+        // Retire the legacy competing WorkManager path; shared scheduled_tasks_state
+        // keys remain intact for the single in-app TaskScheduler runtime.
+        ScheduledTaskWorker.cancel(this)
         applicationScope.launch {
             profileRepository.loadProfiles()
-            // Schedule the WorkManager-based periodic task scheduler.
-            ScheduledTaskWorker.schedule(this@MineHostApplication)
+            schedulerRuntime.reconcile()
         }
     }
 
     override fun onTerminate() {
         super.onTerminate()
-        // Cancel the WorkManager worker on process termination.
-        // WorkManager will re-schedule itself on process restart.
+        runCatching { schedulerRuntime.close() }
         ScheduledTaskWorker.cancel(this)
     }
 
