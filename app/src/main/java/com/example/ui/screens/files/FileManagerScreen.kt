@@ -1,5 +1,6 @@
 package com.example.ui.screens.files
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
@@ -70,6 +71,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.MainViewModel
+import com.example.files.FileSortMode
 import com.example.files.ShareFileProvider
 import com.example.server.FileInfo
 import com.example.ui.components.EmptyState
@@ -112,8 +114,21 @@ fun FileManagerScreen(
     val selectedServerId by viewModel.selectedServerId.collectAsState()
     val ownerId = serverId ?: selectedServerId
     val context = LocalContext.current
+    val fileBrowserPrefs = remember(context) {
+        context.getSharedPreferences("files_browser", Context.MODE_PRIVATE)
+    }
 
-    var query by remember { mutableStateOf("") }
+    var query by remember(ownerId) { mutableStateOf("") }
+    var sortMode by remember(ownerId) {
+        mutableStateOf(
+            runCatching {
+                FileSortMode.valueOf(
+                    fileBrowserPrefs.getString("sort", FileSortMode.NAME.name) ?: FileSortMode.NAME.name
+                )
+            }.getOrDefault(FileSortMode.NAME)
+        )
+    }
+    var searchSubfolders by remember(ownerId) { mutableStateOf(false) }
     var createType by remember { mutableStateOf<CreateType?>(null) }
     var newName by remember { mutableStateOf("") }
     var selectedInfo by remember { mutableStateOf<FileInfo?>(null) }
@@ -136,8 +151,11 @@ fun FileManagerScreen(
     LaunchedEffect(ownerId) {
         ownerId?.let {
             if (serverId != null) viewModel.selectServer(it)
-            viewModel.refreshFiles(it)
         }
+    }
+
+    LaunchedEffect(ownerId, query, sortMode, searchSubfolders) {
+        ownerId?.let { viewModel.setFileBrowserOptions(query, sortMode, searchSubfolders, it) }
     }
 
     MineHostScreen(
@@ -197,7 +215,7 @@ fun FileManagerScreen(
                 value = query,
                 onValueChange = { query = it },
                 modifier = Modifier.weight(1f),
-                placeholder = { Text("Search files and folders…") },
+                placeholder = { Text("Search files…") },
                 leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                 singleLine = true,
                 shape = RoundedCornerShape(18.dp),
@@ -218,9 +236,60 @@ fun FileManagerScreen(
             )
         }
 
+        if (query.isNotBlank()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { searchSubfolders = !searchSubfolders },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Checkbox(
+                    checked = searchSubfolders,
+                    onCheckedChange = { searchSubfolders = it }
+                )
+                Text("All subfolders", color = MineHostTextSecondary)
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SortPill(
+                    label = "Name",
+                    selected = sortMode == FileSortMode.NAME,
+                    onClick = {
+                        sortMode = FileSortMode.NAME
+                        fileBrowserPrefs.edit().putString("sort", FileSortMode.NAME.name).apply()
+                    }
+                )
+                SortPill(
+                    label = "Newest",
+                    selected = sortMode == FileSortMode.DATE,
+                    onClick = {
+                        sortMode = FileSortMode.DATE
+                        fileBrowserPrefs.edit().putString("sort", FileSortMode.DATE.name).apply()
+                    }
+                )
+                SortPill(
+                    label = "Largest",
+                    selected = sortMode == FileSortMode.SIZE,
+                    onClick = {
+                        sortMode = FileSortMode.SIZE
+                        fileBrowserPrefs.edit().putString("sort", FileSortMode.SIZE.name).apply()
+                    }
+                )
+            }
+        }
+
         if (path.isNotBlank()) {
             Surface(
-                onClick = { viewModel.navigateUp(ownerId) },
+                onClick = {
+                    query = ""
+                    viewModel.navigateUp(ownerId)
+                },
                 color = BlueSoft,
                 shape = RoundedCornerShape(14.dp)
             ) {
@@ -246,11 +315,15 @@ fun FileManagerScreen(
                 .weight(1f)
                 .fillMaxWidth()
         ) {
-            val visibleFiles = files.filter { it.name.contains(query, ignoreCase = true) }
+            val visibleFiles = files
             if (visibleFiles.isEmpty()) {
                 EmptyState(
-                    title = "This folder is empty",
-                    message = "Create a folder or import a file to get started.",
+                    title = if (query.isNotBlank()) "No files found" else "This folder is empty",
+                    message = if (query.isNotBlank()) {
+                        if (searchSubfolders) "Try a different search query." else "Try a different query or enable All subfolders."
+                    } else {
+                        "Create a folder or import a file to get started."
+                    },
                     icon = Icons.Outlined.FolderOff,
                     modifier = Modifier.fillMaxSize()
                 )
@@ -261,7 +334,10 @@ fun FileManagerScreen(
                             file = file,
                             onOpen = {
                                 when {
-                                    file.isDirectory -> viewModel.navigateToFolder(file.relativePath, ownerId)
+                                    file.isDirectory -> {
+                                        query = ""
+                                        viewModel.navigateToFolder(file.relativePath, ownerId)
+                                    }
                                     isEditableText(file.name) -> viewModel.openTextFile(file.relativePath, ownerId)
                                     onPreviewFile != null && ownerId != null -> onPreviewFile(ownerId, file.relativePath)
                                     else -> selectedInfo = file
@@ -413,6 +489,7 @@ fun FileManagerScreen(
                     MineHostButton(
                         text = "Open",
                         onClick = {
+                            query = ""
                             viewModel.navigateToFolder(file.relativePath, ownerId)
                             selectedInfo = null
                         },
@@ -718,6 +795,26 @@ fun FileManagerScreen(
                     Text("Cancel")
                 }
             }
+        )
+    }
+}
+
+@Composable
+private fun SortPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(50),
+        color = if (selected) BlueSoft else Color.White.copy(alpha = 0.7f),
+        contentColor = if (selected) MineHostBlue else MineHostTextSecondary
+    ) {
+        Text(
+            label,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            style = MaterialTheme.typography.labelLarge
         )
     }
 }

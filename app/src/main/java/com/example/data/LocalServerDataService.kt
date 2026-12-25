@@ -7,8 +7,10 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import org.json.JSONObject
 import com.example.backup.BackupManagerV2
+import com.example.files.FileBrowser
 import com.example.files.FilePreview
 import com.example.files.FilePreviewOutcome
+import com.example.files.FileSortMode
 import com.example.server.datapack.DatapackInstaller
 import com.example.server.version.InstalledEngineVersionRepository
 import com.example.server.updates.AtomicJsonFileStore
@@ -54,6 +56,35 @@ class LocalServerDataService(
         resolve(relativePath)?.takeIf { it.isDirectory }?.listFiles()
             ?.sortedWith(compareBy<File>({ !it.isDirectory }, { it.name.lowercase() }))
             ?: emptyList()
+
+    /**
+     * Lists, filters and sorts entries using real filesystem data. Recursive search only runs when
+     * the query is non-blank and [subfolders] is enabled, matching Anvil's browser behavior.
+     */
+    fun browse(
+        relativePath: String = "",
+        query: String = "",
+        sort: FileSortMode = FileSortMode.NAME,
+        subfolders: Boolean = false,
+    ): List<File> {
+        val directory = resolve(relativePath)?.takeIf { it.isDirectory } ?: return emptyList()
+        return FileBrowser.browse(
+            baseDirectory = directory,
+            currentEntries = list(relativePath),
+            query = query,
+            sort = sort,
+            subfolders = subfolders,
+        )
+    }
+
+    /** Returns a canonical server-root-relative path using '/' separators, or null if outside. */
+    fun relativePathOf(file: File): String? {
+        val base = runCatching { root.canonicalFile }.getOrNull() ?: return null
+        val target = runCatching { file.canonicalFile }.getOrNull() ?: return null
+        if (target.path == base.path) return ""
+        if (!target.path.startsWith(base.path + File.separator)) return null
+        return target.relativeTo(base).path.replace(File.separatorChar, '/')
+    }
 
     fun readText(relativePath: String, maxBytes: Long = 2L * 1024 * 1024): OperationResult {
         val file = resolve(relativePath) ?: return OperationResult(false, "Unsafe file path")

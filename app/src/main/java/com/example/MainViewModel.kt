@@ -56,6 +56,7 @@ import com.example.server.datapack.DatapackInstaller
 import com.example.friends.*
 import com.example.files.FilePreviewOutcome
 import com.example.files.FilePreviewState
+import com.example.files.FileSortMode
 import com.example.diagnostics.DiagnosticExportManager
 import com.example.plugins.PluginInstallResult
 import com.example.plugins.PluginInstaller
@@ -204,6 +205,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _filePreview = MutableStateFlow<FilePreviewState?>(null)
     val filePreview: StateFlow<FilePreviewState?> = _filePreview.asStateFlow()
     private val filePathByServer = ConcurrentHashMap<String, String>()
+    private val fileQueryByServer = ConcurrentHashMap<String, String>()
+    private val fileSortByServer = ConcurrentHashMap<String, FileSortMode>()
+    private val fileSubfoldersByServer = ConcurrentHashMap<String, Boolean>()
+    private val fileRefreshGeneration = ConcurrentHashMap<String, AtomicInteger>()
     private val editorPathByServer = ConcurrentHashMap<String, String>()
 
     private val _plugins = MutableStateFlow<List<PluginEntry>>(emptyList())
@@ -1611,7 +1616,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 autoBackupOnStop = profile.autoBackupOnStop == true,
                 autoBackupKeep = BackupRetention.effectiveKeep(profile.autoBackupKeep),
             )
-            val files = toFileInfo(service.list(""), "")
+            val files = toFileInfo(service.list(""), "", service)
             val plugins = service.listPlugins()
             val backups = service.listBackups()
             val worlds = service.listWorlds(settings.levelName)
@@ -1630,6 +1635,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun navigateToFolder(relativePath: String, serverId: String? = _selectedServerId.value) {
         val id = serverId ?: return
         filePathByServer[id] = relativePath
+        fileQueryByServer[id] = ""
         if (_selectedServerId.value == id) _currentPath.value = relativePath
         refreshFiles(id)
     }
@@ -1640,6 +1646,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (path.isBlank()) return
         val parent = path.substringBeforeLast('/', "")
         filePathByServer[id] = parent
+        fileQueryByServer[id] = ""
         if (_selectedServerId.value == id) _currentPath.value = parent
         refreshFiles(id)
     }
@@ -1656,13 +1663,39 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return service.resolveExistingFile(relativePath)
     }
 
+    fun setFileBrowserOptions(
+        query: String,
+        sort: FileSortMode,
+        subfolders: Boolean,
+        serverId: String? = _selectedServerId.value,
+    ) {
+        val id = serverId ?: return
+        fileQueryByServer[id] = query
+        fileSortByServer[id] = sort
+        fileSubfoldersByServer[id] = subfolders
+        refreshFiles(id)
+    }
+
     fun refreshFiles(serverId: String? = _selectedServerId.value) {
         val id = serverId ?: return
         val path = filePathByServer[id].orEmpty()
+        val query = fileQueryByServer[id].orEmpty()
+        val sort = fileSortByServer[id] ?: FileSortMode.NAME
+        val subfolders = fileSubfoldersByServer[id] ?: false
+        val generation = fileRefreshGeneration
+            .computeIfAbsent(id) { AtomicInteger(0) }
+            .incrementAndGet()
         viewModelScope.launch(Dispatchers.IO) {
-            val files = toFileInfo(dataServiceFor(id).list(path), path)
+            val service = dataServiceFor(id)
+            val files = toFileInfo(
+                files = service.browse(path, query, sort, subfolders),
+                path = path,
+                service = service,
+            )
             withContext(Dispatchers.Main) {
-                if (_selectedServerId.value == id) _currentFiles.value = files
+                if (fileRefreshGeneration[id]?.get() == generation && _selectedServerId.value == id) {
+                    _currentFiles.value = files
+                }
             }
         }
     }
@@ -1851,6 +1884,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun closeFileManager(serverId: String? = _selectedServerId.value) {
         val id = serverId ?: return
         filePathByServer[id] = ""
+        fileQueryByServer[id] = ""
+        fileSubfoldersByServer[id] = false
         if (_selectedServerId.value == id) _currentPath.value = ""
         closeTextFile(id)
         closeFilePreview(id)
@@ -3779,8 +3814,13 @@ private fun startRuntimeReconciliationLoop() {
         }
     }
 
-    private fun toFileInfo(files: List<File>, path: String): List<FileInfo> = files.map { file ->
-        val relative = if (path.isBlank()) file.name else "$path/${file.name}"
+    private fun toFileInfo(
+        files: List<File>,
+        path: String,
+        service: LocalServerDataService? = null,
+    ): List<FileInfo> = files.map { file ->
+        val fallback = if (path.isBlank()) file.name else "$path/${file.name}"
+        val relative = service?.relativePathOf(file) ?: fallback
         FileInfo(file.name, if (file.isDirectory) 0L else file.length(), file.isDirectory, file.lastModified(), relative)
     }
 
