@@ -1,5 +1,6 @@
 package com.example.server
 
+import com.example.files.FileBrowser
 import java.io.File
 
 /**
@@ -36,7 +37,8 @@ class FileManager(private val rootDir: File) {
             size = if (file.isDirectory) 0 else file.length(),
             isDirectory = file.isDirectory,
             lastModified = file.lastModified(),
-            relativePath = relativePath
+            relativePath = relativePath,
+            childCount = if (file.isDirectory) FileBrowser.itemCount(file) else 0
         )
     }
 }
@@ -46,5 +48,6 @@ data class FileInfo(
     val size: Long,
     val isDirectory: Boolean,
     val lastModified: Long,
-    val relativePath: String
+    val relativePath: String,
+    val childCount: Int = 0
 )

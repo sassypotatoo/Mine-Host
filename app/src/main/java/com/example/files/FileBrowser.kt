@@ -83,6 +83,12 @@ object FileBrowser {
         return results
     }
 
+    /** Direct-child count for a directory, matching Anvil's folder row (`1 item` / `N items`). */
+    fun itemCount(directory: File): Int =
+        if (directory.isDirectory) directory.listFiles()?.size ?: 0 else 0
+
+    fun itemCountLabel(count: Int): String = if (count == 1) "1 item" else "$count items"
+
     fun effectiveSize(file: File, cache: MutableMap<String, Long> = mutableMapOf()): Long {
         if (!file.isDirectory) return if (file.isFile) file.length() else 0L
         val key = runCatching { file.canonicalPath }.getOrElse { file.absolutePath }

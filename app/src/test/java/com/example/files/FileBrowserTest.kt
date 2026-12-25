@@ -101,6 +101,25 @@ class FileBrowserTest {
     }
 
     @Test
+    fun directoryItemCountMatchesAnvilFolderRowLabels() = withRoot { root ->
+        val empty = File(root, "empty").apply { mkdirs() }
+        val one = File(root, "one").apply { mkdirs() }
+        File(one, "a.txt").writeText("x")
+        val many = File(root, "many").apply { mkdirs() }
+        File(many, "a.txt").writeText("x")
+        File(many, "b.txt").writeText("x")
+        val file = File(root, "top.txt").apply { writeText("x") }
+
+        assertEquals(0, FileBrowser.itemCount(empty))
+        assertEquals(1, FileBrowser.itemCount(one))
+        assertEquals(2, FileBrowser.itemCount(many))
+        assertEquals(0, FileBrowser.itemCount(file))
+        assertEquals("0 items", FileBrowser.itemCountLabel(0))
+        assertEquals("1 item", FileBrowser.itemCountLabel(1))
+        assertEquals("2 items", FileBrowser.itemCountLabel(2))
+    }
+
+    @Test
     fun serviceBrowseUsesRealFilesystemAndReturnsRelativePaths() = withRoot { root ->
         File(root, "dir").mkdirs()
         File(root, "dir/inner.txt").writeText("x")

@@ -55,6 +55,7 @@ import com.example.backup.BackupManagerV2
 import com.example.backup.BackupRetention
 import com.example.server.datapack.DatapackInstaller
 import com.example.friends.*
+import com.example.files.FileBrowser
 import com.example.files.FilePreviewOutcome
 import com.example.files.FilePreviewState
 import com.example.files.FileSortMode
@@ -3823,7 +3824,14 @@ private fun startRuntimeReconciliationLoop() {
     ): List<FileInfo> = files.map { file ->
         val fallback = if (path.isBlank()) file.name else "$path/${file.name}"
         val relative = service?.relativePathOf(file) ?: fallback
-        FileInfo(file.name, if (file.isDirectory) 0L else file.length(), file.isDirectory, file.lastModified(), relative)
+        FileInfo(
+            file.name,
+            if (file.isDirectory) 0L else file.length(),
+            file.isDirectory,
+            file.lastModified(),
+            relative,
+            if (file.isDirectory) FileBrowser.itemCount(file) else 0
+        )
     }
 
     private fun runOperation(block: suspend () -> OperationResult, afterSuccess: () -> Unit = {}) {

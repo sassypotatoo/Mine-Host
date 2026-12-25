@@ -71,6 +71,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.MainViewModel
+import com.example.files.FileBrowser
 import com.example.files.FileSortMode
 import com.example.files.ShareFileProvider
 import com.example.server.FileInfo
@@ -474,7 +475,7 @@ fun FileManagerScreen(
                     Column(Modifier.weight(1f)) {
                         Text(file.name, style = MaterialTheme.typography.titleLarge)
                         Text(
-                            if (file.isDirectory) "Folder" else formatSize(file.size),
+                            if (file.isDirectory) FileBrowser.itemCountLabel(file.childCount) else formatSize(file.size),
                             color = MineHostTextSecondary
                         )
                     }
@@ -854,7 +855,7 @@ private fun FileRow(
             )
         }
         Text(
-            if (file.isDirectory) "Folder" else formatSize(file.size),
+            if (file.isDirectory) FileBrowser.itemCountLabel(file.childCount) else formatSize(file.size),
             style = MaterialTheme.typography.bodySmall,
             color = MineHostTextSecondary
         )
