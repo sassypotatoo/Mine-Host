@@ -195,17 +195,21 @@ class ModrinthAddonResolver(
             "?loaders=$encodedLoaders&limit=1"
     }
 
-    internal fun parseFirstVersionGameVersions(body: String): List<String>? = runCatching {
-        val versions = JSONArray(body)
-        if (versions.length() == 0) return@runCatching null
-        val array = versions.getJSONObject(0).optJSONArray("game_versions") ?: return@runCatching null
-        buildList {
+    internal fun parseFirstVersionGameVersions(body: String): List<String>? {
+        return try {
+            val versions = JSONArray(body)
+            if (versions.length() == 0) return null
+            val array = versions.getJSONObject(0).optJSONArray("game_versions") ?: return null
+            val result = ArrayList<String>()
             for (index in 0 until array.length()) {
                 val value = array.optString(index)
-                if (value.isNotBlank()) add(value)
+                if (value.isNotBlank()) result.add(value)
             }
+            result
+        } catch (_: Exception) {
+            null
         }
-    }.getOrNull()
+    }
 
     internal fun parseFirstVersionFile(body: String): ModrinthFile? = runCatching {
         val versions = JSONArray(body)
