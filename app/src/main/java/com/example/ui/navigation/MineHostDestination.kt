@@ -10,6 +10,10 @@ sealed class MineHostDestination(val route: String) {
     data object ServerPlugins : MineHostDestination("plugins/{serverId}") { fun createRoute(serverId: String) = "plugins/$serverId" }
     data object Files : MineHostDestination("files")
     data object ServerFiles : MineHostDestination("files/{serverId}") { fun createRoute(serverId: String) = "files/$serverId" }
+    data object ServerFilePreview : MineHostDestination("files/{serverId}/preview?path={path}") {
+        fun createRoute(serverId: String, relativePath: String) =
+            "files/$serverId/preview?path=${android.net.Uri.encode(relativePath)}"
+    }
     data object Profile : MineHostDestination("profile")
 
     data object LegacyServer : MineHostDestination("legacy_server")

@@ -23,6 +23,7 @@ import com.example.ui.legacy.LegacyServerScreen
 import com.example.ui.screens.backups.BackupManagerScreen
 import com.example.ui.screens.dashboard.DashboardScreen
 import com.example.ui.screens.files.FileManagerScreen
+import com.example.ui.screens.files.FilePreviewScreen
 import com.example.ui.screens.network.ServerNetworkAccessScreen
 import com.example.ui.screens.performance.PerformanceMonitorScreen
 import com.example.ui.screens.plugins.MarketplaceScreen
@@ -77,11 +78,35 @@ fun MineHostNavHost(appState: MineHostAppState, viewModel: MainViewModel, modifi
             composable(MineHostDestination.AiAssistantTab.route) { 
                 AiAssistantTabScreen(viewModel) { appState.navController.popBackStack() }
             }
-            composable(MineHostDestination.Files.route) { FileManagerScreen(viewModel) }
+            composable(MineHostDestination.Files.route) {
+                FileManagerScreen(viewModel) { ownerId, relativePath ->
+                    appState.navController.navigate(MineHostDestination.ServerFilePreview.createRoute(ownerId, relativePath))
+                }
+            }
             composable(
                 MineHostDestination.ServerFiles.route,
                 arguments = listOf(navArgument("serverId") { type = NavType.StringType })
-            ) { entry -> FileManagerScreen(viewModel, entry.arguments?.getString("serverId")) }
+            ) { entry ->
+                FileManagerScreen(viewModel, entry.arguments?.getString("serverId")) { ownerId, relativePath ->
+                    appState.navController.navigate(MineHostDestination.ServerFilePreview.createRoute(ownerId, relativePath))
+                }
+            }
+            composable(
+                MineHostDestination.ServerFilePreview.route,
+                arguments = listOf(
+                    navArgument("serverId") { type = NavType.StringType },
+                    navArgument("path") { type = NavType.StringType }
+                )
+            ) { entry ->
+                val serverId = entry.arguments?.getString("serverId").orEmpty()
+                val relativePath = entry.arguments?.getString("path").orEmpty()
+                FilePreviewScreen(
+                    viewModel = viewModel,
+                    serverId = serverId,
+                    relativePath = relativePath,
+                    onBack = { appState.navController.popBackStack() }
+                )
+            }
             composable(MineHostDestination.Profile.route) {
                 ProfileScreen(
                     viewModel,

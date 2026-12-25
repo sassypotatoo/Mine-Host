@@ -7,6 +7,8 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import org.json.JSONObject
 import com.example.backup.BackupManagerV2
+import com.example.files.FilePreview
+import com.example.files.FilePreviewOutcome
 import com.example.server.datapack.DatapackInstaller
 import com.example.server.version.InstalledEngineVersionRepository
 import com.example.server.updates.AtomicJsonFileStore
@@ -58,6 +60,109 @@ class LocalServerDataService(
         if (file.length() > maxBytes) return OperationResult(false, "File is too large to edit")
         return runCatching { OperationResult(true, file.readText()) }
             .getOrElse { OperationResult(false, it.message ?: "Unable to read file") }
+    }
+
+    /**
+     * Reads a bounded, real preview of an existing server file. Never follows paths outside the
+     * server root, never loads an unbounded file, and classifies by extension without inventing data.
+     */
+    fun readPreview(
+        relativePath: String,
+        maxTextBytes: Int = DEFAULT_PREVIEW_TEXT_BYTES,
+        maxBinaryBytes: Int = DEFAULT_PREVIEW_BINARY_BYTES,
+    ): FilePreviewOutcome {
+        val resolved = resolve(relativePath) ?: return FilePreviewOutcome.Failure("Unsafe file path")
+        if (!resolved.isFile) {
+            return FilePreviewOutcome.Failure(if (resolved.exists()) "Not a file" else "File does not exist")
+        }
+        val file = resolved
+        val extension = file.extension.lowercase(Locale.ROOT)
+        return runCatching {
+            when {
+                extension in TEXT_PREVIEW_EXTENSIONS -> {
+                    val (bytes, truncated) = readLeadingBytes(file, maxTextBytes)
+                    FilePreviewOutcome.Success(
+                        FilePreview.Text(
+                            relativePath = relativePath,
+                            name = file.name,
+                            size = file.length(),
+                            lastModified = file.lastModified(),
+                            content = String(bytes, Charsets.UTF_8),
+                            truncated = truncated,
+                        )
+                    )
+                }
+                extension in IMAGE_PREVIEW_EXTENSIONS -> {
+                    if (file.length() > MAX_PREVIEW_IMAGE_BYTES) {
+                        FilePreviewOutcome.Failure("Image is too large to preview")
+                    } else {
+                        FilePreviewOutcome.Success(
+                            FilePreview.Image(
+                                relativePath = relativePath,
+                                name = file.name,
+                                size = file.length(),
+                                lastModified = file.lastModified(),
+                                file = file,
+                            )
+                        )
+                    }
+                }
+                else -> {
+                    val (bytes, truncated) = readLeadingBytes(file, maxBinaryBytes)
+                    FilePreviewOutcome.Success(
+                        FilePreview.Binary(
+                            relativePath = relativePath,
+                            name = file.name,
+                            size = file.length(),
+                            lastModified = file.lastModified(),
+                            hexDump = formatHexDump(bytes),
+                            truncated = truncated,
+                        )
+                    )
+                }
+            }
+        }.getOrElse { FilePreviewOutcome.Failure(it.message ?: "Unable to preview file") }
+    }
+
+    private fun readLeadingBytes(file: File, limit: Int): Pair<ByteArray, Boolean> {
+        require(limit > 0) { "Preview limit must be positive" }
+        val buffer = ByteArray(limit)
+        var total = 0
+        var truncated = false
+        file.inputStream().use { input ->
+            while (total < limit) {
+                val read = input.read(buffer, total, limit - total)
+                if (read < 0) break
+                total += read
+            }
+            if (total == limit && input.read() != -1) truncated = true
+        }
+        return buffer.copyOf(total) to truncated
+    }
+
+    private fun formatHexDump(bytes: ByteArray): String {
+        if (bytes.isEmpty()) return "(empty file)"
+        val builder = StringBuilder()
+        var offset = 0
+        while (offset < bytes.size) {
+            val end = minOf(offset + 16, bytes.size)
+            builder.append(String.format(Locale.ROOT, "%08x  ", offset))
+            for (index in offset until offset + 16) {
+                if (index < end) {
+                    builder.append(String.format(Locale.ROOT, "%02x ", bytes[index].toInt() and 0xFF))
+                } else {
+                    builder.append("   ")
+                }
+            }
+            builder.append(' ')
+            for (index in offset until end) {
+                val value = bytes[index].toInt() and 0xFF
+                builder.append(if (value in 32..126) value.toChar() else '.')
+            }
+            offset = end
+            if (offset < bytes.size) builder.append('\n')
+        }
+        return builder.toString()
     }
 
     fun writeText(relativePath: String, content: String): OperationResult {
@@ -670,6 +775,16 @@ class LocalServerDataService(
     }
     private companion object {
         const val MAX_IMPORTED_FILE_BYTES = 512L * 1024 * 1024
+        const val DEFAULT_PREVIEW_TEXT_BYTES = 256 * 1024
+        const val DEFAULT_PREVIEW_BINARY_BYTES = 512
+        const val MAX_PREVIEW_IMAGE_BYTES = 25L * 1024 * 1024
+        val TEXT_PREVIEW_EXTENSIONS = setOf(
+            "txt", "yml", "yaml", "json", "json5", "properties", "conf", "cfg", "log", "ini",
+            "md", "xml", "csv", "toml", "mcmeta", "lang", "mcfunction", "sh", "bat", "cmd",
+            "java", "kt", "kts", "js", "ts", "html", "htm", "css", "sql", "gradle", "env",
+            "gitignore",
+        )
+        val IMAGE_PREVIEW_EXTENSIONS = setOf("png", "jpg", "jpeg", "gif", "webp", "bmp")
     }
 
 }

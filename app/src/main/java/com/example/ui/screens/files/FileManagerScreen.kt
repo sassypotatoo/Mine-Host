@@ -97,7 +97,11 @@ private enum class CreateType { FILE, FOLDER }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun FileManagerScreen(viewModel: MainViewModel, serverId: String? = null) {
+fun FileManagerScreen(
+    viewModel: MainViewModel,
+    serverId: String? = null,
+    onPreviewFile: ((serverId: String, relativePath: String) -> Unit)? = null,
+) {
     val files by viewModel.currentFiles.collectAsState()
     val path by viewModel.currentPath.collectAsState()
     val selectedFile by viewModel.selectedFilePath.collectAsState()
@@ -252,6 +256,7 @@ fun FileManagerScreen(viewModel: MainViewModel, serverId: String? = null) {
                                 when {
                                     file.isDirectory -> viewModel.navigateToFolder(file.relativePath, ownerId)
                                     isEditableText(file.name) -> viewModel.openTextFile(file.relativePath, ownerId)
+                                    onPreviewFile != null && ownerId != null -> onPreviewFile(ownerId, file.relativePath)
                                     else -> selectedInfo = file
                                 }
                             },
@@ -406,6 +411,20 @@ fun FileManagerScreen(viewModel: MainViewModel, serverId: String? = null) {
                         },
                         modifier = Modifier.fillMaxWidth(),
                         icon = Icons.Outlined.FolderOpen
+                    )
+                }
+                if (!file.isDirectory && onPreviewFile != null && ownerId != null) {
+                    MineHostButton(
+                        text = "Preview",
+                        onClick = {
+                            val targetId = ownerId
+                            val targetPath = file.relativePath
+                            selectedInfo = null
+                            onPreviewFile(targetId, targetPath)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        icon = Icons.Outlined.Description,
+                        outlined = true
                     )
                 }
                 if (!file.isDirectory) {

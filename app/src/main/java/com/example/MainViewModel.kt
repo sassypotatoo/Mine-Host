@@ -33,6 +33,8 @@ import com.example.ai.*
 import com.example.backup.BackupManagerV2
 import com.example.server.datapack.DatapackInstaller
 import com.example.friends.*
+import com.example.files.FilePreviewOutcome
+import com.example.files.FilePreviewState
 import com.example.diagnostics.DiagnosticExportManager
 import com.example.plugins.PluginInstallResult
 import com.example.plugins.PluginInstaller
@@ -161,6 +163,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _selectedFileContent = MutableStateFlow<String?>(null)
     val selectedFileContent: StateFlow<String?> = _selectedFileContent.asStateFlow()
+
+    private val _filePreview = MutableStateFlow<FilePreviewState?>(null)
+    val filePreview: StateFlow<FilePreviewState?> = _filePreview.asStateFlow()
     private val filePathByServer = ConcurrentHashMap<String, String>()
     private val editorPathByServer = ConcurrentHashMap<String, String>()
 
@@ -752,6 +757,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _currentPath.value = filePathByServer[serverId].orEmpty()
             _selectedFilePath.value = null
             _selectedFileContent.value = null
+            _filePreview.value = null
             refreshAllLocalData(serverId)
             addActivity("Switched server", "Selected profile: ${profile.name}", ActivityType.INFO)
         }
@@ -1427,6 +1433,40 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun openFilePreview(relativePath: String, serverId: String? = _selectedServerId.value) {
+        val id = serverId ?: return
+        _filePreview.value = FilePreviewState(serverId = id, relativePath = relativePath, loading = true)
+        viewModelScope.launch(Dispatchers.IO) {
+            val outcome = runCatching { dataServiceFor(id).readPreview(relativePath) }
+                .getOrElse { FilePreviewOutcome.Failure(it.message ?: "Unable to preview file") }
+            withContext(Dispatchers.Main) {
+                val current = _filePreview.value ?: return@withContext
+                if (current.serverId != id || current.relativePath != relativePath) return@withContext
+                _filePreview.value = when (outcome) {
+                    is FilePreviewOutcome.Success -> FilePreviewState(
+                        serverId = id,
+                        relativePath = relativePath,
+                        loading = false,
+                        preview = outcome.preview,
+                    )
+                    is FilePreviewOutcome.Failure -> FilePreviewState(
+                        serverId = id,
+                        relativePath = relativePath,
+                        loading = false,
+                        error = outcome.message,
+                    )
+                }
+            }
+        }
+    }
+
+    fun closeFilePreview(serverId: String? = null) {
+        val current = _filePreview.value ?: return
+        if (serverId == null || current.serverId == serverId) {
+            _filePreview.value = null
+        }
+    }
+
     fun saveTextFile(content: String, serverId: String? = _selectedServerId.value) {
         val id = serverId ?: return
         if (requireMutableServer(id, "editing files") == null) return
@@ -1464,6 +1504,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val service = dataServiceFor(id)
         runOperation({ service.delete(relativePath) }) {
             if (_selectedServerId.value == id) closeTextFile(id)
+            val preview = _filePreview.value
+            if (preview?.serverId == id && preview.relativePath == relativePath) _filePreview.value = null
             refreshFiles(id)
             refreshPlugins(id)
             refreshBackups(id)
@@ -1484,6 +1526,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         filePathByServer[id] = ""
         if (_selectedServerId.value == id) _currentPath.value = ""
         closeTextFile(id)
+        closeFilePreview(id)
         refreshFiles(id)
     }
 
