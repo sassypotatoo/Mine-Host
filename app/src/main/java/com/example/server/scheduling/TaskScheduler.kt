@@ -38,7 +38,9 @@ import java.util.UUID
  *   Anvil's NetherNet relay state machine (`I1/y`, `I1/I`, `I1/b`), which MineHost
  *   does not have (MineHost uses FRP tunnels). Deferred to a relay/transport batch.
  * - Chunky pregen / benchmark suppression (`M1/i.smali:637-661`): NOT ported —
- *   MineHost has no ChunkyPregenService/BenchmarkService equivalents.
+ *   F61 pre-generation now exists as `com.example.server.setup.ChunkyPregenOrchestrator`
+ *   and runs during the startup preflight, but [TaskScheduler] callbacks still have no
+ *   pregen-active gate, and MineHost still has no BenchmarkService equivalent.
  * - Sleeping/paused server states: no MineHost equivalents; selection is ONLINE only.
  * - Restart-waiter (`LM1/h` flag 0): Anvil polls for the server process to die and
  *   then re-starts it through its sleep controller (`O1/k`). MineHost's

@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.example.MainViewModel
 import com.example.server.ServerStatus
+import com.example.server.setup.ChunkyPregenSupport
 import com.example.ui.components.GlassCard
 import com.example.ui.components.MineHostButton
 import com.example.ui.components.PastelIcon
@@ -239,6 +240,28 @@ fun ServerSettingsScreen(viewModel: MainViewModel, serverId: String) {
                     enabled = false,
                     onChecked = {}
                 )
+                HorizontalDivider(color = MineHostDivider)
+                AutomationRow(
+                    title = "Pre-generate World",
+                    subtitle = "Run Chunky before the first Java server start",
+                    icon = Icons.Outlined.Public,
+                    checked = draft.pregenEnabled,
+                    onChecked = { draft = draft.copy(pregenEnabled = it) }
+                )
+                if (draft.pregenEnabled) {
+                    HorizontalDivider(color = MineHostDivider)
+                    SliderRow(
+                        title = "Pre-generation Radius",
+                        subtitle = "${draft.pregenRadius} blocks · ${ChunkyPregenSupport.totalChunks(draft.pregenRadius)} chunks",
+                        icon = Icons.Outlined.Public,
+                        value = draft.pregenRadius.toFloat(),
+                        range = 100f..5000f,
+                        onValue = {
+                            val snapped = ((it / 100).toInt() * 100).coerceIn(100, 5000)
+                            draft = draft.copy(pregenRadius = snapped)
+                        }
+                    )
+                }
             }
         }
 

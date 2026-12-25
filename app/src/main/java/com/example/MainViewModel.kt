@@ -16,6 +16,14 @@ import com.example.server.ServerStatus
 import com.example.server.canStart
 import com.example.server.isBlocking
 import com.example.server.engine.TerminationCause
+import com.example.server.setup.BentoboxSetupOrchestrator
+import com.example.server.setup.BentoboxSetupResult
+import com.example.server.setup.BentoboxSetupSupport
+import com.example.server.setup.ChunkyPregenOrchestrator
+import com.example.server.setup.ChunkyPregenResult
+import com.example.server.setup.ChunkyPregenSupport
+import com.example.server.setup.ServerManagerSetupController
+import com.example.server.setup.ServerSetupController
 import com.example.server.template.ServerTemplate
 import com.example.server.template.TemplateRegistry
 import com.example.server.players.ServerAccessListRepository
@@ -117,6 +125,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val autoRestartJobs = ConcurrentHashMap<String, Job>()
     private val autoRestartAttempts = ConcurrentHashMap<String, Int>()
     private val manualStopRequested = ConcurrentHashMap.newKeySet<String>()
+    private val preflightServerIds = ConcurrentHashMap.newKeySet<String>()
+    private val preflightStopRequested = ConcurrentHashMap.newKeySet<String>()
+    private val activePregenOrchestrators = ConcurrentHashMap<String, ChunkyPregenOrchestrator>()
+    private val activeBentoOrchestrators = ConcurrentHashMap<String, BentoboxSetupOrchestrator>()
+    private val setupController: ServerSetupController by lazy { ServerManagerSetupController(serverManager) }
 
     private val _status = MutableStateFlow(ServerStatus.STOPPED)
     val status: StateFlow<ServerStatus> = _status.asStateFlow()
@@ -296,6 +309,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _operationMessage = MutableStateFlow<String?>(null)
     val operationMessage: StateFlow<String?> = _operationMessage.asStateFlow()
+
+    private val _setupStatusByServer = MutableStateFlow<Map<String, String>>(emptyMap())
+    val setupStatusByServer: StateFlow<Map<String, String>> = _setupStatusByServer.asStateFlow()
 
     private val activeOperationCount = AtomicInteger(0)
     private val _operationInProgress = MutableStateFlow(false)
@@ -1112,6 +1128,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
 
+            if (runStartupPreflight(targetId, profile) == PreflightOutcome.Abort) {
+                return@launch
+            }
+
             val preparing = ActiveServerRuntimeState(
                 serverId = targetId,
                 status = ServerStatus.PREPARING,
@@ -1142,6 +1162,144 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private enum class PreflightOutcome { Proceed, Abort }
+
+    private fun setSetupStatus(serverId: String, text: String?) {
+        _setupStatusByServer.update { current ->
+            if (text == null) current - serverId else current + (serverId to text)
+        }
+    }
+
+    private fun emitSetupLog(serverId: String, line: String) {
+        val snapshot = serverManager.getRuntimeSnapshot(serverId)
+        handleLog(serverId, snapshot.sessionId ?: "unknown", line)
+    }
+
+    /**
+     * MineHost-native startup setup preflight (F60 BentoBox + F61 Chunky), ported from
+     * Anvil's `BentoBoxSetupService` / `ChunkyPregenService` broadcasts. Both flows are
+     * Java-edition only and run sequentially before a normal start. Any setup failure
+     * aborts the normal start; a skipped/finished setup continues into the normal start.
+     */
+    private suspend fun runStartupPreflight(serverId: String, profile: ServerProfile?): PreflightOutcome {
+        if (profile == null || profile.edition != ServerEdition.JAVA) return PreflightOutcome.Proceed
+        val serverDirectory = File(profile.serverDirectory)
+        val gamemodeType = profile.gamemodeType?.takeIf { it.isNotBlank() }
+        val runBento = gamemodeType != null &&
+            BentoboxSetupSupport.shouldRunSetup(serverDirectory, gamemodeType)
+        val runPregen = ChunkyPregenSupport.shouldRunPregen(serverDirectory, profile.pregenEnabled)
+        if (!runBento && !runPregen) return PreflightOutcome.Proceed
+
+        preflightServerIds.add(serverId)
+        preflightStopRequested.remove(serverId)
+        manualStopRequested.add(serverId)
+        try {
+            if (runBento && gamemodeType != null) {
+                setSetupStatus(serverId, "Starting server to initialize BentoBox…")
+                val orchestrator = BentoboxSetupOrchestrator(setupController)
+                activeBentoOrchestrators[serverId] = orchestrator
+                val result = try {
+                    orchestrator.run(
+                        serverId = serverId,
+                        serverDirectory = serverDirectory,
+                        gamemodeType = gamemodeType,
+                        memoryMb = profile.memoryMb,
+                        onStatus = { message ->
+                            setSetupStatus(serverId, message)
+                            emitSetupLog(serverId, "[BentoBox] $message")
+                        },
+                        onProgress = { _, label -> setSetupStatus(serverId, label) },
+                        log = { line -> emitSetupLog(serverId, "[BentoBox] $line") },
+                    )
+                } finally {
+                    activeBentoOrchestrators.remove(serverId)
+                }
+                when (result) {
+                    BentoboxSetupResult.Success -> Unit
+                    BentoboxSetupResult.Cancelled -> {
+                        showMessage("BentoBox setup cancelled")
+                        addActivity("BentoBox setup cancelled", "Setup stopped by user", ActivityType.INFO, serverId)
+                        return PreflightOutcome.Abort
+                    }
+                    is BentoboxSetupResult.Failed -> {
+                        if (preflightStopRequested.contains(serverId)) {
+                            showMessage("BentoBox setup cancelled")
+                            addActivity("BentoBox setup cancelled", "Setup stopped by user", ActivityType.INFO, serverId)
+                            return PreflightOutcome.Abort
+                        }
+                        showMessage(result.message)
+                        addActivity("BentoBox setup failed", result.message, ActivityType.ERROR, serverId)
+                        return PreflightOutcome.Abort
+                    }
+                }
+                if (preflightStopRequested.contains(serverId)) {
+                    showMessage("BentoBox setup cancelled")
+                    addActivity("BentoBox setup cancelled", "Setup stopped by user", ActivityType.INFO, serverId)
+                    return PreflightOutcome.Abort
+                }
+            }
+
+            if (preflightStopRequested.contains(serverId)) {
+                return PreflightOutcome.Abort
+            }
+
+            if (runPregen) {
+                setSetupStatus(serverId, "Starting the server…")
+                val orchestrator = ChunkyPregenOrchestrator(setupController)
+                activePregenOrchestrators[serverId] = orchestrator
+                val result = try {
+                    orchestrator.run(
+                        serverId = serverId,
+                        serverDirectory = serverDirectory,
+                        radius = profile.pregenRadius,
+                        memoryMb = profile.memoryMb,
+                        onStatus = { message ->
+                            setSetupStatus(serverId, message)
+                            emitSetupLog(serverId, "[Chunky] $message")
+                        },
+                        onProgress = { percent, remaining ->
+                            val label = if (remaining.isBlank()) "$percent% done" else "$percent% done · $remaining left"
+                            setSetupStatus(serverId, label)
+                        },
+                        log = { line -> emitSetupLog(serverId, "[Chunky] $line") },
+                    )
+                } finally {
+                    activePregenOrchestrators.remove(serverId)
+                }
+                when (result) {
+                    ChunkyPregenResult.Success -> {
+                        showMessage("World pre-generation complete")
+                        addActivity("Pre-generation complete", "Chunky pre-generation finished", ActivityType.SUCCESS, serverId)
+                    }
+                    ChunkyPregenResult.Skipped -> {
+                        showMessage("No Chunky output — skipping pre-generation")
+                        addActivity("Pre-generation skipped", "Chunky produced no output", ActivityType.WARNING, serverId)
+                    }
+                    ChunkyPregenResult.Cancelled -> {
+                        showMessage("Pre-generation cancelled")
+                        addActivity("Pre-generation cancelled", "Pre-generation stopped by user", ActivityType.INFO, serverId)
+                        return PreflightOutcome.Abort
+                    }
+                    is ChunkyPregenResult.Failed -> {
+                        showMessage(result.message)
+                        addActivity("Pre-generation failed", result.message, ActivityType.ERROR, serverId)
+                        return PreflightOutcome.Abort
+                    }
+                }
+            }
+
+            if (preflightStopRequested.contains(serverId)) return PreflightOutcome.Abort
+            return PreflightOutcome.Proceed
+        } finally {
+            preflightServerIds.remove(serverId)
+            preflightStopRequested.remove(serverId)
+            activeBentoOrchestrators.remove(serverId)
+            activePregenOrchestrators.remove(serverId)
+            manualStopRequested.remove(serverId)
+            setSetupStatus(serverId, null)
+        }
+    }
+
     private fun handleStartResult(serverId: String, result: StartServerResult) {
         when (result) {
             is StartServerResult.Started -> {
@@ -1165,6 +1323,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun stopServer(serverId: String? = null) {
         val targetId = serverId ?: _selectedServerId.value ?: return
+        if (targetId in preflightServerIds) {
+            preflightStopRequested.add(targetId)
+            activePregenOrchestrators[targetId]?.requestCancel()
+            activeBentoOrchestrators[targetId]?.requestCancel()
+            val profile = profiles.value.find { it.id == targetId }
+            addActivity(
+                "Setup stop requested",
+                "Stopping setup for ${profile?.name ?: "local server"}",
+                ActivityType.WARNING,
+                targetId,
+            )
+            if (activePregenOrchestrators[targetId] == null) {
+                serverManager.stopServer(targetId)
+            }
+            return
+        }
         val runtime = _runtimeStates.value[targetId]
         if (runtime?.status == ServerStatus.STOPPED || runtime?.status == ServerStatus.STOPPING) return
         manualStopRequested.add(targetId)
@@ -1351,6 +1525,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 autoRestart = profile.autoRestart,
                 autoBackup = profile.autoBackup,
                 worldAdapterEnabled = profile.worldAdapterEnabled,
+                pregenEnabled = profile.pregenEnabled == true,
+                pregenRadius = profile.pregenRadius?.takeIf { it > 0 } ?: ChunkyPregenSupport.DEFAULT_RADIUS,
             )
             val files = toFileInfo(service.list(""), "")
             val plugins = service.listPlugins()
@@ -1953,6 +2129,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             viewDistance = settings.viewDistance.coerceIn(2, 32),
             port = settings.port.coerceIn(1024, 65535),
             memoryMb = settings.memoryMb.coerceIn(ServerProfile.MIN_MEMORY_MB, ServerProfile.MAX_MEMORY_MB),
+            pregenRadius = settings.pregenRadius.coerceIn(100, 5000),
         )
         viewModelScope.launch {
             beginOperation()
@@ -1969,6 +2146,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     autoRestart = safe.autoRestart,
                     autoBackup = safe.autoBackup,
                     worldAdapterEnabled = safe.worldAdapterEnabled,
+                    pregenEnabled = safe.pregenEnabled,
+                    pregenRadius = safe.pregenRadius,
                 ),
             )
             val result = update.fold(
@@ -2663,6 +2842,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun handleBackgroundRuntimeStatus(serverId: String, previous: ServerStatus, status: ServerStatus) {
+        if (serverId in preflightServerIds) return
         val name = profiles.value.find { it.id == serverId }?.name ?: "Server"
         when (status) {
             ServerStatus.ONLINE -> {
@@ -2704,6 +2884,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         val profile = profiles.value.find { it.id == serverId }
         val engineName = profile?.name ?: _activeTemplate.value.name
+
+        if (serverId in preflightServerIds) {
+            refreshHealthAndRecommendations()
+            return
+        }
 
         when (newStatus) {
             ServerStatus.ONLINE -> {

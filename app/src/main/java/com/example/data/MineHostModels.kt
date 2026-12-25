@@ -122,7 +122,9 @@ data class ServerSettingsState(
     val whitelistEnabled: Boolean = false,
     val autoRestart: Boolean = true,
     val autoBackup: Boolean = false,
-    val worldAdapterEnabled: Boolean = true
+    val worldAdapterEnabled: Boolean = true,
+    val pregenEnabled: Boolean = false,
+    val pregenRadius: Int = 500
 )
 
 data class PlayerSession(

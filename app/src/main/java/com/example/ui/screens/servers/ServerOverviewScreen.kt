@@ -83,6 +83,8 @@ fun ServerOverviewScreen(
     val profile = remember(serverId, profiles) { profiles.find { it.id == serverId } }
     val hasProfile = profile != null
     val status = runtimeStates[serverId]?.status ?: ServerStatus.STOPPED
+    val setupStatusByServer by viewModel.setupStatusByServer.collectAsState()
+    val setupStatus = setupStatusByServer[serverId]
     
     val template = remember(profile) { TemplateRegistry.ALL_TEMPLATES.find { it.id == profile?.engineId } ?: TemplateRegistry.BEDROCK_POWER_NUKKIT_X }
     val ipAddress by viewModel.ipAddress.collectAsState()
@@ -122,6 +124,26 @@ fun ServerOverviewScreen(
             .padding(bottom = 18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        if (setupStatus != null) {
+            Surface(
+                color = PurpleSoft,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Outlined.Build, contentDescription = null, tint = MineHostPurple)
+                    Spacer(Modifier.size(8.dp))
+                    Text(
+                        text = setupStatus,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MineHostTextPrimary
+                    )
+                }
+            }
+        }
         GlassCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
                 ServerWorldArtwork(
