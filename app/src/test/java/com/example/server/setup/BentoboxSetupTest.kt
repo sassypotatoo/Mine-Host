@@ -161,7 +161,7 @@ class BentoboxSetupTest {
         assertEquals(2, controller.started.size)
         assertEquals(2, controller.stopped.size)
         assertFalse(File(plugins, "BSkyBlock.jar").exists())
-        assertTrue(File(addonDir, "BSkyBlock.jar").isFile)
+        assertTrue(File(dir, "plugins/BentoBox/addons/BSkyBlock.jar").isFile)
         assertTrue(config.readText().contains("  enable: true"))
         assertTrue(BentoboxSetupSupport.isSetupComplete(dir))
         assertEquals(
