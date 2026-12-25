@@ -126,6 +126,9 @@ class ServerProfileRepository(
                 gamemodeType = draft.gamemodeType,
                 optimizedConfig = draft.optimizedConfig,
                 performanceMode = draft.performanceMode,
+                mapEnabled = draft.mapEnabled,
+                skinsRestorerEnabled = draft.skinsRestorerEnabled,
+                iconSeed = draft.iconSeed,
             )
 
             val metadataResult = saveProfileMetadataLocked(profile)

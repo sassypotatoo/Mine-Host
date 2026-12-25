@@ -31,12 +31,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.data.ServerIconSeed
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
 /** Distinct, deterministic gradients so each server keeps a stable generated icon. */
-private fun initialsGradient(seed: String): List<Color> {
+private fun initialsGradient(seed: Int): List<Color> {
     val palettes = listOf(
         listOf(Color(0xFF3B82F6), Color(0xFF8B5CF6)),
         listOf(Color(0xFF10B981), Color(0xFF06B6D4)),
@@ -44,8 +45,7 @@ private fun initialsGradient(seed: String): List<Color> {
         listOf(Color(0xFF8B5CF6), Color(0xFFEC4899)),
         listOf(Color(0xFF0EA5E9), Color(0xFF22D3EE)),
     )
-    val index = (seed.hashCode().let { if (it == Int.MIN_VALUE) 0 else it } + palettes.size)
-    return palettes[((index % palettes.size) + palettes.size) % palettes.size]
+    return palettes[ServerIconSeed.paletteIndex(seed, palettes.size)]
 }
 
 /** Up to two initials used by the "Initials" icon style. */
@@ -63,11 +63,13 @@ fun ServerInitialsIcon(
     serverName: String?,
     modifier: Modifier = Modifier,
     corner: Dp = 20.dp,
+    seed: Int? = null,
 ) {
+    val resolvedSeed = seed ?: serverName.orEmpty().hashCode()
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(corner))
-            .background(Brush.linearGradient(initialsGradient(serverName.orEmpty()))),
+            .background(Brush.linearGradient(initialsGradient(resolvedSeed))),
         contentAlignment = Alignment.Center
     ) {
         Text(
@@ -113,8 +115,12 @@ fun ServerWorldArtwork(
     corner: Dp = 20.dp,
     iconStyle: String? = null,
     serverName: String? = null,
+    iconSeed: Int? = null,
+    serverId: String? = null,
 ) {
     var finalIconFile by remember(customIconPath, activeWorldPath) { mutableStateOf<File?>(null) }
+    // Anvil Y1/e4.h: iconSeed when set, else a stable seed derived from the server id.
+    val resolvedSeed = ServerIconSeed.resolve(iconSeed, serverId ?: serverName)
 
     LaunchedEffect(customIconPath, activeWorldPath) {
         withContext(Dispatchers.IO) {
@@ -157,7 +163,7 @@ fun ServerWorldArtwork(
             contentScale = ContentScale.Crop
         )
     } else when (iconStyle) {
-        "initials" -> ServerInitialsIcon(serverName, modifier, corner)
+        "initials" -> ServerInitialsIcon(serverName, modifier, corner, seed = resolvedSeed)
         "landscape" -> ServerLandscapeIcon(modifier, corner)
         else -> Box(
             modifier = modifier

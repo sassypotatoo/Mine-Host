@@ -132,7 +132,9 @@ fun ServerManagementScreen(
                                 onNavigateToServer(profile.id)
                             },
                             featured = isActive,
-                            iconStyle = profile.iconStyle
+                            iconStyle = profile.iconStyle,
+                            iconSeed = profile.iconSeed,
+                            serverId = profile.id
                         )
                     }
                 }

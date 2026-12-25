@@ -50,6 +50,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.MainViewModel
 import com.example.server.NetworkUtils
 import com.example.server.ServerStatus
+import com.example.server.addons.MapViewerAddress
 import com.example.ui.components.GlassCard
 import com.example.ui.components.MineHostBrandHeader
 import com.example.ui.theme.GreenSoft
@@ -89,9 +90,18 @@ fun ServerMapViewerScreen(
     }
     val prefs = remember { context.getSharedPreferences("minehost_ui_prefs", android.content.Context.MODE_PRIVATE) }
     val savedUrl = remember(serverId) { prefs.getString("map_url_$serverId", null) }
+    val hideCoordinates = remember(serverId) { prefs.getBoolean("map_hide_coordinates_$serverId", false) }
+    val defaultUrl = remember(serverId, host, profile?.mapEnabled, profile?.port, hideCoordinates) {
+        if (profile?.mapEnabled == true) {
+            MapViewerAddress.build(host, hideCoordinates)
+                ?: defaultMapUrl(host, profile?.port ?: DEFAULT_MAP_PORT)
+        } else {
+            defaultMapUrl(host, profile?.port ?: DEFAULT_MAP_PORT)
+        }
+    }
 
-    var urlInput by remember(serverId, savedUrl, host) {
-        mutableStateOf(savedUrl ?: defaultMapUrl(host, profile?.port ?: DEFAULT_MAP_PORT))
+    var urlInput by remember(serverId, savedUrl, defaultUrl) {
+        mutableStateOf(savedUrl ?: defaultUrl)
     }
     var loadedUrl by remember(serverId, urlInput) { mutableStateOf(urlInput) }
     var isLoading by remember(urlInput) { mutableStateOf(false) }

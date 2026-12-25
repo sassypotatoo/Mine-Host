@@ -47,6 +47,12 @@ data class ServerCreationDraft(
     val optimizedConfig: Boolean = false,
     /** Anvil performance mode flag for Java launches (F30). */
     val performanceMode: Boolean = false,
+    /** Anvil F27 live world map addon. */
+    val mapEnabled: Boolean = false,
+    /** Anvil F28 player skins addon. */
+    val skinsRestorerEnabled: Boolean = false,
+    /** Anvil F38 explicit procedural icon seed (null falls back to the server id). */
+    val iconSeed: Int? = null,
 )
 
 data class ServerRuntimeEvent(
@@ -130,7 +136,11 @@ data class ServerSettingsState(
     val pregenEnabled: Boolean = false,
     val pregenRadius: Int = 500,
     val optimizedConfig: Boolean = false,
-    val performanceMode: Boolean = false
+    val performanceMode: Boolean = false,
+    /** Anvil F27: install/maintain the squaremap live world map addon. */
+    val mapEnabled: Boolean = false,
+    /** Anvil F28: install/maintain the SkinsRestorer / Skin Restorer addon. */
+    val skinsRestorerEnabled: Boolean = false
 )
 
 data class PlayerSession(
@@ -308,6 +318,7 @@ data class DashboardServerCardUiModel(
     val compatibilitySummary: String? = null,
     val customIconPath: String? = null,
     val iconStyle: String? = null,
+    val iconSeed: Int? = null,
     val activeWorldPath: String? = null,
     val isActiveRuntime: Boolean = false,
     val isProcessAlive: Boolean = false,

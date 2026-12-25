@@ -74,6 +74,10 @@ data class CreateServerDraft(
     val startupOptimizationEnabled: Boolean = true,
     val optimizedConfig: Boolean = false,
     val performanceMode: Boolean = false,
+    /** Anvil F27: install the squaremap live world map addon on creation (Java only). */
+    val mapEnabled: Boolean = false,
+    /** Anvil F28: install the SkinsRestorer / Skin Restorer addon on creation (Java only). */
+    val skinsRestorerEnabled: Boolean = false,
     val networkMode: NetworkMode = NetworkMode.LOCAL,
     val tunnelProvider: TunnelProvider = TunnelProvider.LOCAL_TUNNEL,
     val port: Int = 19132,

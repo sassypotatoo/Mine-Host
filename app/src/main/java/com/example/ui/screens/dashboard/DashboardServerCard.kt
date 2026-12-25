@@ -134,7 +134,9 @@ fun DashboardServerCard(
                         modifier = Modifier.fillMaxSize(),
                         corner = 16.dp,
                         iconStyle = server.iconStyle,
-                        serverName = server.serverName
+                        serverName = server.serverName,
+                        iconSeed = server.iconSeed,
+                        serverId = server.serverId
                     )
                 }
                 

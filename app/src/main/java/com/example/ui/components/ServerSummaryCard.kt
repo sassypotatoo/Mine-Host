@@ -25,7 +25,9 @@ fun ServerSummaryCard(
     customIconPath: String? = null,
     activeWorldPath: String? = null,
     featured: Boolean = false,
-    iconStyle: String? = null
+    iconStyle: String? = null,
+    iconSeed: Int? = null,
+    serverId: String? = null
 ) {
     GlassCard(modifier.fillMaxWidth(), onClick = onClick) {
         Row(Modifier.padding(if (featured) 16.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -35,7 +37,9 @@ fun ServerSummaryCard(
                 modifier = Modifier.size(if (featured) 126.dp else 80.dp),
                 corner = 18.dp,
                 iconStyle = iconStyle,
-                serverName = name
+                serverName = name,
+                iconSeed = iconSeed,
+                serverId = serverId
             )
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {

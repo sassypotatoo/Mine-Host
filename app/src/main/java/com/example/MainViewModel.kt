@@ -16,6 +16,10 @@ import com.example.server.ServerStatus
 import com.example.server.canStart
 import com.example.server.isBlocking
 import com.example.server.engine.TerminationCause
+import com.example.server.addons.OkHttpAddonDownloader
+import com.example.server.addons.OkHttpModrinthTransport
+import com.example.server.addons.ModrinthAddonResolver
+import com.example.server.addons.ServerAddonManager
 import com.example.server.setup.BentoboxSetupOrchestrator
 import com.example.server.setup.BentoboxSetupResult
 import com.example.server.setup.BentoboxSetupSupport
@@ -107,6 +111,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val marketplaceCatalogRepository = mineHostApplication.marketplaceCatalogRepository
     private val marketplaceInstaller = mineHostApplication.marketplaceInstaller
     private val deviceHealthMonitor = DeviceHealthMonitor(appContext)
+    private val serverAddonManager = ServerAddonManager(
+        resolver = ModrinthAddonResolver(OkHttpModrinthTransport()),
+        downloader = OkHttpAddonDownloader(),
+    )
 
     val authState = authManager.state
     val aiProviderMode: AiProviderMode
@@ -908,7 +916,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         levelName = profile.levelName,
                         port = profile.port,
                         memoryMb = profile.memoryMb,
-                        maxPlayers = profile.maxPlayers
+                        maxPlayers = profile.maxPlayers,
+                        mapEnabled = profile.mapEnabled == true,
+                        skinsRestorerEnabled = profile.skinsRestorerEnabled == true,
                     )
                     serverDataService.writeProperties(settings)
                     serverDataService.saveLocalServerProfile(settings, profile.engineId, profile.engineVersionId, profile.bedrockVersion, finalIconPath)
@@ -921,6 +931,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                 ServerConfigOptimizer.apply(File(profile.serverDirectory), software, true)
                             }
                         }
+                    }
+
+                    // 5c. Apply the optional Java addons (Anvil F27 live world map / F28 player skins).
+                    // A download or resolution failure is reported honestly and must not lose the profile.
+                    val addonWarnings = mutableListOf<String>()
+                    val addonRoot = File(profile.serverDirectory)
+                    val addonMcVersion = profile.minecraftVersion?.takeIf { it.isNotBlank() } ?: profile.bedrockVersion
+                    if (profile.mapEnabled == true) {
+                        val mapResult = withContext(Dispatchers.IO) {
+                            serverAddonManager.applyMap(addonRoot, profile.engineId, addonMcVersion, enabled = true)
+                        }
+                        if (!mapResult.success) addonWarnings += mapResult.message
+                    }
+                    if (profile.skinsRestorerEnabled == true) {
+                        val skinsResult = withContext(Dispatchers.IO) {
+                            serverAddonManager.applySkins(addonRoot, profile.engineId, addonMcVersion, enabled = true)
+                        }
+                        if (!skinsResult.success) addonWarnings += skinsResult.message
                     }
 
                     // 6. Write the first-join welcome datapack when the user kept it enabled.
@@ -939,18 +967,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         }
                     }
 
+                    val warnings = buildList {
+                        welcomePackWarning?.let { add("welcome datapack could not be installed: $it") }
+                        addAll(addonWarnings)
+                    }
                     selectServer(profile.id)
                     endOperation()
                     showMessage(
-                        if (welcomePackWarning == null) {
+                        if (warnings.isEmpty()) {
                             "Server '${profile.name}' created"
                         } else {
-                            "Server '${profile.name}' created, but the welcome datapack could not be installed: $welcomePackWarning"
+                            "Server '${profile.name}' created, but ${warnings.joinToString("; ")}"
                         },
                     )
                     addActivity(
                         "Server created",
-                        if (welcomePackWarning == null) profile.name else "${profile.name} (welcome datapack not installed)",
+                        if (warnings.isEmpty()) profile.name else "${profile.name} (setup warnings)",
                         ActivityType.SUCCESS,
                     )
                     _saveResult.value = SaveServerResult.Success
@@ -1540,6 +1572,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 pregenRadius = profile.pregenRadius?.takeIf { it > 0 } ?: ChunkyPregenSupport.DEFAULT_RADIUS,
                 optimizedConfig = profile.optimizedConfig == true,
                 performanceMode = profile.performanceMode == true,
+                mapEnabled = profile.mapEnabled == true,
+                skinsRestorerEnabled = profile.skinsRestorerEnabled == true,
             )
             val files = toFileInfo(service.list(""), "")
             val plugins = service.listPlugins()
@@ -2146,6 +2180,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
         viewModelScope.launch {
             beginOperation()
+            // Apply addon changes (Anvil F27/F28) before saving the profile so a failed
+            // Modrinth resolution doesn't leave the toggle claiming an addon is installed.
+            val addonRoot = File(profile.serverDirectory)
+            val addonMcVersion = profile.minecraftVersion?.takeIf { it.isNotBlank() } ?: profile.bedrockVersion
+            if (safe.mapEnabled != (profile.mapEnabled == true)) {
+                val outcome = withContext(Dispatchers.IO) {
+                    serverAddonManager.applyMap(addonRoot, profile.engineId, addonMcVersion, safe.mapEnabled)
+                }
+                if (!outcome.success) {
+                    endOperation()
+                    showMessage(outcome.message)
+                    return@launch
+                }
+            }
+            if (safe.skinsRestorerEnabled != (profile.skinsRestorerEnabled == true)) {
+                val outcome = withContext(Dispatchers.IO) {
+                    serverAddonManager.applySkins(addonRoot, profile.engineId, addonMcVersion, safe.skinsRestorerEnabled)
+                }
+                if (!outcome.success) {
+                    endOperation()
+                    showMessage(outcome.message)
+                    return@launch
+                }
+            }
             val update = profileRepository.updateProfile(
                 id,
                 ServerProfileChanges(
@@ -2163,6 +2221,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     pregenRadius = safe.pregenRadius,
                     optimizedConfig = safe.optimizedConfig,
                     performanceMode = safe.performanceMode,
+                    mapEnabled = safe.mapEnabled,
+                    skinsRestorerEnabled = safe.skinsRestorerEnabled,
                 ),
             )
             val result = update.fold(

@@ -57,7 +57,9 @@ fun ServerDetailScreen(
                 address = "${ip.ifBlank { "Unavailable" }}:${profile?.port ?: settings.port}",
                 customIconPath = profile?.iconPath,
                 activeWorldPath = activeWorld?.path,
-                iconStyle = profile?.iconStyle
+                iconStyle = profile?.iconStyle,
+                iconSeed = profile?.iconSeed,
+                serverId = profile?.id
             )
             Spacer(Modifier.height(10.dp))
         }

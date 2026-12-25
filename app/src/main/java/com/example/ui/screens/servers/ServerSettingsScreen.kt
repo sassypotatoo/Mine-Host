@@ -19,8 +19,10 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.Face
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Refresh
@@ -58,7 +60,12 @@ import androidx.compose.ui.unit.dp
 import com.example.MainViewModel
 import com.example.data.ServerEdition
 import com.example.server.ServerStatus
+import com.example.server.addons.AddonFileSupport
+import com.example.server.addons.ServerAddonSupport
 import com.example.server.setup.ChunkyPregenSupport
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.example.ui.components.GlassCard
 import com.example.ui.components.MineHostButton
 import com.example.ui.components.PastelIcon
@@ -78,11 +85,30 @@ fun ServerSettingsScreen(viewModel: MainViewModel, serverId: String) {
     val operationInProgress by viewModel.operationInProgress.collectAsState()
     val runtimeStates by viewModel.runtimeStates.collectAsState()
     val profiles by viewModel.profiles.collectAsState()
-    val isJavaEdition = profiles.firstOrNull { it.id == serverId }?.edition == ServerEdition.JAVA
+    val profile = profiles.firstOrNull { it.id == serverId }
+    val isJavaEdition = profile?.edition == ServerEdition.JAVA
+    val mapSupported = ServerAddonSupport.mapPlatform(profile?.engineId) != null
+    val skinsAddon = ServerAddonSupport.skinsAddon(profile?.engineId)
     val status = runtimeStates[serverId]?.status ?: ServerStatus.STOPPED
     val canEdit = status == ServerStatus.STOPPED || status == ServerStatus.FAILED || status == ServerStatus.CRASHED
     LaunchedEffect(serverId) { viewModel.selectServer(serverId) }
     var draft by remember(saved) { mutableStateOf(saved) }
+    var mapInstalled by remember(profile?.serverDirectory) { mutableStateOf(false) }
+    var skinsInstalled by remember(profile?.serverDirectory) { mutableStateOf(false) }
+    LaunchedEffect(profile?.serverDirectory) {
+        val dir = profile?.serverDirectory
+        if (dir.isNullOrBlank()) {
+            mapInstalled = false
+            skinsInstalled = false
+        } else {
+            val root = File(dir)
+            val result = withContext(Dispatchers.IO) {
+                AddonFileSupport.isMapInstalled(root) to AddonFileSupport.isSkinsRestorerInstalled(root)
+            }
+            mapInstalled = result.first
+            skinsInstalled = result.second
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -231,6 +257,68 @@ fun ServerSettingsScreen(viewModel: MainViewModel, serverId: String) {
                         checked = draft.performanceMode,
                         onChecked = { draft = draft.copy(performanceMode = it) }
                     )
+                    HorizontalDivider(color = MineHostDivider)
+                    SwitchRow(
+                        title = "Live world map",
+                        subtitle = "View your world in a browser",
+                        icon = Icons.Outlined.Map,
+                        checked = draft.mapEnabled && mapSupported,
+                        onChecked = { if (mapSupported) draft = draft.copy(mapEnabled = it) }
+                    )
+                    if (!mapSupported) {
+                        Text(
+                            text = ServerAddonSupport.MAP_UNSUPPORTED_MESSAGE,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MineHostTextSecondary,
+                            modifier = Modifier.padding(bottom = 8.dp)
+                        )
+                    } else if (draft.mapEnabled) {
+                        Text(
+                            text = "Renders your world as a live map on a built-in web page. Best on high-end devices. It uses extra storage and CPU.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MineHostTextSecondary,
+                            modifier = Modifier.padding(bottom = 8.dp)
+                        )
+                    }
+                    if (mapSupported) {
+                        Text(
+                            text = if (mapInstalled) {
+                                "Live world map is installed."
+                            } else {
+                                "Adds squaremap when saved."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MineHostTextSecondary,
+                            modifier = Modifier.padding(bottom = 8.dp)
+                        )
+                    }
+                    HorizontalDivider(color = MineHostDivider)
+                    SwitchRow(
+                        title = "Player skins",
+                        subtitle = "Without it, everyone looks like Steve",
+                        icon = Icons.Outlined.Face,
+                        checked = draft.skinsRestorerEnabled && skinsAddon != null,
+                        onChecked = { if (skinsAddon != null) draft = draft.copy(skinsRestorerEnabled = it) }
+                    )
+                    if (skinsAddon == null) {
+                        Text(
+                            text = ServerAddonSupport.MAP_UNSUPPORTED_MESSAGE,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MineHostTextSecondary,
+                            modifier = Modifier.padding(bottom = 8.dp)
+                        )
+                    } else {
+                        Text(
+                            text = if (skinsInstalled) {
+                                "${skinsAddon.displayName} is installed. Players type ${skinsAddon.command} <name> to change skin."
+                            } else {
+                                "Adds ${skinsAddon.displayName}. Players type ${skinsAddon.command} <name> to change skin."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MineHostTextSecondary,
+                            modifier = Modifier.padding(bottom = 8.dp)
+                        )
+                    }
                 }
             }
         }

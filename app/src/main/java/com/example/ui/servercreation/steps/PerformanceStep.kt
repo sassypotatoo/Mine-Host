@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.server.addons.ServerAddonSupport
 import com.example.ui.servercreation.CreateServerDraft
 import com.example.ui.servercreation.PerformanceProfile
 import com.example.ui.servercreation.WizardTheme
@@ -208,6 +209,53 @@ fun PerformanceStep(
                 if (draft.performanceMode) {
                     Text(
                         "Only recommended for devices with plenty of free memory. On low-RAM devices, the system may stop the server if it runs out of memory.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = WizardTheme.SecondaryText,
+                        fontSize = 11.sp
+                    )
+                }
+                val engineId = draft.engine?.id
+                val mapSupported = ServerAddonSupport.mapPlatform(engineId) != null
+                val skinsAddon = ServerAddonSupport.skinsAddon(engineId)
+                SwitchRow(
+                    icon = Icons.Outlined.Map,
+                    title = "Live world map",
+                    description = "View your world in a browser",
+                    checked = draft.mapEnabled && mapSupported,
+                    onCheckedChange = { if (mapSupported) onDraftUpdate(draft.copy(mapEnabled = it)) }
+                )
+                if (!mapSupported) {
+                    Text(
+                        ServerAddonSupport.MAP_UNSUPPORTED_MESSAGE,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = WizardTheme.SecondaryText,
+                        fontSize = 11.sp
+                    )
+                } else if (draft.mapEnabled) {
+                    Text(
+                        "Renders your world as a live map on a built-in web page. Best on high-end devices. It uses extra storage and CPU.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = WizardTheme.SecondaryText,
+                        fontSize = 11.sp
+                    )
+                }
+                SwitchRow(
+                    icon = Icons.Outlined.Face,
+                    title = "Player skins",
+                    description = "Without it, everyone looks like Steve",
+                    checked = draft.skinsRestorerEnabled && skinsAddon != null,
+                    onCheckedChange = { if (skinsAddon != null) onDraftUpdate(draft.copy(skinsRestorerEnabled = it)) }
+                )
+                if (skinsAddon == null) {
+                    Text(
+                        ServerAddonSupport.MAP_UNSUPPORTED_MESSAGE,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = WizardTheme.SecondaryText,
+                        fontSize = 11.sp
+                    )
+                } else {
+                    Text(
+                        "Installs ${skinsAddon.displayName}. Players type ${skinsAddon.command} <name> to change skin.",
                         style = MaterialTheme.typography.bodySmall,
                         color = WizardTheme.SecondaryText,
                         fontSize = 11.sp
