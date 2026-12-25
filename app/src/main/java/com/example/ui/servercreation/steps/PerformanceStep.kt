@@ -190,6 +190,15 @@ fun PerformanceStep(
                 checked = draft.autoRestartEnabled,
                 onCheckedChange = { onDraftUpdate(draft.copy(autoRestartEnabled = it)) }
             )
+            if (draft.edition == com.example.data.ServerEdition.JAVA) {
+                SwitchRow(
+                    icon = Icons.Outlined.Speed,
+                    title = "Optimized Config",
+                    description = "Tune Java server properties on creation (Paper YAML too).",
+                    checked = draft.optimizedConfig,
+                    onCheckedChange = { onDraftUpdate(draft.copy(optimizedConfig = it)) }
+                )
+            }
         }
 
         WizardInfoBanner(

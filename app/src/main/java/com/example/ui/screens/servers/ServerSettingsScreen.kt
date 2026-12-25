@@ -55,6 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.example.MainViewModel
+import com.example.data.ServerEdition
 import com.example.server.ServerStatus
 import com.example.server.setup.ChunkyPregenSupport
 import com.example.ui.components.GlassCard
@@ -75,6 +76,8 @@ fun ServerSettingsScreen(viewModel: MainViewModel, serverId: String) {
     val saved by viewModel.serverSettings.collectAsState()
     val operationInProgress by viewModel.operationInProgress.collectAsState()
     val runtimeStates by viewModel.runtimeStates.collectAsState()
+    val profiles by viewModel.profiles.collectAsState()
+    val isJavaEdition = profiles.firstOrNull { it.id == serverId }?.edition == ServerEdition.JAVA
     val status = runtimeStates[serverId]?.status ?: ServerStatus.STOPPED
     val canEdit = status == ServerStatus.STOPPED || status == ServerStatus.FAILED || status == ServerStatus.CRASHED
     LaunchedEffect(serverId) { viewModel.selectServer(serverId) }
@@ -210,6 +213,16 @@ fun ServerSettingsScreen(viewModel: MainViewModel, serverId: String) {
                     checked = draft.autoBackup,
                     onChecked = { draft = draft.copy(autoBackup = it) }
                 )
+                if (isJavaEdition) {
+                    HorizontalDivider(color = MineHostDivider)
+                    SwitchRow(
+                        title = "Optimized Config",
+                        subtitle = "Tune server.properties on save (Paper YAML too)",
+                        icon = Icons.Outlined.Build,
+                        checked = draft.optimizedConfig,
+                        onChecked = { draft = draft.copy(optimizedConfig = it) }
+                    )
+                }
             }
         }
 

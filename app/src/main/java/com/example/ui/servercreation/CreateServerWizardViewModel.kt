@@ -721,7 +721,9 @@ class CreateServerWizardViewModel(application: Application) : AndroidViewModel(a
             motd = buildMOTD(currentDraft),
             installWelcomePack = currentDraft.installWelcomePack,
             // BentoBox gamemode markers are a Java-edition concept; never persist them on Bedrock profiles.
-            gamemodeType = currentDraft.gamemodeType.takeIf { isJava }
+            gamemodeType = currentDraft.gamemodeType.takeIf { isJava },
+            // Optimized config tuning is a Java-edition feature.
+            optimizedConfig = currentDraft.optimizedConfig && isJava,
         )
         mainViewModel.createServer(
             draft = creationDraft,

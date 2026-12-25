@@ -43,6 +43,8 @@ data class ServerCreationDraft(
     val installWelcomePack: Boolean = false,
     /** Anvil BentoBox gamemode variant marker (e.g. bskyblock, aoneblock, acidisland, caveblock). */
     val gamemodeType: String? = null,
+    /** Apply Anvil's optimized Java config tunables on creation. */
+    val optimizedConfig: Boolean = false,
 )
 
 data class ServerRuntimeEvent(
@@ -124,7 +126,8 @@ data class ServerSettingsState(
     val autoBackup: Boolean = false,
     val worldAdapterEnabled: Boolean = true,
     val pregenEnabled: Boolean = false,
-    val pregenRadius: Int = 500
+    val pregenRadius: Int = 500,
+    val optimizedConfig: Boolean = false
 )
 
 data class PlayerSession(

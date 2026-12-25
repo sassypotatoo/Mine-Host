@@ -52,6 +52,7 @@ import com.example.prepare.PrepareServerCoordinator
 import com.example.performance.OptimizationPlan
 import com.example.performance.OptimizationPreset
 import com.example.performance.ServerOptimizationManager
+import com.example.server.config.ServerConfigOptimizer
 import com.example.performance.DeviceHealthMonitor
 import com.example.performance.DeviceHealthSnapshot
 import com.example.marketplace.MarketplaceCatalog
@@ -912,6 +913,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     serverDataService.writeProperties(settings)
                     serverDataService.saveLocalServerProfile(settings, profile.engineId, profile.engineVersionId, profile.bedrockVersion, finalIconPath)
 
+                    // 5b. Apply Anvil's optimized config tunables when requested on creation.
+                    if (profile.optimizedConfig == true) {
+                        val software = ServerConfigOptimizer.softwareLabelForEngine(profile.engineId)
+                        if (software != null) {
+                            withContext(Dispatchers.IO) {
+                                ServerConfigOptimizer.apply(File(profile.serverDirectory), software, true)
+                            }
+                        }
+                    }
+
                     // 6. Write the first-join welcome datapack when the user kept it enabled.
                     // Mirrors Anvil MC's AnvilWelcome pack so a brand-new server greets players
                     // instead of starting silent. A failure here must not lose the profile, so it
@@ -1527,6 +1538,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 worldAdapterEnabled = profile.worldAdapterEnabled,
                 pregenEnabled = profile.pregenEnabled == true,
                 pregenRadius = profile.pregenRadius?.takeIf { it > 0 } ?: ChunkyPregenSupport.DEFAULT_RADIUS,
+                optimizedConfig = profile.optimizedConfig == true,
             )
             val files = toFileInfo(service.list(""), "")
             val plugins = service.listPlugins()
@@ -2148,6 +2160,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     worldAdapterEnabled = safe.worldAdapterEnabled,
                     pregenEnabled = safe.pregenEnabled,
                     pregenRadius = safe.pregenRadius,
+                    optimizedConfig = safe.optimizedConfig,
                 ),
             )
             val result = update.fold(
@@ -2163,6 +2176,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                 updated.bedrockVersion,
                                 updated.iconPath,
                             )
+                        }
+                        val software = ServerConfigOptimizer.softwareLabelForEngine(updated.engineId)
+                        if (software != null) {
+                            val enable = safe.optimizedConfig
+                            val revert = !safe.optimizedConfig && profile.optimizedConfig == true
+                            if (enable || revert) {
+                                withContext(Dispatchers.IO) {
+                                    ServerConfigOptimizer.apply(
+                                        File(updated.serverDirectory),
+                                        software,
+                                        enable,
+                                    )
+                                }
+                            }
                         }
                     }
                     write
