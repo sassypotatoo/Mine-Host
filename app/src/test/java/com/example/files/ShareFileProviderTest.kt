@@ -18,7 +18,7 @@ class ShareFileProviderTest {
     private val context: Context get() = ApplicationProvider.getApplicationContext()
 
     @Test
-    fun sharesRealServerFileThroughRegisteredProvider() {
+    fun sharesRealServerFileAndRejectsFilesOutsideConfiguredRoots() {
         val serverDir = File(context.filesDir, "servers/share-test").apply { mkdirs() }
         val file = File(serverDir, "server.properties").apply { writeText("online-mode=true\n") }
 
@@ -33,6 +33,10 @@ class ShareFileProviderTest {
         assertTrue(uri.toString().startsWith("content://"))
         val content = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
         assertEquals("online-mode=true\n", content)
+
+        val outside = File(context.filesDir, "outside.txt").apply { writeText("x") }
+        val failed = runCatching { ShareFileProvider.uriFor(context, outside) }.isFailure
+        assertTrue("Files outside share_file_paths must not be exposed", failed)
     }
 
     @Test
@@ -44,12 +48,5 @@ class ShareFileProviderTest {
         assertNotNull(providerInfo)
         assertEquals(ShareFileProvider::class.java.name, providerInfo!!.name)
         assertFalse(providerInfo.exported)
-    }
-
-    @Test
-    fun fileOutsideConfiguredRootsIsRejected() {
-        val outside = File(context.filesDir, "outside.txt").apply { writeText("x") }
-        val failed = runCatching { ShareFileProvider.uriFor(context, outside) }.isFailure
-        assertTrue("Files outside share_file_paths must not be exposed", failed)
     }
 }
