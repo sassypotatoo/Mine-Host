@@ -24,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -72,6 +73,15 @@ class ServerWidgetConfigureActivity : ComponentActivity() {
                         ServerWidgetContract.serverIdFor(this, appWidgetId)
                             ?: profiles.firstOrNull()?.id
                     )
+                }
+
+                // Profiles load asynchronously in MineHostApplication.onCreate; once they
+                // arrive, default to (or repair a moved/deleted selection to) the first profile
+                // so "Place widget" is enabled without an extra tap.
+                LaunchedEffect(profiles) {
+                    if (profiles.isNotEmpty() && profiles.none { it.id == selectedId }) {
+                        selectedId = profiles.first().id
+                    }
                 }
 
                 ServerWidgetConfigureScreen(
