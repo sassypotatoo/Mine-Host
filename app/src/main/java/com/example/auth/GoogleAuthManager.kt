@@ -192,32 +192,25 @@ class GoogleAuthManager(
         firebaseAuth.signOut()
         googleSignInClient.signOut()
         clearLocalSession()
-        AuthResult.SignedIn
+        AuthResult.SignedOut
     }.getOrElse {
         _state.value = GoogleAuthState.Error(it.userMessage())
         AuthResult.Failure(it.userMessage(), it)
     }
 
-    override suspend fun linkAccount(provider: AuthProviderType): AuthResult = runCatching {
-        ensureConfigured()
-        when (provider) {
-            AuthProviderType.GOOGLE -> {
-                // TODO: Implement account linking flow
-                AuthResult.SignedIn // Placeholder - actual linking requires UI flow
-            }
-        }
-    }.getOrElse {
-        AuthResult.Failure(it.userMessage(), it)
-    }
+    /**
+     * Account linking is not implemented: there is no identity-provider confirmation
+     * path or linking backend, so reporting [AuthResult.Linked] would fabricate success.
+     */
+    override suspend fun linkAccount(provider: AuthProviderType): AuthResult =
+        AuthResult.Unavailable(LINKING_UNAVAILABLE_REASON)
 
-    override suspend fun unlinkAccount(provider: AuthProviderType): AuthResult = runCatching {
-        ensureConfigured()
-        when (provider) {
-            AuthProviderType.GOOGLE -> AuthResult.SignedOut
-        }
-    }.getOrElse {
-        AuthResult.Failure(it.userMessage(), it)
-    }
+    /**
+     * Account unlinking is not implemented for the same reason as [linkAccount];
+     * never report an unlink that did not happen.
+     */
+    override suspend fun unlinkAccount(provider: AuthProviderType): AuthResult =
+        AuthResult.Unavailable(LINKING_UNAVAILABLE_REASON)
 
     override fun signInUri(): Uri? {
         return try {
@@ -410,6 +403,9 @@ class GoogleAuthManager(
         private const val KEY_OAUTH_STATE = "oauth_state"
         private const val KEY_PKCE_CREATED_AT = "pkce_created_at"
         private const val PKCE_MAX_AGE_MS = 10 * 60 * 1000L
+        private const val LINKING_UNAVAILABLE_REASON =
+            "Account linking and unlinking are not available: no identity-provider " +
+                "linking flow or backend is configured."
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
     }
 }
