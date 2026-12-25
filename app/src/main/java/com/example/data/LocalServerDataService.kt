@@ -463,7 +463,7 @@ class LocalServerDataService(
                     if (ok) "Cleared ${folder.name}" else "Unable to clear ${folder.name}",
                 )
             }
-        val moved = store.moveToTrash(children)
+        val moved = store.moveToTrash(children.toList())
         if (children.isEmpty()) {
             return FileDeleteOutcome(
                 success = true,
