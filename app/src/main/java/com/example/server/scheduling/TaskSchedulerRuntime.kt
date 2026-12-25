@@ -300,9 +300,9 @@ class TaskSchedulerRuntime(
             verifiedSessions.clear()
             verifiedSessions.putAll(next)
 
-            val invalidated = previous.entries.filter { (serverId, oldSession) ->
-                next[serverId] != oldSession
-            }
+            val invalidated = previous.entries
+                .filter { (serverId, oldSession) -> next[serverId] != oldSession }
+                .map { it.key to it.value }
             invalidateRemovedSnapshots(invalidated, snapshots)
         }
         updateTicker()
@@ -319,7 +319,7 @@ class TaskSchedulerRuntime(
     }
 
     private fun invalidateRemovedSnapshots(
-        invalidated: List<Map.Entry<String, String>>,
+        invalidated: List<Pair<String, String>>,
         snapshots: Map<String, ActiveServerRuntimeState>,
     ) {
         for ((serverId, oldSession) in invalidated) {
