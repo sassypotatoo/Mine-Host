@@ -1998,6 +1998,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         runOperation({ service.importDocument(appContext.contentResolver, uri, path) }) { refreshFiles(id) }
     }
 
+    /** F56 / Anvil A-037: save a server file directly or a folder as ZIP to a SAF document. */
+    fun exportToDocument(uri: Uri, relativePath: String, serverId: String? = _selectedServerId.value) {
+        val id = serverId ?: return
+        val service = dataServiceFor(id)
+        runOperation({
+            service.exportDocument(appContext.contentResolver, uri, listOf(relativePath))
+        })
+    }
+
     fun closeFileManager(serverId: String? = _selectedServerId.value) {
         val id = serverId ?: return
         filePathByServer[id] = ""

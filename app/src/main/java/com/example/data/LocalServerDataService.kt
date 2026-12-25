@@ -4,12 +4,14 @@ import android.content.ContentResolver
 import android.content.Context
 import android.database.Cursor
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import org.json.JSONObject
 import com.example.backup.BackupManagerV2
 import com.example.backup.BackupMetadataSupport
 import com.example.files.FileBrowser
 import com.example.files.FileDeleteOutcome
+import com.example.files.FileExportSupport
 import com.example.files.FilePreview
 import com.example.files.FilePreviewOutcome
 import com.example.files.FileSortMode
@@ -26,6 +28,7 @@ import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.IOException
 import java.util.Properties
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -386,6 +389,43 @@ class LocalServerDataService(
             staged.delete()
             OperationResult(false, error.message ?: "Compression failed")
         }
+    }
+
+    /**
+     * F56 / Anvil A-037: export one file directly or folders/multiple selections as a ZIP to a
+     * user-chosen SAF document. Matching Anvil `U1/H0` + `U1/O.p`, single files are streamed,
+     * folders and multi-selection are zipped, Anvil's internal marker files are skipped, and a
+     * failed write removes the chosen document before reporting the error.
+     */
+    fun exportDocument(
+        resolver: ContentResolver,
+        destinationUri: Uri,
+        relativePaths: List<String>,
+        rootName: String? = null,
+    ): OperationResult {
+        if (relativePaths.isEmpty()) return OperationResult(false, "Select a file or folder to export")
+        val sources = ArrayList<File>(relativePaths.size)
+        for (relativePath in relativePaths) {
+            val source = resolve(relativePath) ?: return OperationResult(false, "Unsafe file path")
+            if (!source.exists()) return OperationResult(false, "File does not exist")
+            if (source.canonicalPath == root.canonicalPath) {
+                return OperationResult(false, "Cannot export server root")
+            }
+            sources += source
+        }
+        val zip = !(sources.size == 1 && sources.single().isFile)
+        try {
+            resolver.openOutputStream(destinationUri)?.use { output ->
+                FileExportSupport.write(sources, output, zip, rootName)
+            } ?: throw IOException("Cannot write to the chosen file")
+        } catch (error: Exception) {
+            runCatching { DocumentsContract.deleteDocument(resolver, destinationUri) }
+            return OperationResult(false, error.message ?: "Export failed")
+        }
+        val exportedName = runCatching { queryDisplayName(resolver, destinationUri) }
+            .getOrNull()
+            ?: sources.first().name
+        return OperationResult(true, "Exported $exportedName")
     }
 
     /** F56 / Anvil A-037: extract a zip into a folder with zip-slip and conflict protection. */

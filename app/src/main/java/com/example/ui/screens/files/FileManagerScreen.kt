@@ -100,6 +100,12 @@ import java.util.Locale
 
 private enum class CreateType { FILE, FOLDER }
 
+private data class PendingExportRequest(
+    val serverId: String,
+    val relativePath: String,
+    val zip: Boolean,
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FileManagerScreen(
@@ -144,11 +150,30 @@ fun FileManagerScreen(
     var extractTarget by remember { mutableStateOf<FileInfo?>(null) }
     var extractOverwrite by remember { mutableStateOf(false) }
     var clearTarget by remember { mutableStateOf<FileInfo?>(null) }
+    var pendingExport by remember { mutableStateOf<PendingExportRequest?>(null) }
 
     val importLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         uri?.let { viewModel.importFile(it, ownerId) }
+    }
+    val exportFileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri: Uri? ->
+        val request = pendingExport
+        pendingExport = null
+        if (uri != null && request != null && !request.zip) {
+            viewModel.exportToDocument(uri, request.relativePath, request.serverId)
+        }
+    }
+    val exportZipLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri: Uri? ->
+        val request = pendingExport
+        pendingExport = null
+        if (uri != null && request != null && request.zip) {
+            viewModel.exportToDocument(uri, request.relativePath, request.serverId)
+        }
     }
 
     LaunchedEffect(ownerId) {
@@ -162,7 +187,10 @@ fun FileManagerScreen(
     }
 
     DisposableEffect(ownerId) {
-        onDispose { viewModel.discardPendingFileUndo(ownerId) }
+        onDispose {
+            pendingExport = null
+            viewModel.discardPendingFileUndo(ownerId)
+        }
     }
 
     MineHostScreen(
@@ -542,6 +570,29 @@ fun FileManagerScreen(
                         },
                         modifier = Modifier.fillMaxWidth(),
                         icon = Icons.Outlined.Description,
+                        outlined = true
+                    )
+                }
+                if (ownerId != null) {
+                    MineHostButton(
+                        text = "Export",
+                        onClick = {
+                            val targetId = ownerId
+                            val request = PendingExportRequest(
+                                serverId = targetId,
+                                relativePath = file.relativePath,
+                                zip = file.isDirectory
+                            )
+                            pendingExport = request
+                            selectedInfo = null
+                            if (file.isDirectory) {
+                                exportZipLauncher.launch("${file.name}.zip")
+                            } else {
+                                exportFileLauncher.launch(file.name)
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        icon = Icons.Outlined.Save,
                         outlined = true
                     )
                 }
