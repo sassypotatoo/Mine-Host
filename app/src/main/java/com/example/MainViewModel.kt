@@ -2029,7 +2029,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun createBackup(serverId: String? = _selectedServerId.value) {
+    fun createBackup(serverId: String? = _selectedServerId.value, customName: String? = null) {
         val id = serverId ?: return
         val profile = profileFor(id) ?: return showMessage("Server profile not found")
         val service = dataServiceFor(id)
@@ -2049,7 +2049,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 showMessage("Wait for ${profile.name} to finish starting or stopping")
                 return@launch
             }
-            val result = withContext(Dispatchers.IO) { service.createBackup() }
+            val result = withContext(Dispatchers.IO) { service.createBackup("manual", customName) }
             endOperation()
             if (result.success) {
                 uiPrefs.edit().putLong("last_auto_backup_ms_$id", System.currentTimeMillis()).apply()
@@ -2630,6 +2630,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             javaVersion = catalogRepository.findVersion(profile.engineVersionId)?.runtimeJavaVersion ?: 17,
             levelName = profile.levelName,
             backupUid = profile.backupUid,
+            serverName = profile.name,
         )
 
     private fun safePlayerCommandName(name: String): String? {
@@ -3544,6 +3545,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             engineVersionId = profile.engineVersionId,
             javaVersion = catalogRepository.findVersion(profile.engineVersionId)?.runtimeJavaVersion ?: 17,
             levelName = profile.levelName,
+            serverName = profile.name,
         )
         val installer = PluginInstaller(createBackup = { reason ->
             com.example.backup.BackupManagerV2(root).create(metadata, reason)
@@ -3575,6 +3577,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             profile.id, profile.engineId, profile.engineVersionId,
             catalogRepository.findVersion(profile.engineVersionId)?.runtimeJavaVersion ?: 17,
             profile.levelName,
+            serverName = profile.name,
         )
         val result = PluginInstaller(createBackup = { reason ->
             com.example.backup.BackupManagerV2(root).create(metadata, reason)

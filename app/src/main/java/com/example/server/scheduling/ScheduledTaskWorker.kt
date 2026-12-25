@@ -154,6 +154,7 @@ class ScheduledTaskWorker(
                             javaVersion = application.catalogRepository.findVersion(server.engineVersionId)?.runtimeJavaVersion ?: 17,
                             levelName = server.levelName,
                             backupUid = server.backupUid,
+                            serverName = server.name,
                         )
                         val result = BackupManagerV2(root).create(metadata, "scheduled-backup")
                         if (!result.success) {

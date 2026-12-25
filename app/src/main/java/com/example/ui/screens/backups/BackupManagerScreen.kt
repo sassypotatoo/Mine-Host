@@ -19,9 +19,11 @@ import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.CloudQueue
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -67,6 +69,8 @@ fun BackupManagerScreen(
     val ownerId = serverId ?: selectedServerId
     var restoreTarget by remember { mutableStateOf<BackupEntry?>(null) }
     var deleteTarget by remember { mutableStateOf<BackupEntry?>(null) }
+    var showCreateDialog by remember { mutableStateOf(false) }
+    var backupNameInput by remember { mutableStateOf("") }
 
     LaunchedEffect(ownerId) {
         ownerId?.let {
@@ -117,7 +121,10 @@ fun BackupManagerScreen(
                 }
                 MineHostButton(
                     text = "Create",
-                    onClick = { viewModel.createBackup(ownerId) },
+                    onClick = {
+                        backupNameInput = ""
+                        showCreateDialog = true
+                    },
                     icon = Icons.Outlined.Add,
                     enabled = !operationInProgress
                 )
@@ -162,10 +169,43 @@ fun BackupManagerScreen(
         }
     }
 
+    if (showCreateDialog) {
+        AlertDialog(
+            onDismissRequest = { showCreateDialog = false },
+            title = { Text("Create backup") },
+            text = {
+                OutlinedTextField(
+                    value = backupNameInput,
+                    onValueChange = { value -> backupNameInput = value.take(80) },
+                    label = { Text("Name (optional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val customName = backupNameInput.trim().takeIf { it.isNotEmpty() }
+                        showCreateDialog = false
+                        viewModel.createBackup(ownerId, customName)
+                    },
+                    enabled = !operationInProgress && ownerId != null
+                ) {
+                    Text("Create")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCreateDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
     restoreTarget?.let { backup ->
         ConfirmationDialog(
             title = "Restore backup?",
-            message = "The current server files will be replaced by ${backup.fileName}. Stop the server first and keep another backup if needed.",
+            message = "The current server files will be replaced by ${backup.displayName}. Stop the server first and keep another backup if needed.",
             confirmText = "Restore",
             onConfirm = {
                 viewModel.restoreBackup(backup, ownerId)
@@ -178,7 +218,7 @@ fun BackupManagerScreen(
     deleteTarget?.let { backup ->
         ConfirmationDialog(
             title = "Delete backup?",
-            message = "${backup.fileName} will be permanently removed.",
+            message = "${backup.displayName} will be permanently removed.",
             confirmText = "Delete",
             destructive = true,
             onConfirm = {
@@ -210,9 +250,13 @@ private fun BackupRow(
             )
             Spacer(Modifier.size(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(backup.fileName, style = MaterialTheme.typography.titleMedium)
+                Text(backup.displayName, style = MaterialTheme.typography.titleMedium)
+                val details = buildString {
+                    if (backup.displayName != backup.fileName) append("${backup.fileName} • ")
+                    append("${formatSize(backup.sizeBytes)} • ${formatDate(backup.createdAt)}")
+                }
                 Text(
-                    "${formatSize(backup.sizeBytes)} • ${formatDate(backup.createdAt)}",
+                    details,
                     style = MaterialTheme.typography.bodySmall,
                     color = MineHostTextSecondary
                 )

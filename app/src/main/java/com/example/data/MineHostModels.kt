@@ -105,7 +105,8 @@ data class BackupEntry(
     val fileName: String,
     val sizeBytes: Long,
     val createdAt: Long,
-    val path: String = ""
+    val path: String = "",
+    val displayName: String = fileName
 )
 
 data class WorldEntry(

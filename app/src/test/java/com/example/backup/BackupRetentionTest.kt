@@ -19,6 +19,7 @@ class BackupRetentionTest {
         file.writeText("archive")
         file.setLastModified(modified)
         File(file.parentFile, "$name.sha256").writeText("checksum")
+        File(file.parentFile, "$name.meta.json").writeText("{\"driveName\":\"$name\"}")
         return file
     }
 
@@ -52,9 +53,12 @@ class BackupRetentionTest {
         assertTrue(result.success)
         assertFalse(auto1.exists())
         assertFalse(File(auto1.parentFile, "${auto1.name}.sha256").exists())
+        assertFalse(File(auto1.parentFile, "${auto1.name}.meta.json").exists())
         assertTrue(auto2.exists())
+        assertTrue(File(auto2.parentFile, "${auto2.name}.meta.json").exists())
         assertTrue(auto3.exists())
         assertTrue(manualOld.exists())
+        assertTrue(File(manualOld.parentFile, "${manualOld.name}.meta.json").exists())
     }
 
     @Test

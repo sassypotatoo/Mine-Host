@@ -96,6 +96,7 @@ class ScheduledBackupWorker(
                     .findVersion(profile.engineVersionId)?.runtimeJavaVersion ?: 17,
                 levelName = profile.levelName,
                 backupUid = profile.backupUid,
+                serverName = profile.name,
             )
             val creation = BackupManagerV2(root).createWithResult(metadata, "scheduled-backup")
             val result = creation.result

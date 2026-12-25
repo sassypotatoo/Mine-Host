@@ -49,6 +49,7 @@ class EngineVersionTransactionManager(private val context: Context) {
             engineVersionId = profile.engineVersionId,
             javaVersion = InstalledEngineVersionRepository.read(root)?.runtimeJavaVersion ?: target.runtimeJavaVersion,
             levelName = profile.levelName,
+            serverName = profile.name,
         )
         val backupCreation = backupManager.createWithResult(originalMetadata, "before-engine-update")
         val backup = backupCreation.result

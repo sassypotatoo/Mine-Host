@@ -7,6 +7,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import org.json.JSONObject
 import com.example.backup.BackupManagerV2
+import com.example.backup.BackupMetadataSupport
 import com.example.files.FileBrowser
 import com.example.files.FilePreview
 import com.example.files.FilePreviewOutcome
@@ -663,14 +664,17 @@ class LocalServerDataService(
         val dir = File(root, "backups").apply { mkdirs() }
         return dir.listFiles()?.filter { it.isFile && it.extension.equals("zip", true) }
             ?.sortedByDescending { it.lastModified() }
-            ?.map { BackupEntry(it.name, it.length(), it.lastModified(), it.absolutePath) }
+            ?.map { file ->
+                val displayName = BackupMetadataSupport.readSidecar(file)?.driveName ?: file.name
+                BackupEntry(file.name, file.length(), file.lastModified(), file.absolutePath, displayName)
+            }
             ?: emptyList()
     }
 
     fun createBackup(): OperationResult = createBackup("manual")
 
-    fun createBackup(reason: String): OperationResult =
-        BackupManagerV2(root).create(backupMetadata(), reason)
+    fun createBackup(reason: String, customName: String? = null): OperationResult =
+        BackupManagerV2(root).create(backupMetadata(), reason, customName = customName)
 
     fun restoreBackup(fileName: String): OperationResult {
         val backup = File(File(root, "backups"), fileName)
@@ -695,6 +699,9 @@ class LocalServerDataService(
             levelName = profile?.levelName ?: readProperties().levelName,
             backupUid = profile?.backupUid
                 ?: local?.optString("backupUid")?.takeIf(String::isNotBlank),
+            serverName = profile?.name
+                ?: local?.optString("name")?.takeIf(String::isNotBlank)
+                ?: readProperties().serverName,
         )
     }
 

@@ -39,6 +39,7 @@ object BackupRetention {
             if (archive.delete()) {
                 removed += 1
                 File(dir, "${archive.name}.sha256").delete()
+                BackupMetadataSupport.sidecarFile(archive).delete()
             }
         }
         val failed = stale.size - removed

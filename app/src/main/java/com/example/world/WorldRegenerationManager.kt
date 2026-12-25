@@ -206,7 +206,8 @@ object WorldRegenerationManager {
             engineId = profile.engineId,
             engineVersionId = profile.engineVersionId,
             javaVersion = 17,
-            levelName = levelName
+            levelName = levelName,
+            serverName = profile.name,
         )
         val backupRes = backupManager.createWithResult(backupMeta, "pre-regeneration-$txId")
         if (!backupRes.result.success || backupRes.archive == null || !backupRes.archive.isFile) {

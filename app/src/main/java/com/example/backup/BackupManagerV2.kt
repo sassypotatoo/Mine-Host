@@ -13,6 +13,7 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.UUID
+import java.util.concurrent.locks.ReentrantLock
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
@@ -36,6 +37,14 @@ class BackupManagerV2(
         private const val MAX_TOTAL_BYTES = 8L * 1024 * 1024 * 1024
         private const val MAX_ENTRY_COUNT = 250_000
         private const val MAX_MANIFEST_BYTES = 16L * 1024 * 1024
+        private const val STAGING_DIR = ".staging"
+        private const val BUSY_MESSAGE = "Another backup or restore operation is already in progress for this server"
+
+        private val operationLocks = HashMap<String, ReentrantLock>()
+
+        private fun operationLock(root: File): ReentrantLock = synchronized(operationLocks) {
+            operationLocks.getOrPut(root.canonicalFile.path) { ReentrantLock() }
+        }
     }
 
     data class Metadata(
@@ -45,6 +54,7 @@ class BackupManagerV2(
         val javaVersion: Int,
         val levelName: String,
         val backupUid: String? = null,
+        val serverName: String = "",
     )
 
     data class Verification(
@@ -69,31 +79,68 @@ class BackupManagerV2(
 
     private val canonicalRoot: File get() = serverRoot.canonicalFile
     private val backupsDir: File get() = File(canonicalRoot, "backups")
+    private val stagingDir: File get() = File(backupsDir, STAGING_DIR)
     private val restoreTransactionDir: File
         get() = File(canonicalRoot.parentFile, ".minehost-restore-${canonicalRoot.name}")
+
+    /**
+     * Anvil `A1/J` serializes snapshot/restore work per server. The lock is
+     * reentrant so a restore can create its own pre-restore safety backup.
+     */
+    private inline fun <T> withOperationLock(busy: () -> T, block: () -> T): T {
+        val lock = operationLock(canonicalRoot)
+        if (!lock.tryLock()) return busy()
+        try {
+            return block()
+        } finally {
+            lock.unlock()
+        }
+    }
 
     fun create(
         metadata: Metadata,
         reason: String = "manual",
         trigger: BackupTrigger = BackupTrigger.fromReason(reason),
-    ): OperationResult = createWithResult(metadata, reason, trigger).result
+        customName: String? = null,
+    ): OperationResult = createWithResult(metadata, reason, trigger, customName).result
 
     fun createWithResult(
         metadata: Metadata,
         reason: String = "manual",
         trigger: BackupTrigger = BackupTrigger.fromReason(reason),
+        customName: String? = null,
+    ): Creation = withOperationLock(
+        busy = { Creation(OperationResult(false, BUSY_MESSAGE)) },
+    ) {
+        createWithResultLocked(metadata, reason, trigger, customName)
+    }
+
+    private fun createWithResultLocked(
+        metadata: Metadata,
+        reason: String,
+        trigger: BackupTrigger,
+        customName: String?,
     ): Creation {
-        recoverInterruptedRestore().takeIf { !it.success }?.let { return Creation(it) }
+        recoverInterruptedRestoreLocked().takeIf { !it.success }?.let { return Creation(it) }
         if (metadata.serverUuid.isBlank()) return Creation(OperationResult(false, "Backup server UUID is missing"))
 
         backupsDir.mkdirs()
-        val timestamp = System.currentTimeMillis()
-        val baseName = "minehost-v2-$timestamp-${reason.safeName()}"
-        val part = File(backupsDir, "$baseName.zip.part")
+        stagingDir.mkdirs()
+        val safeReason = reason.safeName()
+        var timestamp = System.currentTimeMillis()
+        while (File(backupsDir, "minehost-v2-$timestamp-$safeReason.zip").exists()) timestamp += 1
+        val baseName = "minehost-v2-$timestamp-$safeReason"
+        val part = File(stagingDir, "$baseName.zip.part")
         val final = File(backupsDir, "$baseName.zip")
-        val checksumPart = File(backupsDir, "$baseName.zip.sha256.part")
+        val checksumPart = File(stagingDir, "$baseName.zip.sha256.part")
         val checksumFinal = File(backupsDir, "$baseName.zip.sha256")
+        val sidecarFinal = BackupMetadataSupport.sidecarFile(final)
+        val sidecarPart = File(stagingDir, sidecarFinal.name + ".part")
         val snapshotRoot = File(canonicalRoot.parentFile, ".minehost-backup-snapshot-${canonicalRoot.name}-${UUID.randomUUID()}")
+        val manifestCustomName = BackupMetadataSupport.manifestCustomName(customName)
+        var archiveMoved = false
+        var checksumMoved = false
+        var sidecarMoved = false
 
         return try {
             val sourceFiles = collectBackupFiles()
@@ -134,6 +181,7 @@ class BackupManagerV2(
                 .put("backupId", UUID.randomUUID().toString())
                 .put("createdAt", timestamp)
                 .put("reason", reason)
+                .put("customName", manifestCustomName ?: JSONObject.NULL)
                 .put("serverUuid", metadata.serverUuid)
                 .put("engineId", metadata.engineId)
                 .put("engineVersionId", metadata.engineVersionId)
@@ -161,8 +209,25 @@ class BackupManagerV2(
             val verification = verify(part, metadata.serverUuid)
             check(verification.valid) { verification.message }
             checksumPart.writeText(sha256(part) + "  " + final.name + "\n")
+            val driveName = BackupMetadataSupport.displayName(
+                serverName = metadata.serverName,
+                customName = manifestCustomName,
+                timestamp = timestamp,
+            )
+            sidecarPart.writeText(
+                BackupMetadataSupport.sidecarJson(
+                    serverId = metadata.serverUuid,
+                    uid = backupUid,
+                    trigger = trigger,
+                    driveName = driveName,
+                ),
+            )
             atomicMove(part, final)
+            archiveMoved = true
             atomicMove(checksumPart, checksumFinal)
+            checksumMoved = true
+            atomicMove(sidecarPart, sidecarFinal)
+            sidecarMoved = true
             if (trigger.isAutomatic) {
                 BackupSafeguards.writeMarker(backupsDir, backupUid, latestChangeMs)
             }
@@ -170,6 +235,10 @@ class BackupManagerV2(
         } catch (error: Throwable) {
             part.delete()
             checksumPart.delete()
+            sidecarPart.delete()
+            if (archiveMoved) final.delete()
+            if (checksumMoved) checksumFinal.delete()
+            if (sidecarMoved) sidecarFinal.delete()
             Creation(OperationResult(false, error.message ?: "Backup creation failed"))
         } finally {
             snapshotRoot.deleteRecursively()
@@ -273,8 +342,19 @@ class BackupManagerV2(
         currentMetadata: Metadata,
         allowLegacyWithoutUuid: Boolean = false,
         createRecoveryBackup: Boolean = true,
+    ): OperationResult = withOperationLock(
+        busy = { OperationResult(false, BUSY_MESSAGE) },
+    ) {
+        restoreLocked(archive, currentMetadata, allowLegacyWithoutUuid, createRecoveryBackup)
+    }
+
+    private fun restoreLocked(
+        archive: File,
+        currentMetadata: Metadata,
+        allowLegacyWithoutUuid: Boolean,
+        createRecoveryBackup: Boolean,
     ): OperationResult {
-        recoverInterruptedRestore().takeIf { !it.success }?.let { return it }
+        recoverInterruptedRestoreLocked().takeIf { !it.success }?.let { return it }
         val verification = verify(archive, currentMetadata.serverUuid)
         if (!verification.valid) {
             if (verification.message == "Backup manifest is missing" && allowLegacyWithoutUuid) {
@@ -284,7 +364,7 @@ class BackupManagerV2(
         }
 
         if (createRecoveryBackup) {
-            val recovery = create(currentMetadata, "before-restore")
+            val recovery = createWithResultLocked(currentMetadata, "before-restore", BackupTrigger.PRE_RESTORE, null).result
             if (!recovery.success) return OperationResult(false, "Restore cancelled: ${recovery.message}")
         }
 
@@ -320,7 +400,7 @@ class BackupManagerV2(
             transaction.deleteRecursively()
             OperationResult(true, "Backup restored and verified. Start the server to complete the health check.")
         } catch (error: Throwable) {
-            val recovery = recoverInterruptedRestore()
+            val recovery = recoverInterruptedRestoreLocked()
             OperationResult(
                 false,
                 (error.message ?: "Restore failed") + if (recovery.success) ". Original server files were restored." else ". ${recovery.message}",
@@ -328,7 +408,13 @@ class BackupManagerV2(
         }
     }
 
-    fun recoverInterruptedRestore(): OperationResult {
+    fun recoverInterruptedRestore(): OperationResult = withOperationLock(
+        busy = { OperationResult(false, BUSY_MESSAGE) },
+    ) {
+        recoverInterruptedRestoreLocked()
+    }
+
+    private fun recoverInterruptedRestoreLocked(): OperationResult {
         val transaction = restoreTransactionDir
         if (!transaction.exists()) return OperationResult(true, "No interrupted restore")
         val oldRoot = File(transaction, "old-root")
@@ -353,15 +439,24 @@ class BackupManagerV2(
         }.getOrElse { OperationResult(false, "Interrupted restore recovery failed: ${it.message}") }
     }
 
-    fun delete(fileName: String): OperationResult {
-        recoverInterruptedRestore().takeIf { !it.success }?.let { return it }
+    fun delete(fileName: String): OperationResult = withOperationLock(
+        busy = { OperationResult(false, BUSY_MESSAGE) },
+    ) {
+        deleteLocked(fileName)
+    }
+
+    private fun deleteLocked(fileName: String): OperationResult {
+        recoverInterruptedRestoreLocked().takeIf { !it.success }?.let { return it }
         val archives = backupsDir.listFiles().orEmpty().filter { it.isFile && it.extension.equals("zip", true) }
         if (archives.size <= 1) return OperationResult(false, "The only backup cannot be deleted")
         val target = runCatching { File(backupsDir, fileName).canonicalFile }.getOrNull()
             ?: return OperationResult(false, "Backup not found")
         if (!target.isFile || target.parentFile != backupsDir.canonicalFile) return OperationResult(false, "Backup not found")
         val removed = target.delete()
-        if (removed) File(backupsDir, "$fileName.sha256").delete()
+        if (removed) {
+            File(backupsDir, "$fileName.sha256").delete()
+            BackupMetadataSupport.sidecarFile(target).delete()
+        }
         return OperationResult(removed, if (removed) "Backup deleted" else "Unable to delete backup")
     }
 
@@ -496,7 +591,7 @@ class BackupManagerV2(
         createRecoveryBackup: Boolean,
     ): OperationResult {
         if (createRecoveryBackup) {
-            val recovery = create(currentMetadata, "before-legacy-restore")
+            val recovery = createWithResultLocked(currentMetadata, "before-legacy-restore", BackupTrigger.PRE_RESTORE, null).result
             if (!recovery.success) return OperationResult(false, "Legacy restore cancelled: ${recovery.message}")
         }
         val transaction = restoreTransactionDir
@@ -524,7 +619,7 @@ class BackupManagerV2(
             transaction.deleteRecursively()
             OperationResult(true, "Legacy backup restored. Its server ownership could not be cryptographically verified.")
         } catch (error: Throwable) {
-            recoverInterruptedRestore()
+            recoverInterruptedRestoreLocked()
             OperationResult(false, error.message ?: "Legacy restore failed")
         }
     }
