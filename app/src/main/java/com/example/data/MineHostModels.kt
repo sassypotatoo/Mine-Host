@@ -51,6 +51,8 @@ data class ServerCreationDraft(
     val mapEnabled: Boolean = false,
     /** Anvil F28 player skins addon. */
     val skinsRestorerEnabled: Boolean = false,
+    /** Anvil F26 Bedrock crossplay via Geyser/Floodgate. */
+    val geyserEnabled: Boolean = false,
     /** Anvil F38 explicit procedural icon seed (null falls back to the server id). */
     val iconSeed: Int? = null,
 )
@@ -141,6 +143,8 @@ data class ServerSettingsState(
     val mapEnabled: Boolean = false,
     /** Anvil F28: install/maintain the SkinsRestorer / Skin Restorer addon. */
     val skinsRestorerEnabled: Boolean = false,
+    /** Anvil F26: install/maintain Geyser/Floodgate Bedrock crossplay. */
+    val geyserEnabled: Boolean = false,
     /** Anvil F40: notify when a player joins this server. */
     val joinNotifications: Boolean = false,
     /** Anvil F41a: one-tap whitelist allow for rejected joins (default follows Anvil's null=on). */

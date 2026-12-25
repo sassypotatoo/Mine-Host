@@ -78,6 +78,8 @@ data class CreateServerDraft(
     val mapEnabled: Boolean = false,
     /** Anvil F28: install the SkinsRestorer / Skin Restorer addon on creation (Java only). */
     val skinsRestorerEnabled: Boolean = false,
+    /** Anvil F26: install Geyser/Floodgate Bedrock crossplay on creation (Java only). */
+    val geyserEnabled: Boolean = false,
     val networkMode: NetworkMode = NetworkMode.LOCAL,
     val tunnelProvider: TunnelProvider = TunnelProvider.LOCAL_TUNNEL,
     val port: Int = 19132,

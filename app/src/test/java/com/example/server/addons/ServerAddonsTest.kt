@@ -215,6 +215,197 @@ class ServerAddonsTest {
         assertNotNull(ServerAddonSupport.MAP_UNSUPPORTED_MESSAGE)
     }
 
+    @Test
+    fun geyserPlatformMappingMatchesSupportedEngines() {
+        assertEquals(AddonPlatform.PAPER, ServerAddonSupport.geyserPlatform("java_paper"))
+        assertEquals(AddonPlatform.FABRIC, ServerAddonSupport.geyserPlatform("java_fabric"))
+        assertNull(ServerAddonSupport.geyserPlatform("java_vanilla"))
+        assertNull(ServerAddonSupport.geyserPlatform("bedrock_power_nukkit_x"))
+        assertEquals(listOf("spigot"), AddonPlatform.PAPER.geyserLoaders)
+        assertEquals(listOf("fabric"), AddonPlatform.FABRIC.geyserLoaders)
+    }
+
+    @Test
+    fun geyserPaperResolutionUsesSpigotOfficialFloodgateAndOptionalViaVersion() {
+        val transport = FakeTransport(
+            mapOf(
+                "geyser" to versionBody("Geyser-Spigot.jar", "https://cdn/geyser"),
+                "viaversion" to versionBody("ViaVersion.jar", "https://cdn/viaversion"),
+            ),
+        )
+        val resolver = ModrinthAddonResolver(transport)
+        val result = ServerAddonResolver.geyserDownloads("java_paper", "1.21.1", resolver) as AddonResolution.Resolved
+        assertEquals(listOf("geyser", "floodgate", "viaversion"), result.downloads.map { it.projectId })
+        assertEquals("Geyser-Spigot.jar", result.downloads[0].fileName)
+        assertEquals("floodgate-spigot.jar", result.downloads[1].fileName)
+        assertEquals(
+            "https://download.geysermc.org/v2/projects/floodgate/versions/latest/builds/latest/downloads/spigot",
+            result.downloads[1].url,
+        )
+        assertNull(result.downloads[1].sha512)
+        assertEquals("ViaVersion.jar", result.downloads[2].fileName)
+        assertTrue(result.downloads.all { it.targetFolder == "plugins" })
+        assertTrue(transport.requested.any { it.contains("project/geyser/version") && it.contains("%22spigot%22") })
+        assertTrue(transport.requested.any { it.contains("project/viaversion/version") && it.contains("%22paper%22") })
+        assertFalse(transport.requested.any { it.contains("fabric-api") })
+    }
+
+    @Test
+    fun geyserFabricResolutionFallsBackToUnversionedFloodgateAndAddsFabricApi() {
+        val transport = FakeTransport(
+            mapOf(
+                "geyser" to versionBody("Geyser-Fabric.jar", "https://cdn/geyser"),
+                "floodgate/version?game_versions=" to "[]",
+                "floodgate/version?loaders=" to versionBody("Floodgate-Fabric.jar", "https://cdn/floodgate"),
+                "fabric-api" to versionBody("fabric-api.jar", "https://cdn/fabric-api"),
+            ),
+        )
+        val resolver = ModrinthAddonResolver(transport)
+        val result = ServerAddonResolver.geyserDownloads("java_fabric", "1.21.1", resolver) as AddonResolution.Resolved
+        assertEquals(listOf("geyser", "floodgate", "fabric-api"), result.downloads.map { it.projectId })
+        assertEquals("Geyser-Fabric.jar", result.downloads[0].fileName)
+        assertEquals("Floodgate-Fabric.jar", result.downloads[1].fileName)
+        assertEquals("fabric-api.jar", result.downloads[2].fileName)
+        assertTrue(result.downloads.all { it.targetFolder == "mods" })
+        assertTrue(transport.requested.any { it.contains("project/floodgate/version?game_versions=") })
+        assertTrue(transport.requested.any { it.contains("project/floodgate/version?loaders=") })
+        assertFalse(transport.requested.any { it.contains("viaversion") })
+    }
+
+    @Test
+    fun geyserUnsupportedVersionReportsSupportedVersionsAndUnsupportedEngineRejected() {
+        val transport = FakeTransport(
+            mapOf(
+                "geyser" to """[{"game_versions":["1.21.4"],"files":[]}]""",
+            ),
+        )
+        val resolver = ModrinthAddonResolver(transport)
+        val result = ServerAddonResolver.geyserDownloads("java_paper", "1.20.1", resolver)
+        assertTrue(result is AddonResolution.Unsupported)
+        assertTrue((result as AddonResolution.Unsupported).message.contains("1.21.4"))
+
+        val vanilla = ServerAddonResolver.geyserDownloads("java_vanilla", "1.20.1", resolver)
+        assertEquals(
+            ServerAddonSupport.GEYSER_UNSUPPORTED_MESSAGE,
+            (vanilla as AddonResolution.Unsupported).message,
+        )
+
+        val missingVersion = ServerAddonResolver.geyserDownloads("java_paper", null, resolver)
+        assertTrue(missingVersion is AddonResolution.Failed)
+    }
+
+    @Test
+    fun geyserFloodgateFailureReturnsFailedWithoutPartialDownloadList() {
+        val transport = FakeTransport(
+            mapOf(
+                "geyser" to versionBody("Geyser-Fabric.jar", "https://cdn/geyser"),
+                "fabric-api" to versionBody("fabric-api.jar", "https://cdn/fabric-api"),
+            ),
+        )
+        val resolver = ModrinthAddonResolver(transport)
+        val result = ServerAddonResolver.geyserDownloads("java_fabric", "1.21.1", resolver)
+        assertTrue(result is AddonResolution.Failed)
+        assertTrue((result as AddonResolution.Failed).message.contains("Floodgate"))
+    }
+
+    @Test
+    fun managerInstallsGeyserStackAppliesExistingConfigAndRemovesFamilyJars() {
+        val root = temp.newFolder("geyser-server")
+        val bytes = "geyser-jar-bytes"
+        val sha = sha512Of(bytes)
+        val transport = FakeTransport(
+            mapOf(
+                "geyser" to versionBody("Geyser-Spigot.jar", "https://cdn/geyser", sha),
+                "viaversion" to versionBody("ViaVersion.jar", "https://cdn/viaversion", sha),
+            ),
+        )
+        val downloadedUrls = mutableListOf<String>()
+        val manager = ServerAddonManager(ModrinthAddonResolver(transport)) { url, target ->
+            downloadedUrls += url
+            target.writeText(bytes)
+            true
+        }
+        File(root, "plugins/Geyser-Spigot").mkdirs()
+        File(root, "plugins/Geyser-Spigot/config.yml").writeText("auth-type: online\nremote:\n  auth-type: keep\n")
+        File(root, "server.properties").writeText("online-mode=true\nenforce-secure-profile=true\n")
+
+        val installed = manager.applyGeyser(root, "java_paper", "1.21.1", enabled = true)
+        assertTrue(installed.message, installed.success)
+        assertTrue(File(root, "plugins/Geyser-Spigot.jar").isFile)
+        assertTrue(File(root, "plugins/floodgate-spigot.jar").isFile)
+        assertTrue(File(root, "plugins/ViaVersion.jar").isFile)
+        assertTrue(AddonFileSupport.isGeyserInstalled(root))
+        assertTrue(downloadedUrls.any { it.endsWith("/downloads/spigot") })
+        assertEquals(
+            "auth-type: floodgate\nremote:\n  auth-type: keep\n",
+            File(root, "plugins/Geyser-Spigot/config.yml").readText(),
+        )
+        assertTrue(File(root, "server.properties").readText().contains("enforce-secure-profile=false"))
+
+        val before = downloadedUrls.size
+        val second = manager.applyGeyser(root, "java_paper", "1.21.1", enabled = true)
+        assertTrue(second.message, second.success)
+        assertTrue(second.message.contains("already installed"))
+        assertEquals(before, downloadedUrls.size)
+
+        File(root, "plugins/other-plugin.jar").writeText("keep")
+        File(root, "mods").mkdirs()
+        File(root, "mods/geyser-fabric.jar").writeText("remove")
+        File(root, "mods/floodgate-fabric.jar").writeText("remove")
+        File(root, "mods/other-mod.jar").writeText("keep")
+
+        val removed = manager.applyGeyser(root, "java_paper", "1.21.1", enabled = false)
+        assertTrue(removed.success)
+        assertFalse(File(root, "plugins/Geyser-Spigot.jar").exists())
+        assertFalse(File(root, "plugins/floodgate-spigot.jar").exists())
+        assertFalse(File(root, "plugins/ViaVersion.jar").exists())
+        assertFalse(File(root, "mods/geyser-fabric.jar").exists())
+        assertFalse(File(root, "mods/floodgate-fabric.jar").exists())
+        assertTrue(File(root, "plugins/other-plugin.jar").isFile)
+        assertTrue(File(root, "mods/other-mod.jar").isFile)
+        assertFalse(AddonFileSupport.isGeyserInstalled(root))
+    }
+
+    @Test
+    fun managerRollsBackPartialGeyserInstallWhenFloodgateDownloadFails() {
+        val root = temp.newFolder("geyser-partial")
+        val transport = FakeTransport(
+            mapOf(
+                "geyser" to versionBody("Geyser-Spigot.jar", "https://cdn/geyser"),
+            ),
+        )
+        val manager = ServerAddonManager(ModrinthAddonResolver(transport)) { url, target ->
+            if (url.endsWith("/downloads/spigot")) {
+                false
+            } else {
+                target.writeText("geyser-bytes")
+                true
+            }
+        }
+        val result = manager.applyGeyser(root, "java_paper", "1.21.1", enabled = true)
+        assertFalse(result.success)
+        assertTrue(result.message.contains("Floodgate"))
+        assertTrue(result.message.contains("partial"))
+        assertFalse(File(root, "plugins/Geyser-Spigot.jar").exists())
+        assertTrue(AddonFileSupport.geyserStackJars(root).isEmpty())
+    }
+
+    @Test
+    fun managerRejectsGeyserOnUnsupportedEngineAndMissingVersion() {
+        val manager = ServerAddonManager(ModrinthAddonResolver(FakeTransport(emptyMap()))) { _, target ->
+            target.writeText("x")
+            true
+        }
+        val root = temp.newFolder("geyser-unsupported")
+        val unsupported = manager.applyGeyser(root, "java_vanilla", "1.21.1", enabled = true)
+        assertFalse(unsupported.success)
+        assertEquals(ServerAddonSupport.GEYSER_UNSUPPORTED_MESSAGE, unsupported.message)
+        val missingVersion = manager.applyGeyser(root, "java_paper", null, enabled = true)
+        assertFalse(missingVersion.success)
+        assertTrue(missingVersion.message.contains("version"))
+        assertTrue(AddonFileSupport.geyserStackJars(root).isEmpty())
+    }
+
     private fun sha512Of(text: String): String =
         MessageDigest.getInstance("SHA-512").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
 }

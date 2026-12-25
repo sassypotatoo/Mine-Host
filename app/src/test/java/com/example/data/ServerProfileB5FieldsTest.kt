@@ -111,6 +111,23 @@ class ServerProfileB5FieldsTest {
     }
 
     @Test
+    fun creationDraftGeyserEnabledPersistsIntoProfile() = runTest {
+        val repository = newRepository()
+        repository.loadProfiles()
+        val profile = repository.createProfile(
+            fullDraft("Geyser").copy(engineId = "java_paper", geyserEnabled = true)
+        ).getOrThrow()
+
+        assertEquals(true, profile.geyserEnabled)
+
+        val reloaded = newRepository()
+        reloaded.loadProfiles()
+        val restored = reloaded.profiles.value.first { it.id == profile.id }
+        assertEquals(true, restored.geyserEnabled)
+        assertEquals(ServerEdition.JAVA, restored.edition)
+    }
+
+    @Test
     fun creationDraftGamemodeTypePersistsIntoProfile() = runTest {
         val repository = newRepository()
         repository.loadProfiles()

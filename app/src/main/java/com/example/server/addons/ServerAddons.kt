@@ -29,12 +29,14 @@ enum class AddonPlatform(
     val engineId: String,
     val modrinthLoaders: List<String>,
     val targetFolder: String,
+    /** Anvil `Y1/e1.c`: Geyser/Floodgate resolve with `spigot` on plugin servers and `fabric` on Fabric. */
+    val geyserLoaders: List<String>,
 ) {
     /** Anvil `y1/E.PAPER`: loaders `paper`, `spigot`, `bukkit`; plugins folder. */
-    PAPER("java_paper", listOf("paper", "spigot", "bukkit"), "plugins"),
+    PAPER("java_paper", listOf("paper", "spigot", "bukkit"), "plugins", listOf("spigot")),
 
     /** Anvil `y1/E.FABRIC`: loader `fabric`; mods folder. */
-    FABRIC("java_fabric", listOf("fabric"), "mods"),
+    FABRIC("java_fabric", listOf("fabric"), "mods", listOf("fabric")),
 }
 
 data class SkinsRestorerAddon(
@@ -46,6 +48,7 @@ data class SkinsRestorerAddon(
 
 object ServerAddonSupport {
     const val MAP_UNSUPPORTED_MESSAGE = "Not available for this loader or version"
+    const val GEYSER_UNSUPPORTED_MESSAGE = "Bedrock crossplay is not available for this server type"
 
     private val mapPlatforms = setOf(AddonPlatform.PAPER, AddonPlatform.FABRIC)
 
@@ -55,6 +58,13 @@ object ServerAddonSupport {
     /** Anvil `Y1/J5.a` set includes Paper and Fabric among the loaders available in MineHost. */
     fun mapPlatform(engineId: String?): AddonPlatform? =
         platformForEngine(engineId)?.takeIf { it in mapPlatforms }
+
+    /**
+     * Anvil `Y1/e1.c`: Geyser supports plugin-family servers and Fabric. MineHost's
+     * available Java engines map to Paper (plugins) and Fabric (mods); Vanilla has no
+     * supported loader and is rejected.
+     */
+    fun geyserPlatform(engineId: String?): AddonPlatform? = platformForEngine(engineId)
 
     /** Anvil `Y1/H5.e` + `Y1/G5`: Bukkit-family servers use SkinsRestorer, Fabric uses Skin Restorer. */
     fun skinsAddon(engineId: String?): SkinsRestorerAddon? = when (platformForEngine(engineId)) {
@@ -80,6 +90,7 @@ object MapViewerAddress {
 object AddonFileSupport {
     private val scannedFolders = listOf("plugins", "mods")
     private val skinsIds = listOf("skinsrestorer", "skinrestorer")
+    private val geyserStackIds = listOf("geyser", "floodgate", "viaversion")
 
     fun jars(serverRoot: File): List<File> =
         scannedFolders
@@ -96,13 +107,24 @@ object AddonFileSupport {
             skinsIds.any { lower.contains(it) }
         }
 
+    fun geyserStackJars(serverRoot: File): List<File> =
+        jars(serverRoot).filter { file ->
+            val lower = file.name.lowercase()
+            geyserStackIds.any { lower.contains(it) }
+        }
+
     fun removeMapJars(serverRoot: File): Int = delete(mapJars(serverRoot))
 
     fun removeSkinsRestorerJars(serverRoot: File): Int = delete(skinsRestorerJars(serverRoot))
 
+    fun removeGeyserStackJars(serverRoot: File): Int = delete(geyserStackJars(serverRoot))
+
     fun isMapInstalled(serverRoot: File): Boolean = mapJars(serverRoot).isNotEmpty()
 
     fun isSkinsRestorerInstalled(serverRoot: File): Boolean = skinsRestorerJars(serverRoot).isNotEmpty()
+
+    fun isGeyserInstalled(serverRoot: File): Boolean =
+        geyserStackJars(serverRoot).any { it.name.contains("geyser", ignoreCase = true) }
 
     private fun delete(files: List<File>): Int =
         files.count { file -> runCatching { file.delete() }.getOrDefault(false) }
@@ -139,19 +161,51 @@ class OkHttpModrinthTransport(
 class ModrinthAddonResolver(
     private val transport: ModrinthTransport,
 ) {
-    fun resolveFile(projectId: String, mcVersion: String, loaders: List<String>): ModrinthFile? {
-        if (projectId.isBlank() || mcVersion.isBlank() || loaders.isEmpty()) return null
+    fun resolveFile(projectId: String, mcVersion: String?, loaders: List<String>): ModrinthFile? {
+        if (projectId.isBlank() || loaders.isEmpty()) return null
+        if (mcVersion != null && mcVersion.isBlank()) return null
         val body = transport.get(versionListUrl(projectId, mcVersion, loaders)) ?: return null
         return parseFirstVersionFile(body)
     }
 
-    internal fun versionListUrl(projectId: String, mcVersion: String, loaders: List<String>): String {
+    /** Anvil `u6/f.l`: latest loader-filtered Geyser version's supported game versions. */
+    fun supportedGameVersions(projectId: String, loaders: List<String>): List<String>? {
+        if (projectId.isBlank() || loaders.isEmpty()) return null
+        val body = transport.get(latestVersionUrl(projectId, loaders)) ?: return null
+        return parseFirstVersionGameVersions(body)
+    }
+
+    internal fun versionListUrl(projectId: String, mcVersion: String?, loaders: List<String>): String {
         val loadersJson = loaders.joinToString(separator = ",", prefix = "[", postfix = "]") { "\"$it\"" }
         val encodedLoaders = URLEncoder.encode(loadersJson, "UTF-8")
-        val encodedGameVersions = URLEncoder.encode("[\"$mcVersion\"]", "UTF-8")
+        val gameVersions = if (mcVersion == null) {
+            ""
+        } else {
+            val encodedGameVersions = URLEncoder.encode("[\"$mcVersion\"]", "UTF-8")
+            "game_versions=$encodedGameVersions&"
+        }
         return "https://api.modrinth.com/v2/project/$projectId/version" +
-            "?game_versions=$encodedGameVersions&loaders=$encodedLoaders"
+            "?${gameVersions}loaders=$encodedLoaders"
     }
+
+    internal fun latestVersionUrl(projectId: String, loaders: List<String>): String {
+        val loadersJson = loaders.joinToString(separator = ",", prefix = "[", postfix = "]") { "\"$it\"" }
+        val encodedLoaders = URLEncoder.encode(loadersJson, "UTF-8")
+        return "https://api.modrinth.com/v2/project/$projectId/version" +
+            "?loaders=$encodedLoaders&limit=1"
+    }
+
+    internal fun parseFirstVersionGameVersions(body: String): List<String>? = runCatching {
+        val versions = JSONArray(body)
+        if (versions.length() == 0) return@runCatching null
+        val array = versions.getJSONObject(0).optJSONArray("game_versions") ?: return@runCatching null
+        buildList {
+            for (index in 0 until array.length()) {
+                val value = array.optString(index)
+                if (value.isNotBlank()) add(value)
+            }
+        }
+    }.getOrNull()
 
     internal fun parseFirstVersionFile(body: String): ModrinthFile? = runCatching {
         val versions = JSONArray(body)
@@ -248,6 +302,93 @@ object ServerAddonResolver {
             ),
         )
     }
+
+    private const val FLOODGATE_SPIGOT_URL =
+        "https://download.geysermc.org/v2/projects/floodgate/versions/latest/builds/latest/downloads/spigot"
+
+    /**
+     * Anvil `Y1/e1.a/b/g`: Geyser + required Floodgate, plus ViaVersion on plugin servers
+     * and Fabric API on Fabric when each optional dependency resolves. A Geyser/Floodgate
+     * failure returns no download list rather than a partial crossplay stack.
+     */
+    fun geyserDownloads(
+        engineId: String?,
+        mcVersion: String?,
+        resolver: ModrinthAddonResolver,
+    ): AddonResolution {
+        val platform = ServerAddonSupport.geyserPlatform(engineId)
+            ?: return AddonResolution.Unsupported(ServerAddonSupport.GEYSER_UNSUPPORTED_MESSAGE)
+        val version = mcVersion?.takeIf { it.isNotBlank() }
+            ?: return AddonResolution.Failed("Minecraft version is required to install Geyser")
+        val geyser = resolver.resolveFile("geyser", version, platform.geyserLoaders)
+        if (geyser == null) {
+            val supported = resolver.supportedGameVersions("geyser", platform.geyserLoaders)
+            if (!supported.isNullOrEmpty() && version !in supported) {
+                return AddonResolution.Unsupported(
+                    "Geyser does not support Minecraft $version yet (supported: ${supported.sorted().joinToString(", ")})",
+                )
+            }
+            return AddonResolution.Failed("Could not resolve Geyser from Modrinth for Minecraft $version")
+        }
+        val downloads = mutableListOf(
+            AddonDownload(
+                projectId = "geyser",
+                name = "Geyser",
+                fileName = geyser.fileName,
+                url = geyser.url,
+                sha512 = geyser.sha512,
+                targetFolder = platform.targetFolder,
+            ),
+        )
+        val floodgate = if (platform.targetFolder == "plugins") {
+            AddonDownload(
+                projectId = "floodgate",
+                name = "Floodgate",
+                fileName = "floodgate-spigot.jar",
+                url = FLOODGATE_SPIGOT_URL,
+                sha512 = null,
+                targetFolder = "plugins",
+            )
+        } else {
+            val file = resolver.resolveFile("floodgate", version, platform.geyserLoaders)
+                ?: resolver.resolveFile("floodgate", null, platform.geyserLoaders)
+                ?: return AddonResolution.Failed("Could not resolve Floodgate from Modrinth for Minecraft $version")
+            AddonDownload(
+                projectId = "floodgate",
+                name = "Floodgate",
+                fileName = file.fileName,
+                url = file.url,
+                sha512 = file.sha512,
+                targetFolder = platform.targetFolder,
+            )
+        }
+        downloads += floodgate
+        if (platform.targetFolder == "plugins") {
+            resolver.resolveFile("viaversion", version, listOf("paper", "folia"))?.let { viaVersion ->
+                downloads += AddonDownload(
+                    projectId = "viaversion",
+                    name = "ViaVersion",
+                    fileName = viaVersion.fileName,
+                    url = viaVersion.url,
+                    sha512 = viaVersion.sha512,
+                    targetFolder = "plugins",
+                )
+            }
+        }
+        if (platform == AddonPlatform.FABRIC) {
+            resolver.resolveFile("fabric-api", version, listOf("fabric"))?.let { fabricApi ->
+                downloads += AddonDownload(
+                    projectId = "fabric-api",
+                    name = "Fabric API",
+                    fileName = fabricApi.fileName,
+                    url = fabricApi.url,
+                    sha512 = fabricApi.sha512,
+                    targetFolder = "mods",
+                )
+            }
+        }
+        return AddonResolution.Resolved(downloads)
+    }
 }
 
 fun interface AddonDownloader {
@@ -312,6 +453,58 @@ class ServerAddonManager(
             is AddonResolution.Unsupported -> AddonApplyResult(false, resolution.message)
             is AddonResolution.Failed -> AddonApplyResult(false, resolution.message)
             is AddonResolution.Resolved -> installAll(serverRoot, resolution.downloads, "Player skins addon")
+        }
+    }
+
+    /**
+     * Anvil `Y1/e1.a/e`: installs Geyser/Floodgate (+ optional ViaVersion/Fabric API) and
+     * removes every Geyser-family jar from `plugins` and `mods` when disabled. If a Geyser
+     * config already exists, its Floodgate auth settings are applied immediately.
+     */
+    fun applyGeyser(serverRoot: File, engineId: String?, mcVersion: String?, enabled: Boolean): AddonApplyResult {
+        if (!enabled) {
+            val removed = AddonFileSupport.removeGeyserStackJars(serverRoot)
+            return AddonApplyResult(
+                success = true,
+                message = if (removed > 0) "Geyser crossplay addon removed" else "No Geyser addon files to remove",
+            )
+        }
+        return when (val resolution = ServerAddonResolver.geyserDownloads(engineId, mcVersion, resolver)) {
+            is AddonResolution.Unsupported -> AddonApplyResult(false, resolution.message)
+            is AddonResolution.Failed -> AddonApplyResult(false, resolution.message)
+            is AddonResolution.Resolved -> {
+                val install = installAll(serverRoot, resolution.downloads, "Geyser crossplay addon")
+                if (!install.success) {
+                    // Geyser and Floodgate are a required pair: do not leave newly downloaded
+                    // files behind when a later required/optional download fails.
+                    val folderByName = resolution.downloads.associate { it.fileName to it.targetFolder }
+                    val rolledBack = install.installed.count { name ->
+                        val folder = folderByName[name]
+                        if (folder == null) {
+                            false
+                        } else {
+                            val file = File(File(serverRoot, folder), name)
+                            file.isFile && runCatching { file.delete() }.getOrDefault(false)
+                        }
+                    }
+                    if (rolledBack > 0) {
+                        install.copy(message = install.message + "; removed $rolledBack partial Geyser addon file(s)")
+                    } else {
+                        install
+                    }
+                } else {
+                    val config = runCatching { GeyserConfigSupport.configureFloodgateAuth(serverRoot) }.getOrNull()
+                    val suffix = when {
+                        config == null -> ""
+                        config.warning != null -> "; ${config.warning}"
+                        config.configChanged -> "; Floodgate auth enabled in Geyser config"
+                        config.configFound && config.serverPropertiesChanged ->
+                            "; enforce-secure-profile=false written to server.properties"
+                        else -> ""
+                    }
+                    install.copy(message = install.message + suffix)
+                }
+            }
         }
     }
 

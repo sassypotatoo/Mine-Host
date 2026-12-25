@@ -128,6 +128,7 @@ class ServerProfileRepository(
                 performanceMode = draft.performanceMode,
                 mapEnabled = draft.mapEnabled,
                 skinsRestorerEnabled = draft.skinsRestorerEnabled,
+                geyserEnabled = draft.geyserEnabled,
                 iconSeed = draft.iconSeed,
             )
 

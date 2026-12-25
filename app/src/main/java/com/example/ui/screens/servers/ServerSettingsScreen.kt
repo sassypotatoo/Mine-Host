@@ -90,24 +90,32 @@ fun ServerSettingsScreen(viewModel: MainViewModel, serverId: String) {
     val isJavaEdition = profile?.edition == ServerEdition.JAVA
     val mapSupported = ServerAddonSupport.mapPlatform(profile?.engineId) != null
     val skinsAddon = ServerAddonSupport.skinsAddon(profile?.engineId)
+    val geyserSupported = ServerAddonSupport.geyserPlatform(profile?.engineId) != null
     val status = runtimeStates[serverId]?.status ?: ServerStatus.STOPPED
     val canEdit = status == ServerStatus.STOPPED || status == ServerStatus.FAILED || status == ServerStatus.CRASHED
     LaunchedEffect(serverId) { viewModel.selectServer(serverId) }
     var draft by remember(saved) { mutableStateOf(saved) }
     var mapInstalled by remember(profile?.serverDirectory) { mutableStateOf(false) }
     var skinsInstalled by remember(profile?.serverDirectory) { mutableStateOf(false) }
+    var geyserInstalled by remember(profile?.serverDirectory) { mutableStateOf(false) }
     LaunchedEffect(profile?.serverDirectory) {
         val dir = profile?.serverDirectory
         if (dir.isNullOrBlank()) {
             mapInstalled = false
             skinsInstalled = false
+            geyserInstalled = false
         } else {
             val root = File(dir)
             val result = withContext(Dispatchers.IO) {
-                AddonFileSupport.isMapInstalled(root) to AddonFileSupport.isSkinsRestorerInstalled(root)
+                Triple(
+                    AddonFileSupport.isMapInstalled(root),
+                    AddonFileSupport.isSkinsRestorerInstalled(root),
+                    AddonFileSupport.isGeyserInstalled(root),
+                )
             }
             mapInstalled = result.first
             skinsInstalled = result.second
+            geyserInstalled = result.third
         }
     }
 
@@ -336,6 +344,30 @@ fun ServerSettingsScreen(viewModel: MainViewModel, serverId: String) {
                             modifier = Modifier.padding(bottom = 8.dp)
                         )
                     }
+                    HorizontalDivider(color = MineHostDivider)
+                    SwitchRow(
+                        title = "Bedrock crossplay",
+                        subtitle = "Let Bedrock Edition players join via Geyser",
+                        icon = Icons.Outlined.Public,
+                        checked = draft.geyserEnabled && geyserSupported,
+                        onChecked = { if (geyserSupported) draft = draft.copy(geyserEnabled = it) }
+                    )
+                    Text(
+                        text = when {
+                            !geyserSupported -> ServerAddonSupport.GEYSER_UNSUPPORTED_MESSAGE
+                            draft.geyserEnabled && geyserInstalled ->
+                                "Geyser and Floodgate are installed. Bedrock players connect on the Java port."
+                            draft.geyserEnabled ->
+                                "Adds Geyser and Floodgate (+ ViaVersion on Paper or Fabric API on Fabric when available) when saved."
+                            geyserInstalled ->
+                                "Geyser files are present. Turning crossplay off and saving removes Geyser, Floodgate and ViaVersion jars."
+                            else ->
+                                "Adds Geyser and Floodgate (+ ViaVersion on Paper or Fabric API on Fabric when available) when saved."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MineHostTextSecondary,
+                        modifier = Modifier.padding(bottom = 8.dp)
+                    )
                 }
             }
         }

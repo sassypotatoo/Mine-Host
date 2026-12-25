@@ -726,9 +726,11 @@ class CreateServerWizardViewModel(application: Application) : AndroidViewModel(a
             optimizedConfig = currentDraft.optimizedConfig && isJava,
             // Performance mode tunes Java JVM launch flags (Anvil JarServerService parity).
             performanceMode = currentDraft.performanceMode && isJava,
-            // Live world map and player skins addons are Java-only (Anvil Y1/J5, Y1/H5).
+            // Live world map, player skins and Geyser addons are Java-only (Anvil Y1/J5, Y1/H5, Y1/e1).
             mapEnabled = currentDraft.mapEnabled && isJava,
             skinsRestorerEnabled = currentDraft.skinsRestorerEnabled && isJava,
+            geyserEnabled = currentDraft.geyserEnabled && isJava &&
+                com.example.server.addons.ServerAddonSupport.geyserPlatform(engineId) != null,
         )
         mainViewModel.createServer(
             draft = creationDraft,

@@ -261,6 +261,29 @@ fun PerformanceStep(
                         fontSize = 11.sp
                     )
                 }
+                val geyserSupported = ServerAddonSupport.geyserPlatform(engineId) != null
+                SwitchRow(
+                    icon = Icons.Outlined.Public,
+                    title = "Bedrock crossplay",
+                    description = "Let Bedrock Edition players join via Geyser",
+                    checked = draft.geyserEnabled && geyserSupported,
+                    onCheckedChange = { if (geyserSupported) onDraftUpdate(draft.copy(geyserEnabled = it)) }
+                )
+                if (!geyserSupported) {
+                    Text(
+                        ServerAddonSupport.GEYSER_UNSUPPORTED_MESSAGE,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = WizardTheme.SecondaryText,
+                        fontSize = 11.sp
+                    )
+                } else if (draft.geyserEnabled) {
+                    Text(
+                        "Installs Geyser and Floodgate. Adds ViaVersion on Paper or Fabric API on Fabric when available.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = WizardTheme.SecondaryText,
+                        fontSize = 11.sp
+                    )
+                }
             }
         }
 

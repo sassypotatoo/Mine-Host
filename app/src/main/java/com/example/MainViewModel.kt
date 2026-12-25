@@ -23,6 +23,8 @@ import com.example.server.canStart
 import com.example.server.isBlocking
 import com.example.server.engine.TerminationCause
 import com.example.server.logs.ServerLogManager
+import com.example.server.addons.AddonFileSupport
+import com.example.server.addons.GeyserConfigSupport
 import com.example.server.addons.OkHttpAddonDownloader
 import com.example.server.addons.OkHttpModrinthTransport
 import com.example.server.addons.ModrinthAddonResolver
@@ -156,6 +158,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val preflightStopRequested = ConcurrentHashMap.newKeySet<String>()
     private val activePregenOrchestrators = ConcurrentHashMap<String, ChunkyPregenOrchestrator>()
     private val activeBentoOrchestrators = ConcurrentHashMap<String, BentoboxSetupOrchestrator>()
+    private val geyserConfigSessions = ConcurrentHashMap<String, String>()
     private val setupController: ServerSetupController by lazy { ServerManagerSetupController(serverManager) }
 
     private val _status = MutableStateFlow(ServerStatus.STOPPED)
@@ -960,6 +963,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         maxPlayers = profile.maxPlayers,
                         mapEnabled = profile.mapEnabled == true,
                         skinsRestorerEnabled = profile.skinsRestorerEnabled == true,
+                        geyserEnabled = profile.geyserEnabled == true,
                         joinNotifications = profile.joinNotifications == true,
                         joinRequests = profile.joinRequests != false,
                         autoBackupOnStop = profile.autoBackupOnStop == true,
@@ -978,7 +982,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         }
                     }
 
-                    // 5c. Apply the optional Java addons (Anvil F27 live world map / F28 player skins).
+                    // 5c. Apply the optional Java addons (Anvil F26 Geyser, F27 live world map, F28 player skins).
                     // A download or resolution failure is reported honestly and must not lose the profile.
                     val addonWarnings = mutableListOf<String>()
                     val addonRoot = File(profile.serverDirectory)
@@ -994,6 +998,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             serverAddonManager.applySkins(addonRoot, profile.engineId, addonMcVersion, enabled = true)
                         }
                         if (!skinsResult.success) addonWarnings += skinsResult.message
+                    }
+                    if (profile.geyserEnabled == true) {
+                        val geyserResult = withContext(Dispatchers.IO) {
+                            serverAddonManager.applyGeyser(addonRoot, profile.engineId, addonMcVersion, enabled = true)
+                        }
+                        if (!geyserResult.success) {
+                            addonWarnings += geyserResult.message
+                            // Do not leave the profile claiming crossplay is enabled when installation failed.
+                            profileRepository.updateProfile(profile.id, ServerProfileChanges(geyserEnabled = false))
+                        }
                     }
 
                     // 6. Write the first-join welcome datapack when the user kept it enabled.
@@ -1619,6 +1633,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 performanceMode = profile.performanceMode == true,
                 mapEnabled = profile.mapEnabled == true,
                 skinsRestorerEnabled = profile.skinsRestorerEnabled == true,
+                geyserEnabled = profile.geyserEnabled == true,
                 joinNotifications = profile.joinNotifications == true,
                 joinRequests = profile.joinRequests != false,
                 autoBackupOnStop = profile.autoBackupOnStop == true,
@@ -2332,10 +2347,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
         viewModelScope.launch {
             beginOperation()
-            // Apply addon changes (Anvil F27/F28) before saving the profile so a failed
+            // Apply addon changes (Anvil F26/F27/F28) before saving the profile so a failed
             // Modrinth resolution doesn't leave the toggle claiming an addon is installed.
             val addonRoot = File(profile.serverDirectory)
             val addonMcVersion = profile.minecraftVersion?.takeIf { it.isNotBlank() } ?: profile.bedrockVersion
+            if (safe.geyserEnabled != (profile.geyserEnabled == true)) {
+                val outcome = withContext(Dispatchers.IO) {
+                    serverAddonManager.applyGeyser(addonRoot, profile.engineId, addonMcVersion, safe.geyserEnabled)
+                }
+                if (!outcome.success) {
+                    endOperation()
+                    showMessage(outcome.message)
+                    return@launch
+                }
+            }
             if (safe.mapEnabled != (profile.mapEnabled == true)) {
                 val outcome = withContext(Dispatchers.IO) {
                     serverAddonManager.applyMap(addonRoot, profile.engineId, addonMcVersion, safe.mapEnabled)
@@ -2375,6 +2400,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     performanceMode = safe.performanceMode,
                     mapEnabled = safe.mapEnabled,
                     skinsRestorerEnabled = safe.skinsRestorerEnabled,
+                    geyserEnabled = safe.geyserEnabled,
                     joinNotifications = safe.joinNotifications,
                     joinRequests = safe.joinRequests,
                     autoBackupOnStop = safe.autoBackupOnStop,
@@ -3077,6 +3103,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             processAlive = snapshot.processAlive
         )
         _runtimeStates.update { it + (event.serverId to updated) }
+        if (authoritativeStatus == ServerStatus.ONLINE) {
+            scheduleGeyserFloodgateConfig(event.serverId, event.sessionId)
+        } else if (authoritativeStatus.canStart()) {
+            geyserConfigSessions.remove(event.serverId, event.sessionId)
+        }
 
         if (_selectedServerId.value == event.serverId) {
             _activeRuntime.value = updated
@@ -3092,6 +3123,45 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 previous?.status ?: ServerStatus.STOPPED,
                 authoritativeStatus
             )
+        }
+    }
+
+    /**
+     * F26 / Anvil `Q1/z`: once a Java server with Geyser enabled reaches ONLINE, wait for
+     * Geyser to generate its config, apply Floodgate auth, and reload Geyser if the file
+     * changed. Runs once per runtime session and never blocks server startup.
+     */
+    private fun scheduleGeyserFloodgateConfig(serverId: String, sessionId: String) {
+        val profile = profiles.value.firstOrNull { it.id == serverId } ?: return
+        if (profile.edition != ServerEdition.JAVA || profile.geyserEnabled != true) return
+        if (geyserConfigSessions.putIfAbsent(serverId, sessionId) != null) return
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val serverRoot = File(profile.serverDirectory)
+                if (!AddonFileSupport.isGeyserInstalled(serverRoot)) return@launch
+                repeat(20) {
+                    if (geyserConfigSessions[serverId] != sessionId) return@launch
+                    val snapshot = serverManager.getRuntimeSnapshot(serverId)
+                    if (snapshot.sessionId != sessionId || snapshot.status != ServerStatus.ONLINE) return@launch
+                    val result = runCatching {
+                        GeyserConfigSupport.configureFloodgateAuth(serverRoot)
+                    }.getOrNull()
+                    if (result?.configFound == true) {
+                        if (result.configChanged || result.serverPropertiesChanged) {
+                            delay(500)
+                            if (geyserConfigSessions[serverId] == sessionId &&
+                                serverManager.getRuntimeSnapshot(serverId).status == ServerStatus.ONLINE
+                            ) {
+                                serverManager.sendCommand(serverId, "geyser reload")
+                            }
+                        }
+                        return@launch
+                    }
+                    delay(500)
+                }
+            } finally {
+                geyserConfigSessions.remove(serverId, sessionId)
+            }
         }
     }
 
