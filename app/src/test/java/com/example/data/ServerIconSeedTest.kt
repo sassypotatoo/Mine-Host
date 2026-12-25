@@ -20,7 +20,7 @@ class ServerIconSeedTest {
 
     @Test
     fun paletteIndexIsAlwaysInRange() {
-        assertEquals(0, ServerIconSeed.paletteIndex(-7, 5))
+        assertEquals(3, ServerIconSeed.paletteIndex(-7, 5))
         assertEquals(2, ServerIconSeed.paletteIndex(-3, 5))
         assertEquals(3, ServerIconSeed.paletteIndex(3, 5))
         assertEquals(0, ServerIconSeed.paletteIndex(Int.MIN_VALUE, 5))
