@@ -8,6 +8,7 @@ import android.os.Looper
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.*
+import com.example.notifications.AppForegroundState
 import com.example.notifications.FloodgateJoinCache
 import com.example.notifications.JoinNotificationBatcher
 import com.example.notifications.JoinRequestTracker
@@ -3334,6 +3335,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val runnable = Runnable {
             pendingJoinNotificationFlushes.remove(serverId)
             val batch = joinNotificationBatcher.flush(serverId) ?: return@Runnable
+            if (AppForegroundState.isInForeground(appContext)) return@Runnable
             notificationManager.notifyPlayerJoinedBatch(
                 serverId = batch.serverId,
                 serverName = batch.serverName,
