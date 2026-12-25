@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.*
+import com.example.notifications.JoinRequestTracker
 import com.example.notifications.MineHostNotificationManager
 import com.example.server.Downloader
 import com.example.server.FileInfo
@@ -138,8 +139,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val autoRestartAttempts = ConcurrentHashMap<String, Int>()
     private val manualStopRequested = ConcurrentHashMap.newKeySet<String>()
     private val autoBackupOnStopJobs = ConcurrentHashMap.newKeySet<String>()
-    private val joinRequestShownAt = ConcurrentHashMap<String, Long>()
-    private val JOIN_REQUEST_DEDUPE_MS = 30_000L
+    private val joinRequestTracker = JoinRequestTracker()
     private val preflightServerIds = ConcurrentHashMap.newKeySet<String>()
     private val preflightStopRequested = ConcurrentHashMap.newKeySet<String>()
     private val activePregenOrchestrators = ConcurrentHashMap<String, ChunkyPregenOrchestrator>()
@@ -3176,16 +3176,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             if (profile.joinRequests != false) {
                 EnginePlayerListParser.parseWhitelistRejection(line)?.let { player ->
-                    val key = "$serverId:${player.lowercase()}"
-                    val now = System.currentTimeMillis()
-                    val previous = joinRequestShownAt[key]
-                    if (previous == null || now - previous >= JOIN_REQUEST_DEDUPE_MS) {
-                        joinRequestShownAt[key] = now
+                    if (joinRequestTracker.shouldNotify(serverId, player)) {
                         notificationManager.notifyJoinRequest(
                             serverId = serverId,
                             serverName = profile.name,
                             playerName = player,
-                            serverOnline = serverManager.getStatus(serverId) == ServerStatus.ONLINE,
+                            offlineModeWarning = !profile.onlineMode,
                             settings = _notificationSettings.value,
                         )
                     }

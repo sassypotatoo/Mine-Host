@@ -23,9 +23,9 @@ class JoinRequestActionReceiver : BroadcastReceiver() {
         if (status == ServerStatus.ONLINE) {
             val argument = if (playerName.any(Char::isWhitespace)) "\"$playerName\"" else playerName
             application.serverManager.sendCommand(serverId, "whitelist add $argument")
+            NotificationManagerCompat.from(context)
+                .cancel(MineHostNotificationManager.joinRequestNotificationId(serverId, playerName))
         }
-        NotificationManagerCompat.from(context)
-            .cancel(MineHostNotificationManager.joinRequestNotificationId(serverId, playerName))
     }
 
     private fun safePlayerName(raw: String): String? {

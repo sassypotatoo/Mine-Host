@@ -52,7 +52,11 @@ class MineHostNotificationManager(private val context: Context) {
         )
     }
 
-    /** F40 / Anvil A-114: local notification when a player joins a server with the option on. */
+    /**
+     * F40 / Anvil A-114: local notification when a player joins a server with the option on.
+     * Anvil title = "<player> joined", body = server name. The notification ID is per-server
+     * because MineHost can run several servers at once (Anvil's fixed 8851 assumes one service).
+     */
     fun notifyPlayerJoined(
         serverName: String,
         playerName: String,
@@ -62,46 +66,45 @@ class MineHostNotificationManager(private val context: Context) {
         if (!settings.playerJoinAlerts) return NotificationResult.SkippedDisabled
         return post(
             id = joinNotificationId(serverId, playerName),
-            title = "Player joined",
-            message = "$playerName joined $serverName",
+            title = "$playerName joined",
+            message = serverName,
             settings = settings,
             critical = false,
+            channelId = PLAYER_ACTIVITY_CHANNEL,
         )
     }
 
     /**
-     * F41a / Anvil A-115: whitelist rejection notice with a one-tap Allow action while the
-     * server is online. Offline requests explain that the server must be started first.
+     * F41a / Anvil A-115: whitelist rejection notice with a one-tap Allow action. Like Anvil,
+     * the action is always shown; the receiver ignores it unless the runtime is live. The body
+     * uses Anvil's copy (server name · not on the whitelist) and warns only for offline-mode
+     * servers without a Floodgate UUID.
      */
     fun notifyJoinRequest(
         serverId: String,
         serverName: String,
         playerName: String,
-        serverOnline: Boolean,
+        offlineModeWarning: Boolean,
         settings: NotificationSettingsState,
     ): NotificationResult {
         if (!settings.joinRequestAlerts) return NotificationResult.SkippedDisabled
         val id = joinRequestNotificationId(serverId, playerName)
-        val actions = if (serverOnline) {
-            val intent = android.content.Intent(context, JoinRequestActionReceiver::class.java).apply {
-                action = JoinRequestActionReceiver.ACTION_ALLOW_JOIN_REQUEST
-                putExtra(JoinRequestActionReceiver.EXTRA_SERVER_ID, serverId)
-                putExtra(JoinRequestActionReceiver.EXTRA_PLAYER_NAME, playerName)
-            }
-            val pendingIntent = android.app.PendingIntent.getBroadcast(
-                context,
-                id,
-                intent,
-                android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT,
-            )
-            listOf(NotificationCompat.Action(0, "Allow", pendingIntent))
-        } else {
-            emptyList()
+        val intent = android.content.Intent(context, JoinRequestActionReceiver::class.java).apply {
+            action = JoinRequestActionReceiver.ACTION_ALLOW_JOIN_REQUEST
+            putExtra(JoinRequestActionReceiver.EXTRA_SERVER_ID, serverId)
+            putExtra(JoinRequestActionReceiver.EXTRA_PLAYER_NAME, playerName)
         }
-        val message = if (serverOnline) {
-            "$playerName · not on the whitelist for $serverName"
+        val pendingIntent = android.app.PendingIntent.getBroadcast(
+            context,
+            id,
+            intent,
+            android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val actions = listOf(NotificationCompat.Action(0, "Allow", pendingIntent))
+        val message = if (offlineModeWarning) {
+            "$serverName · not on the whitelist. Names aren't checked here, so only allow people you know."
         } else {
-            "$playerName · not on the whitelist. Start $serverName to allow them."
+            "$serverName · not on the whitelist"
         }
         return post(
             id = id,
@@ -110,6 +113,7 @@ class MineHostNotificationManager(private val context: Context) {
             settings = settings,
             critical = false,
             actions = actions,
+            channelId = JOIN_REQUESTS_CHANNEL,
         )
     }
 
@@ -131,6 +135,7 @@ class MineHostNotificationManager(private val context: Context) {
         settings: NotificationSettingsState,
         critical: Boolean,
         actions: List<NotificationCompat.Action> = emptyList(),
+        channelId: String = CHANNEL_ID,
     ): NotificationResult {
         if (!manager.areNotificationsEnabled()) return NotificationResult.SkippedPermissionDenied
         val quiet = settings.quietHoursEnabled && isQuietHours() && !critical
@@ -143,7 +148,7 @@ class MineHostNotificationManager(private val context: Context) {
             android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT
         )
 
-        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(if (critical) android.R.drawable.stat_notify_error else android.R.drawable.stat_notify_more)
             .setContentTitle(title)
             .setContentText(message)
@@ -180,6 +185,8 @@ class MineHostNotificationManager(private val context: Context) {
 
     companion object {
         const val CHANNEL_ID = "minehost_local_server_alerts"
+        const val PLAYER_ACTIVITY_CHANNEL = "player_activity_channel"
+        const val JOIN_REQUESTS_CHANNEL = "join_requests_channel"
         const val SERVER_ALERT_ID = 4101
         const val BACKUP_ALERT_ID = 4102
         const val NEW_BUILD_ALERT_ID = 4103
@@ -204,6 +211,26 @@ class MineHostNotificationManager(private val context: Context) {
                 enableVibration(true)
             }
             system.createNotificationChannel(channel)
+            system.createNotificationChannel(
+                NotificationChannel(
+                    PLAYER_ACTIVITY_CHANNEL,
+                    "Player activity",
+                    NotificationManager.IMPORTANCE_DEFAULT
+                ).apply {
+                    description = "When someone joins a server that has this turned on"
+                    setShowBadge(false)
+                }
+            )
+            system.createNotificationChannel(
+                NotificationChannel(
+                    JOIN_REQUESTS_CHANNEL,
+                    "Join requests",
+                    NotificationManager.IMPORTANCE_DEFAULT
+                ).apply {
+                    description = "When the whitelist turns someone away, allow them with one tap"
+                    setShowBadge(false)
+                }
+            )
         }
     }
 }
