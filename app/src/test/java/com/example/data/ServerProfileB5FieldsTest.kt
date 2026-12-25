@@ -111,6 +111,22 @@ class ServerProfileB5FieldsTest {
     }
 
     @Test
+    fun creationDraftGamemodeTypePersistsIntoProfile() = runTest {
+        val repository = newRepository()
+        repository.loadProfiles()
+        val profile = repository.createProfile(
+            fullDraft("Gamemode").copy(gamemodeType = "bskyblock")
+        ).getOrThrow()
+
+        assertEquals("bskyblock", profile.gamemodeType)
+
+        val reloaded = newRepository()
+        reloaded.loadProfiles()
+        val restored = reloaded.profiles.value.first { it.id == profile.id }
+        assertEquals("bskyblock", restored.gamemodeType)
+    }
+
+    @Test
     fun b5FieldsDefaultWhenAbsent() = runTest {
         val repository = newRepository()
         repository.loadProfiles()

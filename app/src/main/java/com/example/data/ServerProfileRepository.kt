@@ -123,6 +123,7 @@ class ServerProfileRepository(
                 minecraftEulaAccepted = draft.minecraftEulaAccepted,
                 motd = draft.motd,
                 iconStyle = draft.iconStyle,
+                gamemodeType = draft.gamemodeType,
             )
 
             val metadataResult = saveProfileMetadataLocked(profile)

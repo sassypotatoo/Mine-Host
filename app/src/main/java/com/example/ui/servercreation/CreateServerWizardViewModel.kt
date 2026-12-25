@@ -719,7 +719,9 @@ class CreateServerWizardViewModel(application: Application) : AndroidViewModel(a
             minecraftVersion = bedrockVersion,
             minecraftEulaAccepted = currentDraft.minecraftEulaAccepted,
             motd = buildMOTD(currentDraft),
-            installWelcomePack = currentDraft.installWelcomePack
+            installWelcomePack = currentDraft.installWelcomePack,
+            // BentoBox gamemode markers are a Java-edition concept; never persist them on Bedrock profiles.
+            gamemodeType = currentDraft.gamemodeType.takeIf { isJava }
         )
         mainViewModel.createServer(
             draft = creationDraft,

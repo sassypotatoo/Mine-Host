@@ -41,6 +41,8 @@ data class ServerCreationDraft(
     val iconStyle: String? = null,
     /** Write the generated first-join welcome datapack into the new world on create. */
     val installWelcomePack: Boolean = false,
+    /** Anvil BentoBox gamemode variant marker (e.g. bskyblock, aoneblock, acidisland, caveblock). */
+    val gamemodeType: String? = null,
 )
 
 data class ServerRuntimeEvent(

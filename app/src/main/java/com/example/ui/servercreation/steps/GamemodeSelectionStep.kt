@@ -183,7 +183,7 @@ enum class GamemodeType(
     val gradientRight: Color
 ) {
     ACID_ISLAND(
-        id = "acid_island",
+        id = "acidisland",
         label = "Acid Island",
         description = "A challenging skyblock with custom generators and limited resources.",
         icon = Icons.Outlined.Warning,
@@ -191,7 +191,7 @@ enum class GamemodeType(
         gradientRight = Color(0xFF64FFDA)
     ),
     ONE_BLOCK(
-        id = "oneblock",
+        id = "aoneblock",
         label = "OneBlock",
         description = "Start on a single block and expand your world one block at a time.",
         icon = Icons.Outlined.School,
@@ -199,7 +199,7 @@ enum class GamemodeType(
         gradientRight = Color(0xFFFF9100)
     ),
     SKY_BLOCK(
-        id = "skyblock",
+        id = "bskyblock",
         label = "SkyBlock",
         description = "Survive on a floating island in the sky with limited starting resources.",
         icon = Icons.Outlined.Public,
