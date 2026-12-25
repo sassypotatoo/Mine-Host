@@ -37,13 +37,13 @@ class ShareFileProviderTest {
 
     @Test
     fun providerIsRegisteredAndUnexported() {
-        val resolveInfo = context.packageManager.resolveContentProvider(
+        val providerInfo = context.packageManager.resolveContentProvider(
             ShareFileProvider.authority(context),
             0,
         )
-        assertNotNull(resolveInfo)
-        assertEquals(ShareFileProvider::class.java.name, resolveInfo!!.providerInfo.name)
-        assertFalse(resolveInfo.providerInfo.exported)
+        assertNotNull(providerInfo)
+        assertEquals(ShareFileProvider::class.java.name, providerInfo!!.name)
+        assertFalse(providerInfo.exported)
     }
 
     @Test
