@@ -420,8 +420,13 @@ class ServerManager(
             return failValidation(serverId, (portResult.reason ?: "${transport.name} port unavailable.") + suggestion)
         }
 
-        existing?.engine?.stopServer()
-        existing?.tunnelManager?.stopTunnel()
+        if (existing != null) {
+            // The old session must not remain command-addressable while a new
+            // runtime is being created, including if creation below fails.
+            commandRouter.detach(serverId, existing.sessionId)
+            existing.engine.stopServer()
+            existing.tunnelManager.stopTunnel()
+        }
 
         val logCallback: (String) -> Unit = { line ->
             if (runtimes[serverId]?.sessionId == sessionId) emitLog(serverId, sessionId, line)
@@ -538,6 +543,22 @@ class ServerManager(
         runtimes[serverId]?.engine?.stopServer()
     }
 
+    /**
+     * Stops only the exact runtime session. Stale callers cannot stop a newer
+     * session that replaced the one they observed.
+     */
+    fun stopServerForSession(serverId: String, sessionId: String): Boolean {
+        val handle = runtimes[serverId] ?: return false
+        if (handle.sessionId != sessionId) return false
+        return try {
+            handle.engine.stopServer()
+            true
+        } catch (error: Throwable) {
+            emitLog(serverId, sessionId, "[Console] Failed to stop server: ${error.message}")
+            false
+        }
+    }
+
     fun stopServer() {
         selectedProfile()?.id?.let(::stopServer)
     }
@@ -639,13 +660,25 @@ class ServerManager(
         return try { installer.installVerifiedBinary(source, expectedSha256) } finally { installer.close() }
     }
 
-    fun getServerDir(serverId: String): File {
+    /** Exact profile lookup for a server id; never invents a profile. */
+    fun findServerProfile(serverId: String): ServerProfile? =
+        profileRepositoryProvider?.invoke()?.firstOrNull { it.id == serverId }
+
+    /**
+     * Resolves the exact server directory for a live runtime or a known profile.
+     * Returns null when neither a runtime nor a profile exists, so callers that
+     * must not write to a guessed directory can fail explicitly.
+     */
+    fun resolveServerDirectory(serverId: String): File? {
         val runtimeDir = runtimes[serverId]?.engine?.serverDir
         if (runtimeDir != null) return runtimeDir
-        val profile = profileRepositoryProvider?.invoke()?.find { it.id == serverId }
-        return profile?.let { File(it.serverDirectory) }
-            ?: File(context.filesDir, "servers/$serverId")
+        return findServerProfile(serverId)
+            ?.takeIf { it.serverDirectory.isNotBlank() }
+            ?.let { File(it.serverDirectory) }
     }
+
+    fun getServerDir(serverId: String): File =
+        resolveServerDirectory(serverId) ?: File(context.filesDir, "servers/$serverId")
 
     fun getServerDir(): File {
         val selectedId = selectedProfile()?.id

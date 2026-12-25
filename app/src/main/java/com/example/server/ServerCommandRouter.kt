@@ -19,8 +19,12 @@ internal class ServerCommandRouter {
 
     fun send(serverId: String, command: String): Boolean {
         val current = owners[serverId] ?: return false
-        current.writer(command)
-        return true
+        return try {
+            current.writer(command)
+            true
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     fun sessionId(serverId: String): String? = owners[serverId]?.sessionId
