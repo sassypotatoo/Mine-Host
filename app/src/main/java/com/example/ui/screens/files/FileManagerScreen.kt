@@ -1,6 +1,8 @@
 package com.example.ui.screens.files
 
+import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -36,6 +38,7 @@ import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.NoteAdd
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.SettingsSuggest
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -61,10 +64,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.MainViewModel
+import com.example.files.ShareFileProvider
 import com.example.server.FileInfo
 import com.example.ui.components.EmptyState
 import com.example.ui.components.GlassCard
@@ -101,6 +106,7 @@ fun FileManagerScreen(viewModel: MainViewModel, serverId: String? = null) {
     val appSettings by viewModel.appSettings.collectAsState()
     val selectedServerId by viewModel.selectedServerId.collectAsState()
     val ownerId = serverId ?: selectedServerId
+    val context = LocalContext.current
 
     var query by remember { mutableStateOf("") }
     var createType by remember { mutableStateOf<CreateType?>(null) }
@@ -400,6 +406,34 @@ fun FileManagerScreen(viewModel: MainViewModel, serverId: String? = null) {
                         },
                         modifier = Modifier.fillMaxWidth(),
                         icon = Icons.Outlined.FolderOpen
+                    )
+                }
+                if (!file.isDirectory) {
+                    MineHostButton(
+                        text = "Share",
+                        onClick = {
+                            val targetId = ownerId
+                            val resolved = targetId?.let {
+                                viewModel.resolveServerFile(it, file.relativePath)
+                            }
+                            if (resolved == null) {
+                                Toast.makeText(context, "File is no longer available", Toast.LENGTH_SHORT).show()
+                            } else {
+                                runCatching { ShareFileProvider.createShareIntent(context, resolved) }
+                                    .onSuccess { intent ->
+                                        context.startActivity(
+                                            Intent.createChooser(intent, "Share ${file.name}")
+                                        )
+                                    }
+                                    .onFailure {
+                                        Toast.makeText(context, "Unable to share this file", Toast.LENGTH_SHORT).show()
+                                    }
+                            }
+                            selectedInfo = null
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        icon = Icons.Outlined.Share,
+                        outlined = true
                     )
                 }
                 MineHostButton(

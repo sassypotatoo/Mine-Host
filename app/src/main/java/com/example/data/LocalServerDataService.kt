@@ -43,6 +43,10 @@ class LocalServerDataService(
         }.getOrNull()
     }
 
+    /** Resolves an existing file strictly inside this server's root, or null. */
+    fun resolveExistingFile(relativePath: String): File? =
+        resolve(relativePath)?.takeIf { it.isFile }
+
     fun list(relativePath: String = ""): List<File> =
         resolve(relativePath)?.takeIf { it.isDirectory }?.listFiles()
             ?.sortedWith(compareBy<File>({ !it.isDirectory }, { it.name.lowercase() }))

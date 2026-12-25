@@ -1379,6 +1379,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         refreshFiles(id)
     }
 
+    /** Resolves a server file for outbound sharing without exposing arbitrary paths. */
+    fun resolveServerFile(serverId: String, relativePath: String): File? {
+        val profile = profileFor(serverId) ?: return null
+        val root = runCatching { File(profile.serverDirectory).canonicalFile }.getOrNull() ?: return null
+        val service = LocalServerDataService(
+            rootProvider = { root },
+            contextProvider = { appContext },
+            profileProvider = { profile },
+        )
+        return service.resolveExistingFile(relativePath)
+    }
+
     fun refreshFiles(serverId: String? = _selectedServerId.value) {
         val id = serverId ?: return
         val path = filePathByServer[id].orEmpty()
