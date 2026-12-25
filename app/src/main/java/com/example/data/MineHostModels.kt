@@ -140,7 +140,15 @@ data class ServerSettingsState(
     /** Anvil F27: install/maintain the squaremap live world map addon. */
     val mapEnabled: Boolean = false,
     /** Anvil F28: install/maintain the SkinsRestorer / Skin Restorer addon. */
-    val skinsRestorerEnabled: Boolean = false
+    val skinsRestorerEnabled: Boolean = false,
+    /** Anvil F40: notify when a player joins this server. */
+    val joinNotifications: Boolean = false,
+    /** Anvil F41a: one-tap whitelist allow for rejected joins (default follows Anvil's null=on). */
+    val joinRequests: Boolean = true,
+    /** Anvil F42: create a verified local backup when the server stops. */
+    val autoBackupOnStop: Boolean = false,
+    /** Anvil F43: number of automatic backups retained (default 5). */
+    val autoBackupKeep: Int = 5
 )
 
 data class PlayerSession(

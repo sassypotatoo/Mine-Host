@@ -44,6 +44,7 @@ import com.example.server.version.validationPolicy
 import com.example.server.updates.*
 import com.example.ai.*
 import com.example.backup.BackupManagerV2
+import com.example.backup.BackupRetention
 import com.example.server.datapack.DatapackInstaller
 import com.example.friends.*
 import com.example.files.FilePreviewOutcome
@@ -135,6 +136,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val autoRestartJobs = ConcurrentHashMap<String, Job>()
     private val autoRestartAttempts = ConcurrentHashMap<String, Int>()
     private val manualStopRequested = ConcurrentHashMap.newKeySet<String>()
+    private val autoBackupOnStopJobs = ConcurrentHashMap.newKeySet<String>()
     private val preflightServerIds = ConcurrentHashMap.newKeySet<String>()
     private val preflightStopRequested = ConcurrentHashMap.newKeySet<String>()
     private val activePregenOrchestrators = ConcurrentHashMap<String, ChunkyPregenOrchestrator>()
@@ -931,6 +933,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         maxPlayers = profile.maxPlayers,
                         mapEnabled = profile.mapEnabled == true,
                         skinsRestorerEnabled = profile.skinsRestorerEnabled == true,
+                        joinNotifications = profile.joinNotifications == true,
+                        joinRequests = profile.joinRequests != false,
+                        autoBackupOnStop = profile.autoBackupOnStop == true,
+                        autoBackupKeep = BackupRetention.effectiveKeep(profile.autoBackupKeep),
                     )
                     serverDataService.writeProperties(settings)
                     serverDataService.saveLocalServerProfile(settings, profile.engineId, profile.engineVersionId, profile.bedrockVersion, finalIconPath)
@@ -1586,6 +1592,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 performanceMode = profile.performanceMode == true,
                 mapEnabled = profile.mapEnabled == true,
                 skinsRestorerEnabled = profile.skinsRestorerEnabled == true,
+                joinNotifications = profile.joinNotifications == true,
+                joinRequests = profile.joinRequests != false,
+                autoBackupOnStop = profile.autoBackupOnStop == true,
+                autoBackupKeep = BackupRetention.effectiveKeep(profile.autoBackupKeep),
             )
             val files = toFileInfo(service.list(""), "")
             val plugins = service.listPlugins()
@@ -2189,6 +2199,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             port = settings.port.coerceIn(1024, 65535),
             memoryMb = settings.memoryMb.coerceIn(ServerProfile.MIN_MEMORY_MB, ServerProfile.MAX_MEMORY_MB),
             pregenRadius = settings.pregenRadius.coerceIn(100, 5000),
+            autoBackupKeep = settings.autoBackupKeep.coerceIn(1, 100),
         )
         viewModelScope.launch {
             beginOperation()
@@ -2235,6 +2246,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     performanceMode = safe.performanceMode,
                     mapEnabled = safe.mapEnabled,
                     skinsRestorerEnabled = safe.skinsRestorerEnabled,
+                    joinNotifications = safe.joinNotifications,
+                    joinRequests = safe.joinRequests,
+                    autoBackupOnStop = safe.autoBackupOnStop,
+                    autoBackupKeep = safe.autoBackupKeep.coerceIn(1, 100),
                 ),
             )
             val result = update.fold(
@@ -2916,6 +2931,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         val previous = _runtimeStates.value[event.serverId]
         val authoritativeStatus = snapshot.status
+        if (previous != null) {
+            maybeRunAutoBackupOnStop(event.serverId, previous.status, authoritativeStatus)
+        }
         val updated = snapshot.copy(
             serverId = event.serverId,
             sessionId = if (authoritativeStatus.canStart()) null else snapshot.sessionId ?: event.sessionId,
@@ -2939,6 +2957,75 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 previous?.status ?: ServerStatus.STOPPED,
                 authoritativeStatus
             )
+        }
+    }
+
+    /**
+     * F42 / Anvil A-116: when a server stops (manual stop, crash or failure) and the profile has
+     * `autoBackupOnStop`, snapshot the stopped server directory and apply F43 retention.
+     */
+    private fun maybeRunAutoBackupOnStop(serverId: String, previous: ServerStatus, newStatus: ServerStatus) {
+        if (serverId in preflightServerIds) return
+        val wasActive = previous == ServerStatus.ONLINE ||
+            previous == ServerStatus.STARTING ||
+            previous == ServerStatus.PREPARING ||
+            previous == ServerStatus.STOPPING ||
+            previous == ServerStatus.WORLD_PROVISIONALLY_LOADED
+        val nowStopped = newStatus == ServerStatus.STOPPED ||
+            newStatus == ServerStatus.CRASHED ||
+            newStatus == ServerStatus.FAILED
+        if (!wasActive || !nowStopped) return
+        val profile = profiles.value.firstOrNull { it.id == serverId } ?: return
+        if (profile.autoBackupOnStop != true) return
+        if (!autoBackupOnStopJobs.add(serverId)) return
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val root = File(profile.serverDirectory).canonicalFile
+                if (!root.isDirectory) return@launch
+                val result = BackupManagerV2(root).create(backupMetadata(profile), "auto-backup-on-stop")
+                if (result.success) {
+                    val retention = BackupRetention.pruneAutomaticBackups(
+                        root,
+                        BackupRetention.effectiveKeep(profile.autoBackupKeep),
+                    )
+                    withContext(Dispatchers.Main) {
+                        addActivity(
+                            "Backup created on stop",
+                            "${profile.name}: ${result.message}",
+                            ActivityType.SUCCESS,
+                            serverId,
+                        )
+                        if (!retention.success) {
+                            addActivity(
+                                "Backup retention warning",
+                                retention.message,
+                                ActivityType.WARNING,
+                                serverId,
+                            )
+                        }
+                    }
+                } else {
+                    withContext(Dispatchers.Main) {
+                        addActivity(
+                            "Backup on stop failed",
+                            "${profile.name}: ${result.message}",
+                            ActivityType.ERROR,
+                            serverId,
+                        )
+                    }
+                }
+            } catch (error: Throwable) {
+                withContext(Dispatchers.Main) {
+                    addActivity(
+                        "Backup on stop failed",
+                        "${profile.name}: ${error.message ?: "Unknown error"}",
+                        ActivityType.ERROR,
+                        serverId,
+                    )
+                }
+            } finally {
+                autoBackupOnStopJobs.remove(serverId)
+            }
         }
     }
 

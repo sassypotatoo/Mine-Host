@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.work.*
 import com.example.MineHostApplication
 import com.example.backup.BackupManagerV2
+import com.example.backup.BackupRetention
 import com.example.data.SchedulePolicy
 import com.example.data.nextDueMs
 import com.example.data.NotificationSettingsState
@@ -97,6 +98,8 @@ class ScheduledBackupWorker(
             if (result.success) {
                 // Persist the next due time after a successful backup.
                 uiPrefs.edit().putLong(key, policy.nextDueMs(System.currentTimeMillis())).apply()
+                // F43 / Anvil A-117: prune older automatic backups according to autoBackupKeep.
+                BackupRetention.pruneAutomaticBackups(root, BackupRetention.effectiveKeep(profile.autoBackupKeep))
                 MineHostNotificationManager(applicationContext)
                     .notifyBackupCompleted(result.message, notificationSettings)
             } else {

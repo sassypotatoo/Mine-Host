@@ -176,6 +176,22 @@ fun ServerSettingsScreen(viewModel: MainViewModel, serverId: String) {
                 )
                 HorizontalDivider(color = MineHostDivider)
                 SwitchRow(
+                    title = "Join notifications",
+                    subtitle = "Notify when a player joins this server",
+                    icon = Icons.Outlined.Group,
+                    checked = draft.joinNotifications,
+                    onChecked = { draft = draft.copy(joinNotifications = it) }
+                )
+                HorizontalDivider(color = MineHostDivider)
+                SwitchRow(
+                    title = "Join requests",
+                    subtitle = "Allow whitelist-rejected players with one tap",
+                    icon = Icons.Outlined.Shield,
+                    checked = draft.joinRequests,
+                    onChecked = { draft = draft.copy(joinRequests = it) }
+                )
+                HorizontalDivider(color = MineHostDivider)
+                SwitchRow(
                     title = "Auto-Restart",
                     subtitle = "Restart after unexpected process exit",
                     icon = Icons.Outlined.Refresh,
@@ -341,6 +357,25 @@ fun ServerSettingsScreen(viewModel: MainViewModel, serverId: String) {
                     checked = draft.autoBackup,
                     onChecked = { draft = draft.copy(autoBackup = it) }
                 )
+                HorizontalDivider(color = MineHostDivider)
+                AutomationRow(
+                    title = "Backup on Stop",
+                    subtitle = "Create a verified local backup whenever the server stops",
+                    icon = Icons.Outlined.Backup,
+                    checked = draft.autoBackupOnStop,
+                    onChecked = { draft = draft.copy(autoBackupOnStop = it) }
+                )
+                if (draft.autoBackup || draft.autoBackupOnStop) {
+                    HorizontalDivider(color = MineHostDivider)
+                    SliderRow(
+                        title = "Automatic Backup Retention",
+                        subtitle = "Keep the newest ${draft.autoBackupKeep} automatic backup(s)",
+                        icon = Icons.Outlined.Backup,
+                        value = draft.autoBackupKeep.toFloat(),
+                        range = 1f..20f,
+                        onValue = { draft = draft.copy(autoBackupKeep = it.toInt().coerceIn(1, 20)) }
+                    )
+                }
                 HorizontalDivider(color = MineHostDivider)
                 AutomationRow(
                     title = "Cleanup Entities",
