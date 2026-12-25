@@ -26,6 +26,7 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.Locale
 import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import com.example.server.template.TemplateRegistry
@@ -212,6 +213,213 @@ class LocalServerDataService(
         if (target.canonicalPath == root.canonicalPath) return OperationResult(false, "Cannot delete server root")
         val ok = if (target.isDirectory) target.deleteRecursively() else target.delete()
         return OperationResult(ok, if (ok) "Deleted ${target.name}" else "Unable to delete ${target.name}")
+    }
+
+    /** F56 / Anvil A-037: copy a file or folder into another folder inside the server root. */
+    fun copy(relativePath: String, destinationParent: String, overwrite: Boolean = false): OperationResult {
+        val source = resolve(relativePath) ?: return OperationResult(false, "Unsafe file path")
+        if (!source.exists()) return OperationResult(false, "File does not exist")
+        if (source.canonicalPath == root.canonicalPath) return OperationResult(false, "Cannot copy server root")
+        val parent = resolve(destinationParent) ?: return OperationResult(false, "Unsafe destination folder")
+        if (!parent.isDirectory) return OperationResult(false, "Destination folder does not exist")
+        val target = File(parent, source.name).canonicalFile
+        if (source.canonicalPath == target.path) return OperationResult(false, "Source and destination are the same")
+        if (source.isDirectory && target.path.startsWith(source.canonicalPath + File.separator)) {
+            return OperationResult(false, "Cannot copy a folder into itself")
+        }
+        if (target.exists() && !overwrite) return OperationResult(false, "Destination already exists: ${target.name}")
+        val staged = File(parent, ".${source.name}.${java.util.UUID.randomUUID()}.part")
+        return try {
+            copyTree(source, staged)
+            if (!replaceTarget(staged, target)) {
+                staged.deleteRecursively()
+                OperationResult(false, "Unable to copy ${source.name}")
+            } else {
+                OperationResult(true, "Copied ${source.name}")
+            }
+        } catch (error: Exception) {
+            staged.deleteRecursively()
+            OperationResult(false, error.message ?: "Copy failed")
+        }
+    }
+
+    /** F56 / Anvil A-037: move a file or folder into another folder inside the server root. */
+    fun move(relativePath: String, destinationParent: String, overwrite: Boolean = false): OperationResult {
+        val source = resolve(relativePath) ?: return OperationResult(false, "Unsafe file path")
+        if (!source.exists()) return OperationResult(false, "File does not exist")
+        if (source.canonicalPath == root.canonicalPath) return OperationResult(false, "Cannot move server root")
+        val parent = resolve(destinationParent) ?: return OperationResult(false, "Unsafe destination folder")
+        if (!parent.isDirectory) return OperationResult(false, "Destination folder does not exist")
+        val target = File(parent, source.name).canonicalFile
+        if (source.canonicalPath == target.path) return OperationResult(false, "Source and destination are the same")
+        if (source.isDirectory && target.path.startsWith(source.canonicalPath + File.separator)) {
+            return OperationResult(false, "Cannot move a folder into itself")
+        }
+        if (target.exists() && !overwrite) return OperationResult(false, "Destination already exists: ${target.name}")
+        return try {
+            if (target.exists() && target.isDirectory) target.deleteRecursively()
+            if (target.exists() && target.isFile) target.delete()
+            if (source.renameTo(target)) {
+                OperationResult(true, "Moved ${source.name}")
+            } else {
+                val staged = File(parent, ".${source.name}.${java.util.UUID.randomUUID()}.part")
+                try {
+                    copyTree(source, staged)
+                    if (!replaceTarget(staged, target)) {
+                        staged.deleteRecursively()
+                        return OperationResult(false, "Unable to move ${source.name}")
+                    }
+                    source.deleteRecursively()
+                    OperationResult(true, "Moved ${source.name}")
+                } catch (error: Exception) {
+                    staged.deleteRecursively()
+                    OperationResult(false, error.message ?: "Move failed")
+                }
+            }
+        } catch (error: Exception) {
+            OperationResult(false, error.message ?: "Move failed")
+        }
+    }
+
+    /** F56 / Anvil A-037: compress a file or folder to a .zip beside it. */
+    fun compress(relativePath: String, outputName: String? = null): OperationResult {
+        val source = resolve(relativePath) ?: return OperationResult(false, "Unsafe file path")
+        if (!source.exists()) return OperationResult(false, "File does not exist")
+        if (source.canonicalPath == root.canonicalPath) return OperationResult(false, "Cannot compress server root")
+        val parent = source.parentFile ?: return OperationResult(false, "Source has no parent folder")
+        val rawName = outputName?.trim()?.takeIf { it.isNotBlank() } ?: "${source.name}.zip"
+        val safeName = rawName.replace('/', '_').replace('\\', '_').trim().let {
+            if (it.endsWith(".zip", ignoreCase = true)) it else "$it.zip"
+        }
+        if (safeName.isBlank() || safeName == ".zip") return OperationResult(false, "Enter a valid archive name")
+        val target = File(parent, safeName).canonicalFile
+        if (!target.path.startsWith(root.canonicalPath + File.separator)) {
+            return OperationResult(false, "Unsafe destination")
+        }
+        if (target.exists()) return OperationResult(false, "Destination already exists: $safeName")
+        val staged = File(parent, ".$safeName.${java.util.UUID.randomUUID()}.part")
+        return try {
+            ZipOutputStream(BufferedOutputStream(FileOutputStream(staged))).use { zip ->
+                addToZip(zip, source, source.name)
+            }
+            moveAtomically(staged, target)
+            OperationResult(true, "Compressed to $safeName")
+        } catch (error: Exception) {
+            staged.delete()
+            OperationResult(false, error.message ?: "Compression failed")
+        }
+    }
+
+    /** F56 / Anvil A-037: extract a zip into a folder with zip-slip and conflict protection. */
+    fun extract(
+        zipRelativePath: String,
+        destinationParent: String,
+        overwrite: Boolean = false,
+    ): OperationResult {
+        val archiveFile = resolve(zipRelativePath) ?: return OperationResult(false, "Unsafe archive path")
+        if (!archiveFile.isFile) return OperationResult(false, "Archive does not exist")
+        val extension = archiveFile.extension.lowercase(Locale.ROOT)
+        if (extension != "zip" && extension != "mcworld") return OperationResult(false, "Select a .zip archive")
+        val destination = resolve(destinationParent) ?: return OperationResult(false, "Unsafe destination folder")
+        if (!destination.isDirectory) return OperationResult(false, "Destination folder does not exist")
+        return try {
+            ZipFile(archiveFile).use { archive ->
+                val entries = archive.entries().toList()
+                if (entries.size > MAX_EXTRACT_ENTRIES) {
+                    return OperationResult(false, "Archive contains too many files")
+                }
+                val safeTargets = mutableListOf<Pair<ZipEntry, File>>()
+                for (entry in entries) {
+                    val target = safeZipTarget(destination, entry.name)
+                        ?: return OperationResult(false, "Archive contains an unsafe path: ${entry.name}")
+                    if (target.exists() && !overwrite) {
+                        return OperationResult(false, "Destination already exists: ${target.name}")
+                    }
+                    safeTargets += entry to target
+                }
+                var totalBytes = 0L
+                for ((entry, target) in safeTargets) {
+                    if (entry.isDirectory) {
+                        if (!target.mkdirs() && !target.isDirectory) {
+                            return OperationResult(false, "Unable to create folder ${target.name}")
+                        }
+                        continue
+                    }
+                    target.parentFile?.mkdirs()
+                    archive.getInputStream(entry).use { input ->
+                        FileOutputStream(target).use { output ->
+                            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                            while (true) {
+                                val read = input.read(buffer)
+                                if (read < 0) break
+                                totalBytes += read
+                                if (totalBytes > MAX_EXTRACTED_BYTES) {
+                                    return OperationResult(false, "Archive exceeds the extraction size limit")
+                                }
+                                output.write(buffer, 0, read)
+                            }
+                        }
+                    }
+                }
+                OperationResult(true, "Extracted ${entries.size} item(s)")
+            }
+        } catch (error: Exception) {
+            OperationResult(false, error.message ?: "Extraction failed")
+        }
+    }
+
+    /** F56 / Anvil A-037: empty a folder without deleting the folder itself. */
+    fun clearFolder(relativePath: String): OperationResult {
+        val folder = resolve(relativePath) ?: return OperationResult(false, "Unsafe folder path")
+        if (!folder.isDirectory) return OperationResult(false, "Folder does not exist")
+        if (folder.canonicalPath == root.canonicalPath) return OperationResult(false, "Cannot clear server root")
+        val children = folder.listFiles().orEmpty()
+        if (children.isEmpty()) return OperationResult(true, "Folder is already empty")
+        val ok = children.all { it.deleteRecursively() }
+        return OperationResult(ok, if (ok) "Cleared ${folder.name}" else "Unable to clear ${folder.name}")
+    }
+
+    private fun safeZipTarget(destination: File, rawName: String): File? {
+        val normalized = rawName.replace('\\', '/').trimStart('/')
+        if (normalized.isBlank()) return null
+        val parts = normalized.split('/').filter { it.isNotEmpty() && it != "." }
+        if (parts.isEmpty() || parts.any { it == ".." }) return null
+        val base = destination.canonicalFile
+        val target = File(base, parts.joinToString(File.separator)).canonicalFile
+        return target.takeIf {
+            it.path == base.path || it.path.startsWith(base.path + File.separator)
+        }
+    }
+
+    private fun copyTree(source: File, target: File) {
+        if (source.isDirectory) {
+            target.mkdirs()
+            source.listFiles().orEmpty().forEach { child ->
+                copyTree(child, File(target, child.name))
+            }
+        } else {
+            target.parentFile?.mkdirs()
+            FileInputStream(source).use { input ->
+                FileOutputStream(target).use { output -> input.copyTo(output) }
+            }
+        }
+    }
+
+    private fun replaceTarget(staged: File, target: File): Boolean {
+        if (target.exists()) {
+            val deleted = if (target.isDirectory) target.deleteRecursively() else target.delete()
+            if (!deleted && target.exists()) return false
+        }
+        if (staged.isFile) {
+            runCatching { moveAtomically(staged, target) }.getOrElse { return false }
+            return target.isFile
+        }
+        if (staged.renameTo(target)) return true
+        return runCatching {
+            copyTree(staged, target)
+            staged.deleteRecursively()
+            true
+        }.getOrDefault(false)
     }
 
     fun importDocument(resolver: ContentResolver, uri: Uri, parentPath: String): OperationResult {
@@ -775,6 +983,8 @@ class LocalServerDataService(
     }
     private companion object {
         const val MAX_IMPORTED_FILE_BYTES = 512L * 1024 * 1024
+        const val MAX_EXTRACTED_BYTES = 2L * 1024 * 1024 * 1024
+        const val MAX_EXTRACT_ENTRIES = 10_000
         const val DEFAULT_PREVIEW_TEXT_BYTES = 256 * 1024
         const val DEFAULT_PREVIEW_BINARY_BYTES = 512
         const val MAX_PREVIEW_IMAGE_BYTES = 25L * 1024 * 1024

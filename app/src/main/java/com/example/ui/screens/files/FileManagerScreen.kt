@@ -41,6 +41,7 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.SettingsSuggest
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -119,6 +120,12 @@ fun FileManagerScreen(
     var renameTarget by remember { mutableStateOf<FileInfo?>(null) }
     var renameValue by remember { mutableStateOf("") }
     var deleteTarget by remember { mutableStateOf<FileInfo?>(null) }
+    var transferTarget by remember { mutableStateOf<Pair<FileInfo, Boolean>?>(null) }
+    var transferPath by remember { mutableStateOf("") }
+    var transferOverwrite by remember { mutableStateOf(false) }
+    var extractTarget by remember { mutableStateOf<FileInfo?>(null) }
+    var extractOverwrite by remember { mutableStateOf(false) }
+    var clearTarget by remember { mutableStateOf<FileInfo?>(null) }
 
     val importLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -456,6 +463,69 @@ fun FileManagerScreen(
                     )
                 }
                 MineHostButton(
+                    text = "Compress to ZIP",
+                    onClick = {
+                        viewModel.compressPath(file.relativePath, null, ownerId)
+                        selectedInfo = null
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    icon = Icons.Outlined.Inventory2,
+                    outlined = true
+                )
+                if (!file.isDirectory && isArchive(file.name)) {
+                    MineHostButton(
+                        text = "Extract here",
+                        onClick = {
+                            extractTarget = file
+                            extractOverwrite = false
+                            selectedInfo = null
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        icon = Icons.Outlined.FolderOpen,
+                        outlined = true
+                    )
+                }
+                MineHostButton(
+                    text = "Copy to…",
+                    onClick = {
+                        transferTarget = file to false
+                        transferPath = path
+                        transferOverwrite = false
+                        selectedInfo = null
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    icon = Icons.Outlined.FolderOpen,
+                    outlined = true
+                )
+                MineHostButton(
+                    text = "Move to…",
+                    onClick = {
+                        transferTarget = file to true
+                        transferPath = path
+                        transferOverwrite = false
+                        selectedInfo = null
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    icon = Icons.Outlined.FolderOpen,
+                    outlined = true
+                )
+                if (file.isDirectory) {
+                    MineHostButton(
+                        text = "Clear folder",
+                        onClick = {
+                            if (appSettings.confirmDestructiveActions) {
+                                clearTarget = file
+                            } else {
+                                viewModel.clearFolder(file.relativePath, ownerId)
+                            }
+                            selectedInfo = null
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        icon = Icons.Outlined.FolderOff,
+                        outlined = true
+                    )
+                }
+                MineHostButton(
                     text = "Rename",
                     onClick = {
                         renameTarget = file
@@ -510,6 +580,110 @@ fun FileManagerScreen(
             },
             dismissButton = {
                 TextButton(onClick = { renameTarget = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    transferTarget?.let { (file, isMove) ->
+        AlertDialog(
+            onDismissRequest = { transferTarget = null },
+            title = { Text(if (isMove) "Move ${file.name}" else "Copy ${file.name}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = transferPath,
+                        onValueChange = { transferPath = it },
+                        label = { Text("Destination folder relative to server root") },
+                        placeholder = { Text("plugins") },
+                        singleLine = true
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = transferOverwrite,
+                            onCheckedChange = { transferOverwrite = it }
+                        )
+                        Text("Replace an existing copy")
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val destination = transferPath.trim()
+                        if (isMove) {
+                            viewModel.movePath(file.relativePath, destination, transferOverwrite, ownerId)
+                        } else {
+                            viewModel.copyPath(file.relativePath, destination, transferOverwrite, ownerId)
+                        }
+                        transferTarget = null
+                    },
+                    enabled = !operationInProgress
+                ) {
+                    Text(if (isMove) "Move" else "Copy")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { transferTarget = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    extractTarget?.let { file ->
+        AlertDialog(
+            onDismissRequest = { extractTarget = null },
+            title = { Text("Extract ${file.name}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Extract into the current folder: /server/${if (path.isBlank()) "" else "$path/"}")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = extractOverwrite,
+                            onCheckedChange = { extractOverwrite = it }
+                        )
+                        Text("Replace existing files")
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.extractZip(file.relativePath, path, extractOverwrite, ownerId)
+                        extractTarget = null
+                    },
+                    enabled = !operationInProgress
+                ) {
+                    Text("Extract")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { extractTarget = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    clearTarget?.let { file ->
+        AlertDialog(
+            onDismissRequest = { clearTarget = null },
+            title = { Text("Clear ${file.name}?") },
+            text = { Text("This removes everything inside the folder but keeps the folder itself.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.clearFolder(file.relativePath, ownerId)
+                        clearTarget = null
+                    }
+                ) {
+                    Text("Clear", color = MineHostRed)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { clearTarget = null }) {
                     Text("Cancel")
                 }
             }
@@ -592,6 +766,9 @@ private fun FileRow(
         }
     }
 }
+
+private fun isArchive(name: String): Boolean =
+    name.substringAfterLast('.', "").lowercase() in setOf("zip", "mcworld")
 
 private fun isEditableText(name: String): Boolean =
     name.substringAfterLast('.', "").lowercase() in setOf(

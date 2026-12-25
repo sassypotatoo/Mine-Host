@@ -1763,6 +1763,74 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun copyPath(
+        relativePath: String,
+        destinationParent: String,
+        overwrite: Boolean = false,
+        serverId: String? = _selectedServerId.value,
+    ) {
+        val id = serverId ?: return
+        if (requireMutableServer(id, "copying files") == null) return
+        val service = dataServiceFor(id)
+        runOperation({ service.copy(relativePath, destinationParent, overwrite) }) { refreshFiles(id) }
+    }
+
+    fun movePath(
+        relativePath: String,
+        destinationParent: String,
+        overwrite: Boolean = false,
+        serverId: String? = _selectedServerId.value,
+    ) {
+        val id = serverId ?: return
+        if (requireMutableServer(id, "moving files") == null) return
+        val service = dataServiceFor(id)
+        runOperation({ service.move(relativePath, destinationParent, overwrite) }) { refreshFiles(id) }
+    }
+
+    fun compressPath(
+        relativePath: String,
+        outputName: String? = null,
+        serverId: String? = _selectedServerId.value,
+    ) {
+        val id = serverId ?: return
+        if (requireMutableServer(id, "compressing files") == null) return
+        val service = dataServiceFor(id)
+        runOperation({ service.compress(relativePath, outputName) }) { refreshFiles(id) }
+    }
+
+    fun extractZip(
+        zipRelativePath: String,
+        destinationParent: String,
+        overwrite: Boolean = false,
+        serverId: String? = _selectedServerId.value,
+    ) {
+        val id = serverId ?: return
+        if (requireMutableServer(id, "extracting archives") == null) return
+        val service = dataServiceFor(id)
+        runOperation({ service.extract(zipRelativePath, destinationParent, overwrite) }) {
+            refreshFiles(id)
+            refreshPlugins(id)
+            refreshBackups(id)
+            refreshWorlds(id)
+        }
+    }
+
+    fun clearFolder(relativePath: String, serverId: String? = _selectedServerId.value) {
+        val id = serverId ?: return
+        if (requireMutableServer(id, "clearing folders") == null) return
+        val service = dataServiceFor(id)
+        runOperation({ service.clearFolder(relativePath) }) {
+            val preview = _filePreview.value
+            if (preview?.serverId == id && preview.relativePath.startsWith("$relativePath/")) {
+                _filePreview.value = null
+            }
+            refreshFiles(id)
+            refreshPlugins(id)
+            refreshBackups(id)
+            refreshWorlds(id)
+        }
+    }
+
     fun importFile(uri: Uri, serverId: String? = _selectedServerId.value) {
         val id = serverId ?: return
         if (requireMutableServer(id, "importing files") == null) return
