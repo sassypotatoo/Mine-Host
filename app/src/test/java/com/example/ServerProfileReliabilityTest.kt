@@ -101,14 +101,21 @@ class ServerProfileReliabilityTest {
 
     @Test
     fun backupRecoveryIsPersistedBackToPrimaryFile() {
-        val main = File(serversDir, "profiles.json")
-        val backup = File(serversDir, "profiles.json.bak")
-        backup.writeText("[]")
-        main.writeText("{ invalid json :::")
+        // Use an isolated directory: other Robolectric tests can leave asynchronous
+        // ServerProfileRepository work writing to the shared servers path.
+        val dir = kotlin.io.path.createTempDirectory("minehost-profile-recovery").toFile()
+        try {
+            val main = File(dir, "profiles.json")
+            val backup = File(dir, "profiles.json.bak")
+            backup.writeText("[]")
+            main.writeText("{ invalid json :::")
 
-        val result = AtomicJsonFileStore(main).loadRaw()
-        assertTrue("Expected Recovered but got $result", result is StorageResult.Recovered<*>)
-        assertEquals("[]", main.readText().trim())
+            val result = AtomicJsonFileStore(main).loadRaw()
+            assertTrue("Expected Recovered but got $result", result is StorageResult.Recovered<*>)
+            assertEquals("[]", main.readText().trim())
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 
     @Test

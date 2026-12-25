@@ -24,7 +24,8 @@ class LocalServerFileOperationsTest {
     fun copiesFileAndFolderAndRefusesOverwriteWithoutFlag() = withRoot { root, service ->
         File(root, "world").mkdirs()
         File(root, "world/level.dat").writeText("abc")
-        File(root, "dest").mkdirs()
+        File(root, "dest/world").mkdirs()
+        File(root, "dest/world/stale.txt").writeText("old")
 
         val failed = service.copy("world", "dest")
         assertFalse(failed.success)
