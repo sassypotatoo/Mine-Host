@@ -160,26 +160,28 @@ class BackupMetadataLifecycleTest {
             val busyRestore = BackupManagerV2(root).restore(File(root, "missing.zip"), metadata("server-lock"))
             assertFalse(busyRestore.success)
             assertTrue(busyRestore.message.contains("in progress"))
+
+            release.countDown()
+            val done = future.get(5, TimeUnit.SECONDS)
+            assertTrue(done.result.message, done.result.success)
+
+            val restoreRoot = serverRoot("server-nested-lock")
+            val level = File(restoreRoot, "worlds/world/level.dat")
+            val manager = BackupManagerV2(restoreRoot)
+            val archive = requireNotNull(manager.createWithResult(metadata("server-nested-lock"), "manual").archive)
+            level.writeText("changed")
+
+            val restored = manager.restore(archive, metadata("server-nested-lock"))
+
+            assertTrue(restored.message, restored.success)
+            assertEquals("level", level.readText())
+            val recoverySidecar = File(restoreRoot, "backups").listFiles().orEmpty()
+                .single { it.name.endsWith("-before-restore.zip") }
+            assertTrue(BackupMetadataSupport.sidecarFile(recoverySidecar).isFile)
         } finally {
             release.countDown()
             executor.shutdownNow()
         }
-        val done = future.get(5, TimeUnit.SECONDS)
-        assertTrue(done.result.message, done.result.success)
-
-        val restoreRoot = serverRoot("server-nested-lock")
-        val level = File(restoreRoot, "worlds/world/level.dat")
-        val manager = BackupManagerV2(restoreRoot)
-        val archive = requireNotNull(manager.createWithResult(metadata("server-nested-lock"), "manual").archive)
-        level.writeText("changed")
-
-        val restored = manager.restore(archive, metadata("server-nested-lock"))
-
-        assertTrue(restored.message, restored.success)
-        assertEquals("level", level.readText())
-        val recoverySidecar = File(restoreRoot, "backups").listFiles().orEmpty()
-            .single { it.name.endsWith("-before-restore.zip") }
-        assertTrue(BackupMetadataSupport.sidecarFile(recoverySidecar).isFile)
     }
 
     private fun serverRoot(name: String): File {
