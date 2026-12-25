@@ -2217,8 +2217,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun whitelistPlayer(name: String, serverId: String? = _selectedServerId.value) {
         val targetId = serverId ?: return
-        val safeName = safePlayerCommandName(name) ?: return
-        sendCommand("whitelist add $safeName", targetId)
+        val cleanName = name.replace(Regex("[\r\n\u0000]"), "").trim()
+        if (cleanName.isBlank() || cleanName.length > 64) return
+        if (serverManager.getStatus(targetId) != ServerStatus.ONLINE) {
+            showMessage("Start this exact server before sending commands")
+            return
+        }
+        val outcome = com.example.server.whitelist.WhitelistAllowFlow.allowPlayer(
+            cleanName,
+            playerUuid = null,
+            serverDir = serverManager.getServerDir(targetId),
+        )
+        if (!outcome.allowed) return
+        var allDispatched = true
+        for (command in outcome.consoleCommands) {
+            if (!serverManager.sendCommandResult(targetId, command)) {
+                allDispatched = false
+            } else {
+                addActivity("Console command sent", "/$command", ActivityType.INFO, targetId)
+            }
+        }
+        if (allDispatched) {
+            outcome.successLog?.let { serverManager.emitConsoleLine(targetId, it) }
+        }
         refreshPlayerAccessListsAfterCommand(targetId)
     }
 
