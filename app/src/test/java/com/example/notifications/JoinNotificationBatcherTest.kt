@@ -18,10 +18,11 @@ class JoinNotificationBatcherTest {
 
         now += 599_999L
         assertFalse(batcher.enqueue("srv", "Server", "steve", countIncreased = true))
-        // The skipped duplicate refreshed the timestamp (sliding window).
+        // The skipped duplicate refreshed the timestamp (sliding window), so a join
+        // that would have passed the original 10-minute window is still suppressed.
         now += 599_999L
         assertFalse(batcher.enqueue("srv", "Server", "Steve", countIncreased = true))
-        now += 1L
+        now += 600_000L
         assertTrue(batcher.enqueue("srv", "Server", "Steve", countIncreased = true))
         assertNull(batcher.flush("other"))
     }
@@ -92,7 +93,9 @@ class JoinNotificationBatcherTest {
         assertNull(batcher.flush("one"))
         assertTrue(batcher.enqueue("one", "One", "Alex", countIncreased = true))
 
-        assertTrue(batcher.enqueue("two", "Two", "Steve", countIncreased = true))
+        // Clearing only "one" leaves "two"'s dedupe state intact.
+        assertFalse(batcher.enqueue("two", "Two", "Steve", countIncreased = true))
+        assertTrue(batcher.enqueue("two", "Two", "Alex", countIncreased = true))
         batcher.clear()
         assertNull(batcher.flush("two"))
         assertTrue(batcher.enqueue("two", "Two", "Steve", countIncreased = true))

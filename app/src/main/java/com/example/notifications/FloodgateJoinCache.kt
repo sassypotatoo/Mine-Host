@@ -49,7 +49,10 @@ class FloodgateJoinCache(
     }
 
     private fun matchesJavaName(javaName: String, normalizedGamertag: String): Boolean {
-        for (prefixLength in 0..javaName.length) {
+        // Safe deviation from Anvil H1/g: its IntRange is inclusive at javaName.length(),
+        // which makes any 16-char Java name match every gamertag. Keeping the bound
+        // exclusive still supports prefix/truncation matching without false mappings.
+        for (prefixLength in 0 until javaName.length) {
             if ((javaName.take(prefixLength) + normalizedGamertag).take(16) == javaName) return true
         }
         return false
