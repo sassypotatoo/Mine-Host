@@ -47,6 +47,8 @@ class ScheduledBackupWorker(
             serverOfflineAlerts = uiPrefs.getBoolean("notify_offline", true),
             crashAlerts = uiPrefs.getBoolean("notify_crash", true),
             backupReminders = uiPrefs.getBoolean("notify_backup", true),
+            playerJoinAlerts = uiPrefs.getBoolean("notify_player_join", true),
+            joinRequestAlerts = uiPrefs.getBoolean("notify_join_requests", true),
             pluginUpdateAlerts = uiPrefs.getBoolean(com.example.data.MineHostPreferenceKeys.NOTIFY_PLUGINS, false),
             marketplaceAnnouncements = uiPrefs.getBoolean("notify_marketplace", false),
             sound = uiPrefs.getBoolean("notify_sound", true),

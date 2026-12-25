@@ -5,6 +5,7 @@ data class PlayerLogParseResult(
     val pendingExpectedCount: Int? = null,
     val joinedName: String? = null,
     val leftName: String? = null,
+    val whitelistRejectedName: String? = null,
 )
 
 /** Parses only real console output. It never synthesizes names from player counts. */
@@ -32,6 +33,7 @@ object EnginePlayerListParser {
     )
 
     private val joinPatterns = listOf(
+        Regex("""^Floodgate\s+player\s+who\s+is\s+logged\s+in\s+as\s+(\S{1,16})\s+[0-9a-fA-F-]{36}\s+joined$""", RegexOption.IGNORE_CASE),
         Regex("""^player\s+(.+?)\s+(?:connected|joined)(?:\s+the\s+(?:game|server))?\b""", RegexOption.IGNORE_CASE),
         Regex("""^player\s+connected\s*:\s*(.+?)\s*$""", RegexOption.IGNORE_CASE),
         Regex("""^(.+?)(?:\[[^]]+])?\s+(?:joined\s+the\s+game|joined\s+the\s+server|logged\s+in(?:\s+with\s+entity\s+id\s+\d+)?|connected\s+from\s+\S+)\b""", RegexOption.IGNORE_CASE),
@@ -40,6 +42,13 @@ object EnginePlayerListParser {
         Regex("""^player\s+(.+?)\s+(?:disconnected|left|quit)(?:\s+the\s+(?:game|server))?\b""", RegexOption.IGNORE_CASE),
         Regex("""^player\s+disconnected\s*:\s*(.+?)\s*$""", RegexOption.IGNORE_CASE),
         Regex("""^(.+?)(?:\[[^]]+])?\s+(?:left\s+the\s+game|left\s+the\s+server|quit\s+the\s+game|logged\s+out|disconnected)(?:\b|\s|:)""", RegexOption.IGNORE_CASE),
+    )
+    private val whitelistReason = Regex("""(?:not\s+white-?listed|not\s+whitelisted|not\s+in\s+the\s+whitelist|white\s*-?\s*list|whitelist)""", RegexOption.IGNORE_CASE)
+    private val whitelistPatterns = listOf(
+        Regex("""^Disconnecting\s+(.+?)\s*:\s*(.+)$""", RegexOption.IGNORE_CASE),
+        Regex("""^(.+?)\s+has\s+disconnected\s+from\s+the\s+Java\s+server\s+because\s+of\s+(.+)$""", RegexOption.IGNORE_CASE),
+        Regex("""^(.+?)\s+lost\s+connection\s*:\s*(.+)$""", RegexOption.IGNORE_CASE),
+        Regex("""^Player\s+(.+?)\s+(?:was\s+kicked\s+due\s+to|disconnected)\s*:?\s*(.+)$""", RegexOption.IGNORE_CASE),
     )
 
     fun parse(engineId: String, line: String, pendingExpectedCount: Int? = null): PlayerLogParseResult {
@@ -64,6 +73,7 @@ object EnginePlayerListParser {
         }
 
         findName(joinPatterns, payload)?.let { return PlayerLogParseResult(joinedName = it) }
+        parseWhitelistFromPayload(payload)?.let { return PlayerLogParseResult(whitelistRejectedName = it) }
         findName(leavePatterns, payload)?.let { return PlayerLogParseResult(leftName = it) }
 
         if (pendingExpectedCount != null && pendingExpectedCount > 0) {
@@ -79,6 +89,28 @@ object EnginePlayerListParser {
 
         return PlayerLogParseResult()
     }
+
+    /** F40: returns the joining player from a real server join line (never from a list header). */
+    fun parseJoinedName(line: String): String? = findName(joinPatterns, consolePayload(line))
+
+    /**
+     * F41a: returns the player named by a real whitelist-rejection disconnect line, or null when
+     * the disconnect reason is unrelated to the whitelist.
+     */
+    fun parseWhitelistRejection(line: String): String? = parseWhitelistFromPayload(consolePayload(line))
+
+    private fun parseWhitelistFromPayload(payload: String): String? {
+        whitelistPatterns.forEach { pattern ->
+            val match = pattern.find(payload) ?: return@forEach
+            val name = cleanName(match.groupValues.getOrNull(1).orEmpty())
+            val reason = match.groupValues.getOrNull(2).orEmpty()
+            if (whitelistReason.containsMatchIn(reason) && isValidRejectedName(name)) return name
+        }
+        return null
+    }
+
+    private fun isValidRejectedName(value: String): Boolean =
+        value.length in 1..16 && isPlayerName(value)
 
     private fun findName(patterns: List<Regex>, payload: String): String? {
         return patterns.firstNotNullOfOrNull { pattern ->

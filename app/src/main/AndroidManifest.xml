@@ -121,6 +121,10 @@
 
         <!-- Read-only sharing bridge for real server files under filesDir/servers and
              cacheDir/shared. Paths are restricted by res/xml/share_file_paths.xml. -->
+        <receiver
+            android:name=".notifications.JoinRequestActionReceiver"
+            android:exported="false" />
+
         <provider
             android:name=".files.ShareFileProvider"
             android:authorities="${applicationId}.fileprovider"

@@ -279,6 +279,8 @@ data class NotificationSettingsState(
     val serverOfflineAlerts: Boolean = true,
     val crashAlerts: Boolean = true,
     val backupReminders: Boolean = true,
+    val playerJoinAlerts: Boolean = true,
+    val joinRequestAlerts: Boolean = true,
     val pluginUpdateAlerts: Boolean = true,
     val marketplaceAnnouncements: Boolean = false,
     val sound: Boolean = true,

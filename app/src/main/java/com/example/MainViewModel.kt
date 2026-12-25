@@ -31,6 +31,7 @@ import com.example.server.setup.ServerManagerSetupController
 import com.example.server.setup.ServerSetupController
 import com.example.server.template.ServerTemplate
 import com.example.server.template.TemplateRegistry
+import com.example.server.players.EnginePlayerListParser
 import com.example.server.players.ServerAccessListRepository
 import com.example.server.players.ServerAccessListState
 import com.example.server.version.EngineCompatibilityValidator
@@ -137,6 +138,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val autoRestartAttempts = ConcurrentHashMap<String, Int>()
     private val manualStopRequested = ConcurrentHashMap.newKeySet<String>()
     private val autoBackupOnStopJobs = ConcurrentHashMap.newKeySet<String>()
+    private val joinRequestShownAt = ConcurrentHashMap<String, Long>()
+    private val JOIN_REQUEST_DEDUPE_MS = 30_000L
     private val preflightServerIds = ConcurrentHashMap.newKeySet<String>()
     private val preflightStopRequested = ConcurrentHashMap.newKeySet<String>()
     private val activePregenOrchestrators = ConcurrentHashMap<String, ChunkyPregenOrchestrator>()
@@ -310,6 +313,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             serverOfflineAlerts = uiPrefs.getBoolean("notify_offline", true),
             crashAlerts = uiPrefs.getBoolean("notify_crash", true),
             backupReminders = uiPrefs.getBoolean("notify_backup", true),
+            playerJoinAlerts = uiPrefs.getBoolean("notify_player_join", true),
+            joinRequestAlerts = uiPrefs.getBoolean("notify_join_requests", true),
             pluginUpdateAlerts = uiPrefs.getBoolean(com.example.data.MineHostPreferenceKeys.NOTIFY_PLUGINS, false),
             marketplaceAnnouncements = uiPrefs.getBoolean("notify_marketplace", false),
             sound = uiPrefs.getBoolean("notify_sound", true),
@@ -2912,6 +2917,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             .putBoolean("notify_backup", value.backupReminders)
             .putBoolean(com.example.data.MineHostPreferenceKeys.NOTIFY_PLUGINS, value.pluginUpdateAlerts)
             .putBoolean("notify_marketplace", value.marketplaceAnnouncements)
+            .putBoolean("notify_player_join", value.playerJoinAlerts)
+            .putBoolean("notify_join_requests", value.joinRequestAlerts)
             .putBoolean("notify_sound", value.sound)
             .putBoolean("notify_vibration", value.vibration)
             .putBoolean(com.example.data.MineHostPreferenceKeys.QUIET_HOURS, value.quietHoursEnabled)
@@ -3133,6 +3140,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val runtime = _runtimeStates.value[serverId]
         if (runtime?.sessionId != null && sessionId != "unknown" && sessionId != runtime.sessionId) return
 
+        profiles.value.firstOrNull { it.id == serverId }?.let { profile ->
+            handlePlayerActivityLog(serverId, profile, newLog)
+        }
+
         viewModelScope.launch {
             _logsByServer.update { current ->
                 current + (serverId to (current[serverId].orEmpty() + newLog).takeLast(ServerLogManager.MAX_ENTRIES))
@@ -3144,6 +3155,41 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _logs.value = _logsByServer.value[serverId].orEmpty()
                 _players.value = _playersByServer.value[serverId].orEmpty()
                 _metrics.value = _metricsByServer.value[serverId] ?: _metrics.value
+            }
+        }
+    }
+
+    /**
+     * F40 / F41a: post local player activity notifications from real server log lines only.
+     */
+    private fun handlePlayerActivityLog(serverId: String, profile: ServerProfile, newLog: String) {
+        for (line in newLog.lines()) {
+            if (profile.joinNotifications == true) {
+                EnginePlayerListParser.parseJoinedName(line)?.let { player ->
+                    notificationManager.notifyPlayerJoined(
+                        serverName = profile.name,
+                        playerName = player,
+                        serverId = serverId,
+                        settings = _notificationSettings.value,
+                    )
+                }
+            }
+            if (profile.joinRequests != false) {
+                EnginePlayerListParser.parseWhitelistRejection(line)?.let { player ->
+                    val key = "$serverId:${player.lowercase()}"
+                    val now = System.currentTimeMillis()
+                    val previous = joinRequestShownAt[key]
+                    if (previous == null || now - previous >= JOIN_REQUEST_DEDUPE_MS) {
+                        joinRequestShownAt[key] = now
+                        notificationManager.notifyJoinRequest(
+                            serverId = serverId,
+                            serverName = profile.name,
+                            playerName = player,
+                            serverOnline = serverManager.getStatus(serverId) == ServerStatus.ONLINE,
+                            settings = _notificationSettings.value,
+                        )
+                    }
+                }
             }
         }
     }

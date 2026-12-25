@@ -122,6 +122,30 @@ fun NotificationsScreen(
                     )
                     HorizontalDivider(color = MineHostDivider)
                     NotificationToggle(
+                        title = "Player join alerts",
+                        subtitle = "Notify when a player joins a server with join notifications on",
+                        icon = Icons.Outlined.Dns,
+                        checked = settings.playerJoinAlerts,
+                        onChecked = {
+                            viewModel.updateNotificationSettings(
+                                settings.copy(playerJoinAlerts = it)
+                            )
+                        }
+                    )
+                    HorizontalDivider(color = MineHostDivider)
+                    NotificationToggle(
+                        title = "Join request alerts",
+                        subtitle = "Allow whitelist-rejected players with one tap",
+                        icon = Icons.Outlined.WarningAmber,
+                        checked = settings.joinRequestAlerts,
+                        onChecked = {
+                            viewModel.updateNotificationSettings(
+                                settings.copy(joinRequestAlerts = it)
+                            )
+                        }
+                    )
+                    HorizontalDivider(color = MineHostDivider)
+                    NotificationToggle(
                         title = "Plugin update alerts",
                         subtitle = "Reserved for a trusted update catalog",
                         icon = Icons.Outlined.Extension,

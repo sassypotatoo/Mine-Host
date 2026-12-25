@@ -52,6 +52,67 @@ class MineHostNotificationManager(private val context: Context) {
         )
     }
 
+    /** F40 / Anvil A-114: local notification when a player joins a server with the option on. */
+    fun notifyPlayerJoined(
+        serverName: String,
+        playerName: String,
+        serverId: String,
+        settings: NotificationSettingsState,
+    ): NotificationResult {
+        if (!settings.playerJoinAlerts) return NotificationResult.SkippedDisabled
+        return post(
+            id = joinNotificationId(serverId, playerName),
+            title = "Player joined",
+            message = "$playerName joined $serverName",
+            settings = settings,
+            critical = false,
+        )
+    }
+
+    /**
+     * F41a / Anvil A-115: whitelist rejection notice with a one-tap Allow action while the
+     * server is online. Offline requests explain that the server must be started first.
+     */
+    fun notifyJoinRequest(
+        serverId: String,
+        serverName: String,
+        playerName: String,
+        serverOnline: Boolean,
+        settings: NotificationSettingsState,
+    ): NotificationResult {
+        if (!settings.joinRequestAlerts) return NotificationResult.SkippedDisabled
+        val id = joinRequestNotificationId(serverId, playerName)
+        val actions = if (serverOnline) {
+            val intent = android.content.Intent(context, JoinRequestActionReceiver::class.java).apply {
+                action = JoinRequestActionReceiver.ACTION_ALLOW_JOIN_REQUEST
+                putExtra(JoinRequestActionReceiver.EXTRA_SERVER_ID, serverId)
+                putExtra(JoinRequestActionReceiver.EXTRA_PLAYER_NAME, playerName)
+            }
+            val pendingIntent = android.app.PendingIntent.getBroadcast(
+                context,
+                id,
+                intent,
+                android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            listOf(NotificationCompat.Action(0, "Allow", pendingIntent))
+        } else {
+            emptyList()
+        }
+        val message = if (serverOnline) {
+            "$playerName · not on the whitelist for $serverName"
+        } else {
+            "$playerName · not on the whitelist. Start $serverName to allow them."
+        }
+        return post(
+            id = id,
+            title = "$playerName wants to join",
+            message = message,
+            settings = settings,
+            critical = false,
+            actions = actions,
+        )
+    }
+
     fun notifyNewBuild(id: Int, engineId: String, releaseName: String, settings: NotificationSettingsState): NotificationResult {
         // Notification for new engine builds detected
         return post(
@@ -68,7 +129,8 @@ class MineHostNotificationManager(private val context: Context) {
         title: String,
         message: String,
         settings: NotificationSettingsState,
-        critical: Boolean
+        critical: Boolean,
+        actions: List<NotificationCompat.Action> = emptyList(),
     ): NotificationResult {
         if (!manager.areNotificationsEnabled()) return NotificationResult.SkippedPermissionDenied
         val quiet = settings.quietHoursEnabled && isQuietHours() && !critical
@@ -91,6 +153,7 @@ class MineHostNotificationManager(private val context: Context) {
             .setOnlyAlertOnce(true)
             .setContentIntent(pendingIntent)
 
+        actions.forEach { builder.addAction(it) }
         if (quiet || !settings.sound) builder.setSilent(true)
         if (!quiet && settings.vibration) builder.setVibrate(longArrayOf(0L, 180L, 90L, 180L))
         else builder.setVibrate(longArrayOf(0L))
@@ -120,6 +183,14 @@ class MineHostNotificationManager(private val context: Context) {
         const val SERVER_ALERT_ID = 4101
         const val BACKUP_ALERT_ID = 4102
         const val NEW_BUILD_ALERT_ID = 4103
+        const val PLAYER_JOIN_BASE_ID = 20000
+        const val JOIN_REQUEST_BASE_ID = 40000
+
+        fun joinNotificationId(serverId: String, playerName: String): Int =
+            PLAYER_JOIN_BASE_ID + ((serverId + ":" + playerName.lowercase()).hashCode() and 0x3FFF)
+
+        fun joinRequestNotificationId(serverId: String, playerName: String): Int =
+            JOIN_REQUEST_BASE_ID + ((serverId + ":" + playerName.lowercase()).hashCode() and 0x3FFF)
         
         fun createChannels(context: Context) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
