@@ -45,6 +45,8 @@ data class ServerCreationDraft(
     val gamemodeType: String? = null,
     /** Apply Anvil's optimized Java config tunables on creation. */
     val optimizedConfig: Boolean = false,
+    /** Anvil performance mode flag for Java launches (F30). */
+    val performanceMode: Boolean = false,
 )
 
 data class ServerRuntimeEvent(
@@ -127,7 +129,8 @@ data class ServerSettingsState(
     val worldAdapterEnabled: Boolean = true,
     val pregenEnabled: Boolean = false,
     val pregenRadius: Int = 500,
-    val optimizedConfig: Boolean = false
+    val optimizedConfig: Boolean = false,
+    val performanceMode: Boolean = false
 )
 
 data class PlayerSession(

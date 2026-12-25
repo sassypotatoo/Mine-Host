@@ -724,6 +724,8 @@ class CreateServerWizardViewModel(application: Application) : AndroidViewModel(a
             gamemodeType = currentDraft.gamemodeType.takeIf { isJava },
             // Optimized config tuning is a Java-edition feature.
             optimizedConfig = currentDraft.optimizedConfig && isJava,
+            // Performance mode tunes Java JVM launch flags (Anvil JarServerService parity).
+            performanceMode = currentDraft.performanceMode && isJava,
         )
         mainViewModel.createServer(
             draft = creationDraft,

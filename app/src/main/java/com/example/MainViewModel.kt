@@ -1539,6 +1539,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 pregenEnabled = profile.pregenEnabled == true,
                 pregenRadius = profile.pregenRadius?.takeIf { it > 0 } ?: ChunkyPregenSupport.DEFAULT_RADIUS,
                 optimizedConfig = profile.optimizedConfig == true,
+                performanceMode = profile.performanceMode == true,
             )
             val files = toFileInfo(service.list(""), "")
             val plugins = service.listPlugins()
@@ -2161,6 +2162,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     pregenEnabled = safe.pregenEnabled,
                     pregenRadius = safe.pregenRadius,
                     optimizedConfig = safe.optimizedConfig,
+                    performanceMode = safe.performanceMode,
                 ),
             )
             val result = update.fold(

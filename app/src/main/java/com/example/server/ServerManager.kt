@@ -34,6 +34,9 @@ import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import com.example.server.config.ServerPerformanceMode
 import android.os.Handler
 import android.os.Looper
 
@@ -453,6 +456,18 @@ class ServerManager(
             }
         }
 
+        val effectiveJavaStartFlags = if (profile.performanceMode == true && TemplateRegistry.isJavaEditionEngine(profile.engineId)) {
+            withContext(Dispatchers.IO) {
+                ServerPerformanceMode.effectiveJavaStartFlags(
+                    userFlags = profile.javaStartFlags,
+                    memoryMb = memoryMb,
+                    performanceMode = true,
+                )
+            }
+        } else {
+            profile.javaStartFlags
+        }
+
         return try {
             val serverConfig = com.example.server.engine.EngineServerConfig(
                 port = profile.port,
@@ -470,7 +485,7 @@ class ServerManager(
                 simulationDistance = profile.simulationDistance,
                 hardcore = profile.hardcore,
                 whitelistEnabled = profile.whitelistEnabled,
-                javaStartFlags = profile.javaStartFlags,
+                javaStartFlags = effectiveJavaStartFlags,
                 javaProgramArgs = profile.javaProgramArgs,
                 customJarPath = profile.customJarPath,
                 jreVersion = profile.jreVersion,

@@ -222,6 +222,14 @@ fun ServerSettingsScreen(viewModel: MainViewModel, serverId: String) {
                         checked = draft.optimizedConfig,
                         onChecked = { draft = draft.copy(optimizedConfig = it) }
                     )
+                    HorizontalDivider(color = MineHostDivider)
+                    SwitchRow(
+                        title = "Performance Mode",
+                        subtitle = "Allocate more memory up front and tune JVM launch flags",
+                        icon = Icons.Outlined.Speed,
+                        checked = draft.performanceMode,
+                        onChecked = { draft = draft.copy(performanceMode = it) }
+                    )
                 }
             }
         }

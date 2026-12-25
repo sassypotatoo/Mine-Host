@@ -198,6 +198,21 @@ fun PerformanceStep(
                     checked = draft.optimizedConfig,
                     onCheckedChange = { onDraftUpdate(draft.copy(optimizedConfig = it)) }
                 )
+                SwitchRow(
+                    icon = Icons.Outlined.Memory,
+                    title = "Performance Mode",
+                    description = "Allocate more memory up front for smoother, more consistent performance.",
+                    checked = draft.performanceMode,
+                    onCheckedChange = { onDraftUpdate(draft.copy(performanceMode = it)) }
+                )
+                if (draft.performanceMode) {
+                    Text(
+                        "Only recommended for devices with plenty of free memory. On low-RAM devices, the system may stop the server if it runs out of memory.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = WizardTheme.SecondaryText,
+                        fontSize = 11.sp
+                    )
+                }
             }
         }
 

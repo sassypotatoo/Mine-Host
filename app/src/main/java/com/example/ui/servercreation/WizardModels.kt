@@ -73,6 +73,7 @@ data class CreateServerDraft(
     val autoRestartEnabled: Boolean = false,
     val startupOptimizationEnabled: Boolean = true,
     val optimizedConfig: Boolean = false,
+    val performanceMode: Boolean = false,
     val networkMode: NetworkMode = NetworkMode.LOCAL,
     val tunnelProvider: TunnelProvider = TunnelProvider.LOCAL_TUNNEL,
     val port: Int = 19132,
