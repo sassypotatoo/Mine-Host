@@ -34,6 +34,7 @@ sealed class MineHostDestination(val route: String) {
     data object ServerDatapacks : MineHostDestination("datapacks/{serverId}") { fun createRoute(serverId: String) = "datapacks/$serverId" }
 
     data object AppSettings : MineHostDestination("app_settings")
+    data object FaqLicenses : MineHostDestination("faq_licenses")
     data object BatchDownload : MineHostDestination("batch_download")
     data object Account : MineHostDestination("account")
     data object Notifications : MineHostDestination("notifications")

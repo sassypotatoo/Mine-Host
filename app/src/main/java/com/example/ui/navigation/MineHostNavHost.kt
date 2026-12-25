@@ -115,8 +115,14 @@ fun MineHostNavHost(appState: MineHostAppState, viewModel: MainViewModel, modifi
                     { appState.navController.navigate(MineHostDestination.Notifications.route) },
                     onRequestTutorialReplay = {
                         appState.navController.navigate(MineHostDestination.ServerCreation.route)
+                    },
+                    onNavigateToFaqLicenses = {
+                        appState.navController.navigate(MineHostDestination.FaqLicenses.route)
                     }
                 )
+            }
+            composable(MineHostDestination.FaqLicenses.route) {
+                FaqLicensesScreen(onBack = { appState.navController.popBackStack() })
             }
 
             composable(MineHostDestination.ServerCreation.route) { 

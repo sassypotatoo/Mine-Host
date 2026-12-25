@@ -17,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Person
@@ -64,7 +65,8 @@ fun ProfileScreen(
     onNavigateToAppSettings: () -> Unit,
     onNavigateToAccount: () -> Unit,
     onNavigateToNotifications: () -> Unit,
-    onRequestTutorialReplay: () -> Unit = {}
+    onRequestTutorialReplay: () -> Unit = {},
+    onNavigateToFaqLicenses: () -> Unit = {}
 ) {
     val plugins by viewModel.plugins.collectAsState()
     val metrics by viewModel.metrics.collectAsState()
@@ -175,6 +177,15 @@ fun ProfileScreen(
                     accent = MineHostPurple,
                     soft = PurpleSoft,
                     onClick = onRequestTutorialReplay
+                )
+                HorizontalDivider(color = MineHostDivider)
+                SettingsRow(
+                    title = "FAQ & licences",
+                    subtitle = "Local behaviour answers and third-party licence notices",
+                    icon = Icons.Outlined.HelpOutline,
+                    accent = MineHostGreen,
+                    soft = GreenSoft,
+                    onClick = onNavigateToFaqLicenses
                 )
             }
         }
