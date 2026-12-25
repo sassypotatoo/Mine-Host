@@ -51,7 +51,7 @@ jobs:
           ./gradlew :app:compileDebugKotlin :app:compileDebugUnitTestKotlin
           ./gradlew :app:testDebugUnitTest
 
-      - name: Run Firebase Test Lab Regression Tests
+      - name: Run Offline Test Lab Script Fixture Tests (mocked, no Firebase/device run)
         shell: bash
         run: |
           set -euo pipefail

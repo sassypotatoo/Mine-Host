@@ -1474,7 +1474,8 @@ esac
         gh_script = os.path.join(mock_bin, "gh")
         with open(gh_script, "w") as f:
             f.write(f"""#!/bin/sh
-if echo "$*" | grep -q "run list"; then
+case "$*" in
+    *"run list"*)
     echo '[{{"databaseId": 1011, "workflowName": "Android CI", "headSha": "sha1011_40chars_0123456789abcdef01234567", "conclusion": "success", "name": "Build APK"}}]'
     exit 0
     ;;
@@ -1506,7 +1507,8 @@ esac
         gh_script2 = os.path.join(mock_bin2, "gh")
         with open(gh_script2, "w") as f:
             f.write(f"""#!/bin/sh
-if echo "$*" | grep -q "artifacts"; then
+case "$*" in
+    *"artifacts"*)
     # Exact match exists
     echo '{{"artifacts":[{{"id":913,"name":"minehost-debug","expired":false}}]}}'
     exit 0
@@ -1887,3 +1889,7 @@ PY_EXTRACT
         expected_apk = os.path.join(apk_dir, "minehost-debug.apk")
         self.assertEqual(extracted.stdout.strip(), expected_apk)
 
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
