@@ -121,4 +121,55 @@ class LocalServerFileOperationsTest {
         assertFalse(service.clearFolder(".").success)
         assertFalse(service.clearFolder("missing").success)
     }
+
+    @Test
+    fun serviceDeleteAndClearUndoUseLatestBatchWithCollisionRestore() = withRoot { root, _ ->
+        val trash = kotlin.io.path.createTempDirectory("minehost-service-trash").toFile()
+        try {
+            val store = FileTrashStore(trashRoot = trash)
+            val service = LocalServerDataService(rootProvider = { root }, trashStoreOverride = store)
+            val original = File(root, "a.txt").apply { writeText("old") }
+
+            val deleted = service.deleteWithUndo("a.txt")
+            assertTrue(deleted.message, deleted.success)
+            assertTrue(deleted.undoToken != null)
+            assertFalse(original.exists())
+
+            val unsafe = service.deleteWithUndo("../escape")
+            assertFalse(unsafe.success)
+            assertTrue(deleted.undoToken != null)
+
+            File(root, "a.txt").writeText("new")
+            val undo = service.undoDelete(deleted.undoToken)
+            assertTrue(undo.message, undo.success)
+            assertEquals("1 restored", undo.message)
+            assertEquals("new", File(root, "a.txt").readText())
+            assertEquals("old", File(root, "a (1).txt").readText())
+
+            File(root, "logs/sub").mkdirs()
+            File(root, "logs/sub/a.log").writeText("x")
+            File(root, "logs/b.log").writeText("y")
+            val cleared = service.clearFolderWithUndo("logs")
+            assertTrue(cleared.message, cleared.success)
+            assertTrue(cleared.undoToken != null)
+            assertTrue(File(root, "logs").isDirectory)
+            assertEquals(0, File(root, "logs").listFiles().orEmpty().size)
+
+            val restored = service.undoDelete(cleared.undoToken)
+            assertTrue(restored.message, restored.success)
+            assertEquals("x", File(root, "logs/sub/a.log").readText())
+            assertEquals("y", File(root, "logs/b.log").readText())
+        } finally {
+            trash.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun permanentFallbackStillDeletesWhenUndoStoreIsUnavailable() = withRoot { root, service ->
+        File(root, "plain.txt").writeText("x")
+        val deleted = service.delete("plain.txt")
+        assertTrue(deleted.message, deleted.success)
+        assertFalse(File(root, "plain.txt").exists())
+        assertFalse(service.undoDelete(null).success)
+    }
 }

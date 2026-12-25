@@ -56,6 +56,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -110,6 +111,7 @@ fun FileManagerScreen(
     val path by viewModel.currentPath.collectAsState()
     val selectedFile by viewModel.selectedFilePath.collectAsState()
     val selectedContent by viewModel.selectedFileContent.collectAsState()
+    val pendingFileUndo by viewModel.pendingFileUndo.collectAsState()
     val operationInProgress by viewModel.operationInProgress.collectAsState()
     val appSettings by viewModel.appSettings.collectAsState()
     val selectedServerId by viewModel.selectedServerId.collectAsState()
@@ -157,6 +159,10 @@ fun FileManagerScreen(
 
     LaunchedEffect(ownerId, query, sortMode, searchSubfolders) {
         ownerId?.let { viewModel.setFileBrowserOptions(query, sortMode, searchSubfolders, it) }
+    }
+
+    DisposableEffect(ownerId) {
+        onDispose { viewModel.discardPendingFileUndo(ownerId) }
     }
 
     MineHostScreen(
@@ -347,6 +353,33 @@ fun FileManagerScreen(
                             onMore = { selectedInfo = file }
                         )
                         HorizontalDivider(color = MineHostDivider)
+                    }
+                }
+            }
+        }
+
+        pendingFileUndo?.takeIf { it.serverId == ownerId }?.let { undo ->
+            Surface(
+                color = BlueSoft,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = undo.message,
+                        color = MineHostTextSecondary,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    TextButton(
+                        onClick = { viewModel.undoLastFileDelete(ownerId) },
+                        enabled = !operationInProgress
+                    ) {
+                        Text("Undo", color = MineHostBlue)
                     }
                 }
             }
@@ -749,7 +782,9 @@ fun FileManagerScreen(
         AlertDialog(
             onDismissRequest = { clearTarget = null },
             title = { Text("Clear ${file.name}?") },
-            text = { Text("This removes everything inside the folder but keeps the folder itself.") },
+            text = {
+                Text("Everything inside the folder is deleted, the folder itself stays. You can undo this right after.")
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -775,9 +810,9 @@ fun FileManagerScreen(
             text = {
                 Text(
                     if (file.isDirectory) {
-                        "This deletes the folder and all files inside it. This action cannot be undone."
+                        "This deletes the folder and all files inside it. You can undo this right after deleting."
                     } else {
-                        "This file will be permanently deleted."
+                        "This file will be deleted. You can undo this right after deleting."
                     }
                 )
             },

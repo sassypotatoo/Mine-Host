@@ -58,9 +58,11 @@ import com.example.backup.BackupRetention
 import com.example.server.datapack.DatapackInstaller
 import com.example.friends.*
 import com.example.files.FileBrowser
+import com.example.files.FileDeleteOutcome
 import com.example.files.FilePreviewOutcome
 import com.example.files.FilePreviewState
 import com.example.files.FileSortMode
+import com.example.files.PendingFileUndo
 import com.example.diagnostics.DiagnosticExportManager
 import com.example.plugins.PluginInstallResult
 import com.example.plugins.PluginInstaller
@@ -209,6 +211,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _filePreview = MutableStateFlow<FilePreviewState?>(null)
     val filePreview: StateFlow<FilePreviewState?> = _filePreview.asStateFlow()
+
+    private val _pendingFileUndo = MutableStateFlow<PendingFileUndo?>(null)
+    val pendingFileUndo: StateFlow<PendingFileUndo?> = _pendingFileUndo.asStateFlow()
     private val filePathByServer = ConcurrentHashMap<String, String>()
     private val fileQueryByServer = ConcurrentHashMap<String, String>()
     private val fileSortByServer = ConcurrentHashMap<String, FileSortMode>()
@@ -1820,7 +1825,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val id = serverId ?: return
         if (requireMutableServer(id, "deleting files") == null) return
         val service = dataServiceFor(id)
-        runOperation({ service.delete(relativePath) }) {
+        runFileDeleteOperation(
+            serverId = id,
+            block = { service.deleteWithUndo(relativePath) },
+        ) {
             if (_selectedServerId.value == id) closeTextFile(id)
             val preview = _filePreview.value
             if (preview?.serverId == id && preview.relativePath == relativePath) _filePreview.value = null
@@ -1828,6 +1836,86 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             refreshPlugins(id)
             refreshBackups(id)
             refreshWorlds(id)
+        }
+    }
+
+    fun undoLastFileDelete(serverId: String? = _selectedServerId.value) {
+        val id = serverId ?: return
+        val pending = _pendingFileUndo.value
+        if (pending == null || pending.serverId != id) {
+            showMessage("Nothing to undo")
+            return
+        }
+        if (requireMutableServer(id, "restoring deleted files") == null) return
+        val service = dataServiceFor(id)
+        runOperation({ service.undoDelete(pending.token) }) {
+            val current = _pendingFileUndo.value
+            if (current?.serverId == id && current.token == pending.token) {
+                _pendingFileUndo.value = null
+            }
+            refreshFiles(id)
+            refreshPlugins(id)
+            refreshBackups(id)
+            refreshWorlds(id)
+        }
+    }
+
+    fun discardPendingFileUndo(serverId: String? = _selectedServerId.value) {
+        val id = serverId ?: return
+        val pending = _pendingFileUndo.value
+        if (pending == null || pending.serverId != id) return
+        _pendingFileUndo.value = null
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { dataServiceFor(id).discardUndo(pending.token) }
+        }
+    }
+
+    private fun runFileDeleteOperation(
+        serverId: String,
+        block: suspend () -> FileDeleteOutcome,
+        afterSuccess: () -> Unit,
+    ) {
+        viewModelScope.launch {
+            beginOperation()
+            val result = try {
+                withContext(Dispatchers.IO) { block() }
+            } catch (error: Throwable) {
+                FileDeleteOutcome(false, error.message ?: "Operation failed")
+            } finally {
+                endOperation()
+            }
+            if (result.success) {
+                afterSuccess()
+                if (result.replacedPreviousUndo) {
+                    val token = result.undoToken
+                    if (token != null) {
+                        val now = System.currentTimeMillis()
+                        _pendingFileUndo.value = PendingFileUndo(
+                            serverId = serverId,
+                            token = token,
+                            message = result.message,
+                            expiresAtMs = now + result.undoWindowMs,
+                        )
+                        scheduleUndoExpiry(serverId, token, result.undoWindowMs)
+                    } else {
+                        _pendingFileUndo.value = null
+                    }
+                }
+            }
+            showMessage(result.message)
+        }
+    }
+
+    private fun scheduleUndoExpiry(serverId: String, token: Long, windowMs: Long) {
+        viewModelScope.launch {
+            delay(windowMs)
+            runCatching {
+                withContext(Dispatchers.IO) { dataServiceFor(serverId).expireUndo(token) }
+            }
+            val current = _pendingFileUndo.value
+            if (current?.serverId == serverId && current.token == token) {
+                _pendingFileUndo.value = null
+            }
         }
     }
 
@@ -1887,7 +1975,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val id = serverId ?: return
         if (requireMutableServer(id, "clearing folders") == null) return
         val service = dataServiceFor(id)
-        runOperation({ service.clearFolder(relativePath) }) {
+        runFileDeleteOperation(
+            serverId = id,
+            block = { service.clearFolderWithUndo(relativePath) },
+        ) {
             val preview = _filePreview.value
             if (preview?.serverId == id && preview.relativePath.startsWith("$relativePath/")) {
                 _filePreview.value = null

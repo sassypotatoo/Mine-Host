@@ -9,9 +9,11 @@ import org.json.JSONObject
 import com.example.backup.BackupManagerV2
 import com.example.backup.BackupMetadataSupport
 import com.example.files.FileBrowser
+import com.example.files.FileDeleteOutcome
 import com.example.files.FilePreview
 import com.example.files.FilePreviewOutcome
 import com.example.files.FileSortMode
+import com.example.files.FileTrashStore
 import com.example.server.datapack.DatapackInstaller
 import com.example.server.version.InstalledEngineVersionRepository
 import com.example.server.updates.AtomicJsonFileStore
@@ -38,8 +40,15 @@ class LocalServerDataService(
     private val rootProvider: () -> File,
     private val contextProvider: (() -> Context)? = null,
     private val profileProvider: (() -> ServerProfile?)? = null,
+    private val trashStoreOverride: FileTrashStore? = null,
 ) {
     private val root: File get() = rootProvider().apply { mkdirs() }
+
+    private fun trashStore(): FileTrashStore? =
+        trashStoreOverride
+            ?: contextProvider?.invoke()?.let { context ->
+                FileTrashStore.shared(File(context.cacheDir, "files_trash"))
+            }
 
     private fun resolve(relativePath: String): File? {
         return runCatching {
@@ -240,11 +249,48 @@ class LocalServerDataService(
         else OperationResult(false, "Unable to rename")
     }
 
-    fun delete(relativePath: String): OperationResult {
-        val target = resolve(relativePath) ?: return OperationResult(false, "Unsafe file path")
-        if (target.canonicalPath == root.canonicalPath) return OperationResult(false, "Cannot delete server root")
-        val ok = if (target.isDirectory) target.deleteRecursively() else target.delete()
-        return OperationResult(ok, if (ok) "Deleted ${target.name}" else "Unable to delete ${target.name}")
+    /** F56 / Anvil A-037: delete with a latest-only 8s cache-backed undo batch. */
+    fun deleteWithUndo(relativePath: String): FileDeleteOutcome {
+        val target = resolve(relativePath) ?: return FileDeleteOutcome(false, "Unsafe file path")
+        if (target.canonicalPath == root.canonicalPath) {
+            return FileDeleteOutcome(false, "Cannot delete server root")
+        }
+        if (!target.exists()) return FileDeleteOutcome(false, "Unable to delete ${target.name}")
+        val store = trashStore()
+            ?: return run {
+                val ok = if (target.isDirectory) target.deleteRecursively() else target.delete()
+                FileDeleteOutcome(ok, if (ok) "Deleted ${target.name}" else "Unable to delete ${target.name}")
+            }
+        val moved = store.moveToTrash(listOf(target))
+        val ok = moved.deletedCount > 0
+        return FileDeleteOutcome(
+            success = ok,
+            message = if (ok) "Deleted ${target.name}" else "Unable to delete ${target.name}",
+            undoToken = moved.token,
+            undoWindowMs = if (moved.token != null) FileTrashStore.UNDO_WINDOW_MS else 0L,
+            replacedPreviousUndo = true,
+        )
+    }
+
+    fun delete(relativePath: String): OperationResult = deleteWithUndo(relativePath).toOperationResult()
+
+    /** F56 / Anvil A-037: restore the latest deleted batch with collision-safe names. */
+    fun undoDelete(undoToken: Long? = null): OperationResult {
+        val store = trashStore() ?: return OperationResult(false, "Undo is unavailable")
+        val restored = store.restore(undoToken)
+        return if (restored > 0) {
+            OperationResult(true, "$restored restored")
+        } else {
+            OperationResult(false, "Nothing to undo")
+        }
+    }
+
+    fun expireUndo(undoToken: Long): Boolean = trashStore()?.expire(undoToken) ?: false
+
+    fun discardUndo(undoToken: Long? = null) {
+        val store = trashStore() ?: return
+        val pendingToken = undoToken
+        if (pendingToken == null) store.clearPending() else store.discard(pendingToken)
     }
 
     /** F56 / Anvil A-037: copy a file or folder into another folder inside the server root. */
@@ -400,16 +446,44 @@ class LocalServerDataService(
         }
     }
 
-    /** F56 / Anvil A-037: empty a folder without deleting the folder itself. */
-    fun clearFolder(relativePath: String): OperationResult {
-        val folder = resolve(relativePath) ?: return OperationResult(false, "Unsafe folder path")
-        if (!folder.isDirectory) return OperationResult(false, "Folder does not exist")
-        if (folder.canonicalPath == root.canonicalPath) return OperationResult(false, "Cannot clear server root")
+    /** F56 / Anvil A-037: empty a folder with the same latest-only undo batch as delete. */
+    fun clearFolderWithUndo(relativePath: String): FileDeleteOutcome {
+        val folder = resolve(relativePath) ?: return FileDeleteOutcome(false, "Unsafe folder path")
+        if (!folder.isDirectory) return FileDeleteOutcome(false, "Folder does not exist")
+        if (folder.canonicalPath == root.canonicalPath) {
+            return FileDeleteOutcome(false, "Cannot clear server root")
+        }
         val children = folder.listFiles().orEmpty()
-        if (children.isEmpty()) return OperationResult(true, "Folder is already empty")
-        val ok = children.all { it.deleteRecursively() }
-        return OperationResult(ok, if (ok) "Cleared ${folder.name}" else "Unable to clear ${folder.name}")
+        val store = trashStore()
+            ?: return run {
+                if (children.isEmpty()) return@run FileDeleteOutcome(true, "Folder is already empty")
+                val ok = children.all { it.deleteRecursively() }
+                FileDeleteOutcome(
+                    ok,
+                    if (ok) "Cleared ${folder.name}" else "Unable to clear ${folder.name}",
+                )
+            }
+        val moved = store.moveToTrash(children)
+        if (children.isEmpty()) {
+            return FileDeleteOutcome(
+                success = true,
+                message = "Folder is already empty",
+                replacedPreviousUndo = true,
+            )
+        }
+        val ok = moved.deletedCount == children.size
+        return FileDeleteOutcome(
+            success = ok,
+            message = if (ok) "Cleared ${folder.name}" else "Unable to clear ${folder.name}",
+            undoToken = moved.token,
+            undoWindowMs = if (moved.token != null) FileTrashStore.UNDO_WINDOW_MS else 0L,
+            replacedPreviousUndo = true,
+        )
     }
+
+    /** F56 / Anvil A-037: empty a folder without deleting the folder itself. */
+    fun clearFolder(relativePath: String): OperationResult =
+        clearFolderWithUndo(relativePath).toOperationResult()
 
     private fun safeZipTarget(destination: File, rawName: String): File? {
         val normalized = rawName.replace('\\', '/').trimStart('/')
