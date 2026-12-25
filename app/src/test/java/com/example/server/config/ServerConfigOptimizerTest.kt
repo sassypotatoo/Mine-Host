@@ -169,7 +169,6 @@ class ServerConfigOptimizerTest {
                 "    list:",
                 "      - foo: bar",
                 "    blank-key:",
-                "",
             ).joinToString("\n"),
             spigot.readText(),
         )
