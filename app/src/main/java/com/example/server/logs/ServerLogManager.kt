@@ -143,7 +143,7 @@ class ServerLogManager(
     fun loadPersisted(file: File): Int {
         if (!file.isFile) return 0
         val text = runCatching { file.readText() }.getOrNull() ?: return 0
-        val parsed = text.readLines()
+        val parsed = text.lines()
             .filter { it.isNotEmpty() }
             .takeLast(maxEntries)
             .mapNotNull { decode(it) }
