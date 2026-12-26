@@ -1857,6 +1857,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun deletePaths(relativePaths: List<String>, serverId: String? = _selectedServerId.value) {
+        val id = serverId ?: return
+        if (relativePaths.isEmpty()) return
+        if (requireMutableServer(id, "deleting files") == null) return
+        val service = dataServiceFor(id)
+        val selected = relativePaths.toSet()
+        runFileDeleteOperation(
+            serverId = id,
+            block = { service.deletePathsWithUndo(relativePaths) },
+        ) {
+            if (_selectedServerId.value == id) closeTextFile(id)
+            val preview = _filePreview.value
+            if (preview?.serverId == id && preview.relativePath in selected) _filePreview.value = null
+            refreshFiles(id)
+            refreshPlugins(id)
+            refreshBackups(id)
+            refreshWorlds(id)
+        }
+    }
+
     fun undoLastFileDelete(serverId: String? = _selectedServerId.value) {
         val id = serverId ?: return
         val pending = _pendingFileUndo.value
@@ -2018,10 +2038,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** F56 / Anvil A-037: save a server file directly or a folder as ZIP to a SAF document. */
     fun exportToDocument(uri: Uri, relativePath: String, serverId: String? = _selectedServerId.value) {
+        exportToDocuments(uri, listOf(relativePath), serverId)
+    }
+
+    fun exportToDocuments(uri: Uri, relativePaths: List<String>, serverId: String? = _selectedServerId.value) {
         val id = serverId ?: return
+        if (relativePaths.isEmpty()) return
         val service = dataServiceFor(id)
         runOperation({
-            service.exportDocument(appContext.contentResolver, uri, listOf(relativePath))
+            service.exportDocument(appContext.contentResolver, uri, relativePaths)
         })
     }
 

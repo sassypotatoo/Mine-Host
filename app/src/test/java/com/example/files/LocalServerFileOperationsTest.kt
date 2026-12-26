@@ -165,6 +165,45 @@ class LocalServerFileOperationsTest {
     }
 
     @Test
+    fun batchDeleteUsesOneUndoBatchAndSkipsSelectedChildren() = withRoot { root, _ ->
+        val trash = kotlin.io.path.createTempDirectory("minehost-batch-trash").toFile()
+        try {
+            val store = FileTrashStore(trashRoot = trash)
+            val service = LocalServerDataService(rootProvider = { root }, trashStoreOverride = store)
+            File(root, "one.txt").writeText("1")
+            File(root, "two.txt").writeText("2")
+            File(root, "folder/child.txt").apply { parentFile?.mkdirs(); writeText("c") }
+
+            val deleted = service.deletePathsWithUndo(
+                listOf("one.txt", "two.txt", "folder", "folder/child.txt"),
+            )
+            assertTrue(deleted.message, deleted.success)
+            assertEquals("Deleted 3 items", deleted.message)
+            assertTrue(deleted.undoToken != null)
+            assertFalse(File(root, "one.txt").exists())
+            assertFalse(File(root, "two.txt").exists())
+            assertFalse(File(root, "folder").exists())
+
+            val restored = service.undoDelete(deleted.undoToken)
+            assertTrue(restored.message, restored.success)
+            assertEquals("1", File(root, "one.txt").readText())
+            assertEquals("2", File(root, "two.txt").readText())
+            assertEquals("c", File(root, "folder/child.txt").readText())
+        } finally {
+            trash.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun batchDeleteValidatesEmptyAndUnsafePaths() = withRoot { root, service ->
+        File(root, "keep.txt").writeText("k")
+        assertFalse(service.deletePathsWithUndo(emptyList()).success)
+        assertFalse(service.deletePathsWithUndo(listOf("keep.txt", "../escape")).success)
+        assertTrue(File(root, "keep.txt").exists())
+        assertFalse(service.deletePathsWithUndo(listOf(".")).success)
+    }
+
+    @Test
     fun permanentFallbackStillDeletesWhenUndoStoreIsUnavailable() = withRoot { root, service ->
         File(root, "plain.txt").writeText("x")
         val deleted = service.delete("plain.txt")

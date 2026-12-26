@@ -25,6 +25,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.DataObject
 import androidx.compose.material.icons.outlined.Delete
@@ -102,7 +104,7 @@ private enum class CreateType { FILE, FOLDER }
 
 private data class PendingExportRequest(
     val serverId: String,
-    val relativePath: String,
+    val relativePaths: List<String>,
     val zip: Boolean,
 )
 
@@ -151,6 +153,9 @@ fun FileManagerScreen(
     var extractOverwrite by remember { mutableStateOf(false) }
     var clearTarget by remember { mutableStateOf<FileInfo?>(null) }
     var pendingExport by remember { mutableStateOf<PendingExportRequest?>(null) }
+    var selectionMode by remember(ownerId) { mutableStateOf(false) }
+    var selectedPaths by remember(ownerId) { mutableStateOf<Set<String>>(emptySet()) }
+    var deleteSelection by remember { mutableStateOf(false) }
 
     val importLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -163,7 +168,7 @@ fun FileManagerScreen(
         val request = pendingExport
         pendingExport = null
         if (uri != null && request != null && !request.zip) {
-            viewModel.exportToDocument(uri, request.relativePath, request.serverId)
+            viewModel.exportToDocuments(uri, request.relativePaths, request.serverId)
         }
     }
     val exportZipLauncher = rememberLauncherForActivityResult(
@@ -172,7 +177,7 @@ fun FileManagerScreen(
         val request = pendingExport
         pendingExport = null
         if (uri != null && request != null && request.zip) {
-            viewModel.exportToDocument(uri, request.relativePath, request.serverId)
+            viewModel.exportToDocuments(uri, request.relativePaths, request.serverId)
         }
     }
 
@@ -184,6 +189,12 @@ fun FileManagerScreen(
 
     LaunchedEffect(ownerId, query, sortMode, searchSubfolders) {
         ownerId?.let { viewModel.setFileBrowserOptions(query, sortMode, searchSubfolders, it) }
+    }
+
+    // Selection is scoped to the current folder/query; changing either ends selection mode.
+    LaunchedEffect(ownerId, path, query) {
+        selectionMode = false
+        selectedPaths = emptySet()
     }
 
     DisposableEffect(ownerId) {
@@ -345,6 +356,76 @@ fun FileManagerScreen(
             }
         }
 
+        if (selectionMode) {
+            Surface(
+                color = BlueSoft,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 4.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = {
+                            selectionMode = false
+                            selectedPaths = emptySet()
+                        }
+                    ) {
+                        Icon(Icons.Outlined.Close, contentDescription = "Close selection")
+                    }
+                    Text(
+                        text = "${selectedPaths.size} selected",
+                        modifier = Modifier.weight(1f),
+                        color = MineHostTextSecondary
+                    )
+                    TextButton(
+                        onClick = {
+                            val targetId = ownerId
+                            if (targetId != null && selectedPaths.isNotEmpty()) {
+                                val paths = selectedPaths.toList()
+                                val single = if (paths.size == 1) {
+                                    files.firstOrNull { it.relativePath == paths.single() }
+                                } else {
+                                    null
+                                }
+                                val zip = !(single != null && !single.isDirectory)
+                                pendingExport = PendingExportRequest(targetId, paths, zip)
+                                if (zip) {
+                                    exportZipLauncher.launch(
+                                        if (single != null) "${single.name}.zip" else "minehost-files.zip"
+                                    )
+                                } else {
+                                    exportFileLauncher.launch(single?.name ?: "file")
+                                }
+                            }
+                        },
+                        enabled = selectedPaths.isNotEmpty() && !operationInProgress && ownerId != null
+                    ) {
+                        Text("Export", color = MineHostBlue)
+                    }
+                    TextButton(
+                        onClick = {
+                            if (selectedPaths.isNotEmpty()) {
+                                if (appSettings.confirmDestructiveActions) {
+                                    deleteSelection = true
+                                } else {
+                                    viewModel.deletePaths(selectedPaths.toList(), ownerId)
+                                    selectionMode = false
+                                    selectedPaths = emptySet()
+                                }
+                            }
+                        },
+                        enabled = selectedPaths.isNotEmpty() && !operationInProgress
+                    ) {
+                        Text("Delete", color = MineHostRed)
+                    }
+                }
+            }
+        }
+
         GlassCard(
             modifier = Modifier
                 .weight(1f)
@@ -367,18 +448,38 @@ fun FileManagerScreen(
                     items(visibleFiles, key = { it.relativePath }) { file ->
                         FileRow(
                             file = file,
+                            selectionMode = selectionMode,
+                            selected = file.relativePath in selectedPaths,
                             onOpen = {
-                                when {
-                                    file.isDirectory -> {
-                                        query = ""
-                                        viewModel.navigateToFolder(file.relativePath, ownerId)
+                                if (selectionMode) {
+                                    selectedPaths = if (file.relativePath in selectedPaths) {
+                                        selectedPaths - file.relativePath
+                                    } else {
+                                        selectedPaths + file.relativePath
                                     }
-                                    isEditableText(file.name) -> viewModel.openTextFile(file.relativePath, ownerId)
-                                    onPreviewFile != null && ownerId != null -> onPreviewFile(ownerId, file.relativePath)
-                                    else -> selectedInfo = file
+                                } else {
+                                    when {
+                                        file.isDirectory -> {
+                                            query = ""
+                                            viewModel.navigateToFolder(file.relativePath, ownerId)
+                                        }
+                                        isEditableText(file.name) -> viewModel.openTextFile(file.relativePath, ownerId)
+                                        onPreviewFile != null && ownerId != null -> onPreviewFile(ownerId, file.relativePath)
+                                        else -> selectedInfo = file
+                                    }
                                 }
                             },
-                            onMore = { selectedInfo = file }
+                            onMore = {
+                                if (selectionMode) {
+                                    selectedPaths = if (file.relativePath in selectedPaths) {
+                                        selectedPaths - file.relativePath
+                                    } else {
+                                        selectedPaths + file.relativePath
+                                    }
+                                } else {
+                                    selectedInfo = file
+                                }
+                            }
                         )
                         HorizontalDivider(color = MineHostDivider)
                     }
@@ -580,7 +681,7 @@ fun FileManagerScreen(
                             val targetId = ownerId
                             val request = PendingExportRequest(
                                 serverId = targetId,
-                                relativePath = file.relativePath,
+                                relativePaths = listOf(file.relativePath),
                                 zip = file.isDirectory
                             )
                             pendingExport = request
@@ -596,6 +697,17 @@ fun FileManagerScreen(
                         outlined = true
                     )
                 }
+                MineHostButton(
+                    text = "Select",
+                    onClick = {
+                        selectionMode = true
+                        selectedPaths = setOf(file.relativePath)
+                        selectedInfo = null
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    icon = Icons.Outlined.Check,
+                    outlined = true
+                )
                 if (!file.isDirectory) {
                     MineHostButton(
                         text = "Share",
@@ -854,6 +966,33 @@ fun FileManagerScreen(
         )
     }
 
+    if (deleteSelection) {
+        AlertDialog(
+            onDismissRequest = { deleteSelection = false },
+            title = { Text("Delete ${selectedPaths.size} items?") },
+            text = {
+                Text("This deletes the selected files and folders. You can undo this right after deleting.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.deletePaths(selectedPaths.toList(), ownerId)
+                        deleteSelection = false
+                        selectionMode = false
+                        selectedPaths = emptySet()
+                    }
+                ) {
+                    Text("Delete", color = MineHostRed)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteSelection = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
     deleteTarget?.let { file ->
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
@@ -909,6 +1048,8 @@ private fun SortPill(
 @Composable
 private fun FileRow(
     file: FileInfo,
+    selectionMode: Boolean = false,
+    selected: Boolean = false,
     onOpen: () -> Unit,
     onMore: () -> Unit
 ) {
@@ -919,6 +1060,12 @@ private fun FileRow(
             .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        if (selectionMode) {
+            Checkbox(
+                checked = selected,
+                onCheckedChange = { onOpen() }
+            )
+        }
         PastelIcon(
             icon = if (file.isDirectory) Icons.Outlined.Folder else fileIcon(file.name),
             tint = if (file.isDirectory) MineHostOrange else MineHostBlue,
@@ -945,8 +1092,10 @@ private fun FileRow(
             style = MaterialTheme.typography.bodySmall,
             color = MineHostTextSecondary
         )
-        IconButton(onClick = onMore) {
-            Icon(Icons.Outlined.MoreVert, contentDescription = "More")
+        if (!selectionMode) {
+            IconButton(onClick = onMore) {
+                Icon(Icons.Outlined.MoreVert, contentDescription = "More")
+            }
         }
     }
 }

@@ -275,6 +275,41 @@ class LocalServerDataService(
         )
     }
 
+    /** F56 / Anvil A-037: delete several selected paths as one latest-only undo batch. */
+    fun deletePathsWithUndo(relativePaths: List<String>): FileDeleteOutcome {
+        if (relativePaths.isEmpty()) return FileDeleteOutcome(false, "Select a file or folder to delete")
+        val resolved = ArrayList<File>(relativePaths.size)
+        for (relativePath in relativePaths) {
+            val target = resolve(relativePath) ?: return FileDeleteOutcome(false, "Unsafe file path")
+            if (target.canonicalPath == root.canonicalPath) {
+                return FileDeleteOutcome(false, "Cannot delete server root")
+            }
+            if (!target.exists()) return FileDeleteOutcome(false, "Unable to delete ${target.name}")
+            if (resolved.none { it.canonicalPath == target.canonicalPath }) resolved += target
+        }
+        // Drop children whose parent folder is also selected so the batch count stays exact.
+        val targets = resolved.filter { target ->
+            resolved.none { other ->
+                other !== target && target.canonicalPath.startsWith(other.canonicalPath + File.separator)
+            }
+        }
+        val label = if (targets.size == 1) targets.single().name else "${targets.size} items"
+        val store = trashStore()
+            ?: return run {
+                val ok = targets.all { if (it.isDirectory) it.deleteRecursively() else it.delete() }
+                FileDeleteOutcome(ok, if (ok) "Deleted $label" else "Unable to delete $label")
+            }
+        val moved = store.moveToTrash(targets)
+        val ok = moved.deletedCount == targets.size
+        return FileDeleteOutcome(
+            success = ok,
+            message = if (ok) "Deleted $label" else "Unable to delete $label",
+            undoToken = moved.token,
+            undoWindowMs = if (moved.token != null) FileTrashStore.UNDO_WINDOW_MS else 0L,
+            replacedPreviousUndo = true,
+        )
+    }
+
     fun delete(relativePath: String): OperationResult = deleteWithUndo(relativePath).toOperationResult()
 
     /** F56 / Anvil A-037: restore the latest deleted batch with collision-safe names. */
