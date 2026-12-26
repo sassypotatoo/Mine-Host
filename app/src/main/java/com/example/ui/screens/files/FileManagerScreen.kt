@@ -162,6 +162,11 @@ fun FileManagerScreen(
     ) { uris: List<Uri> ->
         if (uris.isNotEmpty()) viewModel.importFiles(uris, ownerId)
     }
+    val importFolderLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { uri: Uri? ->
+        uri?.let { viewModel.importFolder(it, ownerId) }
+    }
     val exportFileLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/octet-stream")
     ) { uri: Uri? ->
@@ -274,6 +279,11 @@ fun FileManagerScreen(
                 icon = Icons.Outlined.FileUpload,
                 contentDescription = "Import files",
                 onClick = { importLauncher.launch(arrayOf("*/*")) }
+            )
+            SoftIconButton(
+                icon = Icons.Outlined.FolderOpen,
+                contentDescription = "Upload folder",
+                onClick = { importFolderLauncher.launch(null) }
             )
             SoftIconButton(
                 icon = Icons.Outlined.CreateNewFolder,

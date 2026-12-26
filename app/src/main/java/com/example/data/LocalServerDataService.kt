@@ -6,6 +6,7 @@ import android.database.Cursor
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
+import androidx.documentfile.provider.DocumentFile
 import org.json.JSONObject
 import com.example.backup.BackupManagerV2
 import com.example.backup.BackupMetadataSupport
@@ -16,6 +17,8 @@ import com.example.files.FilePreview
 import com.example.files.FilePreviewOutcome
 import com.example.files.FileSortMode
 import com.example.files.FileTrashStore
+import com.example.files.FolderUploadNode
+import com.example.files.FolderUploader
 import com.example.server.datapack.DatapackInstaller
 import com.example.server.version.InstalledEngineVersionRepository
 import com.example.server.updates.AtomicJsonFileStore
@@ -658,6 +661,35 @@ class LocalServerDataService(
             if (failed > 0) append(", $failed failed")
         }
         return OperationResult(true, message)
+    }
+
+    private class DocumentFileUploadNode(
+        private val resolver: ContentResolver,
+        private val document: DocumentFile,
+    ) : FolderUploadNode {
+        override val name: String? get() = document.name
+        override val isDirectory: Boolean get() = document.isDirectory
+        override fun children(): List<FolderUploadNode> =
+            document.listFiles().map { DocumentFileUploadNode(resolver, it) }
+        override fun openInput() = resolver.openInputStream(document.uri)
+    }
+
+    /** F56 / Anvil `files_add_upload_folder`: upload a picked phone folder tree into this folder. */
+    fun importFolder(treeUri: Uri, parentPath: String): OperationResult {
+        val context = contextProvider?.invoke()
+            ?: return OperationResult(false, "Folder upload requires an Android context")
+        val destination = resolve(parentPath) ?: return OperationResult(false, "Unsafe import destination")
+        if (!destination.isDirectory) return OperationResult(false, "Import destination is not a folder")
+        val tree = DocumentFile.fromTreeUri(context, treeUri)
+            ?: return OperationResult(false, "Unable to open selected folder")
+        if (!tree.isDirectory) return OperationResult(false, "Selected item is not a folder")
+        val folderLabel = if (parentPath.isBlank()) "/server" else "/server/$parentPath"
+        val result = FolderUploader.upload(
+            source = DocumentFileUploadNode(context.contentResolver, tree),
+            destinationDir = destination,
+            folderLabel = folderLabel,
+        )
+        return OperationResult(result.success, result.message)
     }
 
     fun listPlugins(): List<PluginEntry> {

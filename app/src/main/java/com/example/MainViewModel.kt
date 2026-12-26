@@ -2041,6 +2041,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         runOperation({ service.importDocuments(appContext.contentResolver, uris, path) }) { refreshFiles(id) }
     }
 
+    fun importFolder(treeUri: Uri, serverId: String? = _selectedServerId.value) {
+        val id = serverId ?: return
+        if (requireMutableServer(id, "uploading folders") == null) return
+        val path = filePathByServer[id].orEmpty()
+        val service = dataServiceFor(id)
+        runOperation({ service.importFolder(treeUri, path) }) { refreshFiles(id) }
+    }
+
     /** F56 / Anvil A-037: save a server file directly or a folder as ZIP to a SAF document. */
     fun exportToDocument(uri: Uri, relativePath: String, serverId: String? = _selectedServerId.value) {
         exportToDocuments(uri, listOf(relativePath), serverId)
