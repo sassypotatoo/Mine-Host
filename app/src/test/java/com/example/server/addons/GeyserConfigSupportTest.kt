@@ -96,4 +96,85 @@ class GeyserConfigSupportTest {
         assertEquals("auth-type: floodgate\n", spigotConfig.readText())
         assertEquals("auth-type: floodgate\nbedrock:\n  port: 19132\n", fabricConfig.readText())
     }
+
+    @Test
+    fun damagedYamlLineDetectionMatchesAnvilGrammar() {
+        assertFalse(GeyserConfigSupport.isDamagedYamlLine(""))
+        assertFalse(GeyserConfigSupport.isDamagedYamlLine("  - indented-list-item"))
+        assertFalse(GeyserConfigSupport.isDamagedYamlLine("\tindented"))
+        assertFalse(GeyserConfigSupport.isDamagedYamlLine("# comment"))
+        assertFalse(GeyserConfigSupport.isDamagedYamlLine("---"))
+        assertFalse(GeyserConfigSupport.isDamagedYamlLine("..."))
+        assertFalse(GeyserConfigSupport.isDamagedYamlLine("auth-type: floodgate"))
+        assertFalse(GeyserConfigSupport.isDamagedYamlLine("bedrock:"))
+        assertFalse(GeyserConfigSupport.isDamagedYamlLine("\"quoted key\": value"))
+        assertTrue(GeyserConfigSupport.isDamagedYamlLine("not a yaml line"))
+        assertTrue(GeyserConfigSupport.isDamagedYamlLine("- top-level-list-item"))
+    }
+
+    @Test
+    fun repairsDamagedConfigAfterConfigVersionOnlyWhenPrefixIsIntact() {
+        val root = temp.newFolder("geyser-repair")
+        val config = File(root, "plugins/Geyser-Spigot/config.yml")
+        config.parentFile?.mkdirs()
+        config.writeText(
+            "bedrock:\n  port: 19132\nconfig-version: 2\ndamaged appended line\nmore damage\n",
+        )
+
+        assertTrue(GeyserConfigSupport.repairDamagedConfig(root))
+        assertEquals("bedrock:\n  port: 19132\nconfig-version: 2\n", config.readText())
+        // Second repair is a no-op once the trailing section is gone.
+        assertFalse(GeyserConfigSupport.repairDamagedConfig(root))
+    }
+
+    @Test
+    fun doesNotRepairCleanTailOrDamagedPrefix() {
+        val root = temp.newFolder("geyser-no-repair")
+        val config = File(root, "plugins/Geyser-Spigot/config.yml")
+        config.parentFile?.mkdirs()
+
+        // Clean config: nothing to repair.
+        val clean = "bedrock:\n  port: 19132\nconfig-version: 2\nremote:\n  auth-type: online\n"
+        config.writeText(clean)
+        assertFalse(GeyserConfigSupport.repairDamagedConfig(root))
+        assertEquals(clean, config.readText())
+
+        // Missing config-version marker: Anvil cannot determine a safe split.
+        val noMarker = "bedrock:\n  port: 19132\ndamaged line\n"
+        config.writeText(noMarker)
+        assertFalse(GeyserConfigSupport.repairDamagedConfig(root))
+        assertEquals(noMarker, config.readText())
+
+        // Damaged prefix before config-version: refuse to truncate.
+        val damagedPrefix = "damaged line\nconfig-version: 2\nanother damaged line\n"
+        config.writeText(damagedPrefix)
+        assertFalse(GeyserConfigSupport.repairDamagedConfig(root))
+        assertEquals(damagedPrefix, config.readText())
+    }
+
+    @Test
+    fun configureFlagsDamagedEdits() {
+        val root = temp.newFolder("geyser-damaged-flag")
+        val config = File(root, "plugins/Geyser-Spigot/config.yml")
+        config.parentFile?.mkdirs()
+        config.writeText("bedrock:\n  port: 19132\ndamaged appended line\n")
+
+        val result = GeyserConfigSupport.configureFloodgateAuth(root)
+        assertTrue(result.configFound)
+        assertTrue(result.configChanged)
+        assertTrue(result.configLooksDamaged)
+        assertNull(result.warning)
+    }
+
+    @Test
+    fun configureReportsCleanConfig() {
+        val root = temp.newFolder("geyser-clean-flag")
+        val config = File(root, "plugins/Geyser-Spigot/config.yml")
+        config.parentFile?.mkdirs()
+        config.writeText("bedrock:\n  port: 19132\n")
+
+        val result = GeyserConfigSupport.configureFloodgateAuth(root)
+        assertTrue(result.configFound)
+        assertFalse(result.configLooksDamaged)
+    }
 }

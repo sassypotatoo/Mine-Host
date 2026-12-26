@@ -1238,6 +1238,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
 
+            // F26 / Anvil I1/e.d: repair a Geyser config.yml damaged by an earlier start.
+            if (profile != null &&
+                profile.edition == ServerEdition.JAVA &&
+                withContext(Dispatchers.IO) {
+                    GeyserConfigSupport.repairDamagedConfig(File(profile.serverDirectory))
+                }
+            ) {
+                addActivity(
+                    "Geyser config repaired",
+                    "Repaired Geyser's config.yml, which an earlier start had damaged",
+                    ActivityType.INFO,
+                    targetId,
+                )
+            }
+
             if (runStartupPreflight(targetId, profile) == PreflightOutcome.Abort) {
                 return@launch
             }
@@ -3268,7 +3283,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         GeyserConfigSupport.configureFloodgateAuth(serverRoot)
                     }.getOrNull()
                     if (result?.configFound == true) {
-                        if (result.configChanged || result.serverPropertiesChanged) {
+                        if (result.configLooksDamaged) {
+                            // Anvil Q1/z: do not reload Geyser with a config our edit damaged.
+                            emitSetupLog(
+                                serverId,
+                                "[Geyser] Warning: config.yml looks damaged after the edit, so Geyser was not reloaded",
+                            )
+                        } else if (result.configChanged || result.serverPropertiesChanged) {
                             delay(500)
                             if (geyserConfigSessions[serverId] == sessionId &&
                                 serverManager.getRuntimeSnapshot(serverId).status == ServerStatus.ONLINE

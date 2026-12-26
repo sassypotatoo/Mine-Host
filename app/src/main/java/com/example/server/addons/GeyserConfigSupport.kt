@@ -7,10 +7,13 @@ import java.io.File
  *  - `I1/e`: candidate Geyser config paths are `plugins/Geyser-Spigot/config.yml`,
  *    `config/Geyser-Fabric/config.yml`, `config/Geyser-NeoForge/config.yml`, in that order.
  *  - `Q1/z`: once a Geyser config exists, Floodgate auth sets `auth-type: floodgate` and
- *    disables `enforce-secure-profile` in `server.properties`.
+ *    disables `enforce-secure-profile` in `server.properties`. It also checks the edited
+ *    config for YAML damage before sending `geyser reload`.
+ *  - `I1/e.d`: repairs a Geyser config damaged by an earlier start by truncating it after
+ *    its `config-version:` line when the trailing section is damaged and the prefix is intact.
  *
- * MineHost intentionally does not implement Anvil's YAML damage repair or NetherNet
- * trusted-proxy sections because production MineHost does not run NetherNet HTTP transport.
+ * MineHost intentionally does not implement Anvil's NetherNet `signaling-trusted-proxies`
+ * section because production MineHost does not run NetherNet HTTP transport.
  */
 object GeyserConfigSupport {
     val CONFIG_PATHS = listOf(
@@ -24,6 +27,8 @@ object GeyserConfigSupport {
         val configChanged: Boolean,
         val serverPropertiesChanged: Boolean,
         val warning: String? = null,
+        /** Anvil `Q1/z`: true when the resulting config has a top-level line that does not look like YAML. */
+        val configLooksDamaged: Boolean = false,
     )
 
     fun findConfig(serverRoot: File): File? =
@@ -47,6 +52,7 @@ object GeyserConfigSupport {
                 configFound = true,
                 configChanged = configChanged,
                 serverPropertiesChanged = propertiesChanged,
+                configLooksDamaged = looksDamaged(updated),
             )
         } catch (error: Exception) {
             ConfigResult(
@@ -56,6 +62,47 @@ object GeyserConfigSupport {
                 warning = "failed to configure Geyser Floodgate auth: ${error.message ?: "I/O error"}",
             )
         }
+    }
+
+    /**
+     * Anvil `I1/e.c`: a top-level line that is not empty, indented, a comment, a document
+     * marker, or a `key:` / `key: value` entry is treated as damaged YAML.
+     */
+    internal fun isDamagedYamlLine(line: String): Boolean {
+        if (line.isEmpty()) return false
+        if (line[0] == ' ' || line[0] == '\t') return false
+        val trimmed = line.trim()
+        if (trimmed.isEmpty()) return false
+        if (trimmed.startsWith("#")) return false
+        if (trimmed == "---" || trimmed == "...") return false
+        return !YAML_KEY_LINE.matches(trimmed)
+    }
+
+    /** Returns true when any line in [text] looks like damaged YAML. */
+    internal fun looksDamaged(text: String): Boolean =
+        text.split("\n").any { isDamagedYamlLine(it.trimEnd('\r')) }
+
+    private val YAML_KEY_LINE =
+        Regex("^(?:\"[^\"]*\"|'[^']*'|[^\\s#:\"'\\-][^:]*):(?:\\s.*)?$")
+
+    /**
+     * Anvil `I1/e.d`: repairs a Geyser `config.yml` damaged by an earlier start. When a
+     * `config-version:` line exists, the section after it contains a damaged line, and the
+     * section before it is intact, the file is truncated to end at `config-version:`.
+     * Returns true only when the file was rewritten.
+     */
+    fun repairDamagedConfig(serverRoot: File): Boolean {
+        val config = findConfig(serverRoot) ?: return false
+        val lines = config.readLines()
+        val configVersionIndex = lines.indexOfFirst { it.startsWith("config-version:") }
+        if (configVersionIndex < 0) return false
+        val tail = lines.subList(configVersionIndex + 1, lines.size)
+        if (tail.isEmpty() || tail.none { isDamagedYamlLine(it) }) return false
+        val prefix = lines.subList(0, configVersionIndex)
+        if (prefix.any { isDamagedYamlLine(it) }) return false
+        val repaired = lines.subList(0, configVersionIndex + 1)
+        config.writeText(repaired.joinToString("\n") + "\n")
+        return true
     }
 
     /**
