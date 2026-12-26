@@ -225,16 +225,14 @@ fun ServerCreationScreen(
                 Column(Modifier.padding(16.dp)) {
                     Text("Server Artwork", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.size(12.dp))
-                    val iconPalette = remember {
-                        IconPickerPalette(
-                            surface = MaterialTheme.colorScheme.surfaceVariant,
-                            title = MaterialTheme.colorScheme.onSurface,
-                            secondaryText = MineHostTextSecondary,
-                            accent = MineHostBlue,
-                            border = MineHostTextSecondary.copy(alpha = 0.3f),
-                            selectedContainer = BlueSoft,
-                        )
-                    }
+                    val iconPalette = IconPickerPalette(
+                        surface = MaterialTheme.colorScheme.surfaceVariant,
+                        title = MaterialTheme.colorScheme.onSurface,
+                        secondaryText = MineHostTextSecondary,
+                        accent = MineHostBlue,
+                        border = MineHostTextSecondary.copy(alpha = 0.3f),
+                        selectedContainer = BlueSoft,
+                    )
                     ServerIconPicker(
                         serverName = serverName.ifBlank { existingProfile?.name.orEmpty() }.ifBlank { "Server" },
                         iconStyle = iconStyle,
