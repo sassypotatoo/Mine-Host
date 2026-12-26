@@ -812,6 +812,7 @@ class ServerManager(
                 javaProgramArgs = profile.javaProgramArgs,
                 customJarPath = profile.customJarPath,
                 jreVersion = profile.jreVersion,
+                geyserEnabled = profile.geyserEnabled == true,
             )
 
             val engine = ServerFactory.createEngine(

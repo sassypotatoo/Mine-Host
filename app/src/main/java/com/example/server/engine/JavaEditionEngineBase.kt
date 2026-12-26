@@ -6,7 +6,9 @@ import com.example.javaedition.JavaServerPropertiesAdapter
 import com.example.javaedition.JavaStatusPingProbe
 import com.example.javaedition.JavaStatusResult
 import com.example.server.ServerStatus
+import com.example.server.addons.AddonFileSupport
 import com.example.server.health.HealthEvent
+import com.example.server.nethernet.NetherNetSupport
 import com.example.server.version.EngineVersion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -142,15 +144,64 @@ abstract class JavaEditionEngineBase(
      * JVM itself — last flag wins for conflicting options).
      */
     override fun additionalJvmArguments(): List<String> {
-        val flags = serverConfig.javaStartFlags?.trim() ?: return emptyList()
-        if (flags.isEmpty()) return emptyList()
-        return flags.split(WHITESPACE_REGEX)
-            .filter { it.isNotBlank() }
-            .also {
-                if (it.isNotEmpty()) {
-                    onLog("[Launch] Applying ${it.size} user JVM flag(s) from javaStartFlags.")
-                }
+        val arguments = mutableListOf<String>()
+        val flags = serverConfig.javaStartFlags?.trim().orEmpty()
+        if (flags.isNotEmpty()) {
+            val parsed = flags.split(WHITESPACE_REGEX).filter { it.isNotBlank() }
+            arguments += parsed
+            if (parsed.isNotEmpty()) {
+                onLog("[Launch] Applying ${parsed.size} user JVM flag(s) from javaStartFlags.")
             }
+        }
+        if (serverConfig.geyserEnabled) {
+            arguments += resolveNetherNetArguments()
+        }
+        return arguments
+    }
+
+    /**
+     * F73: match the Geyser plugin/mod JAR's bundled `tel.schich.libdatachannel` classes
+     * against the shipped native interface manifests and pass the selected library path +
+     * Geyser transport system properties to the Java server JVM.
+     */
+    private fun resolveNetherNetArguments(): List<String> {
+        val nonePath = File(context.filesDir, "natives/none").absolutePath
+        return try {
+            val geyserJar = AddonFileSupport.geyserStackJars(serverDir)
+                .filter { it.name.contains("geyser", ignoreCase = true) }
+                .sortedBy { it.name }
+                .firstOrNull()
+            val customJar = serverConfig.customJarPath?.trim()
+                ?.takeIf { it.isNotEmpty() }
+                ?.let { path ->
+                    val file = File(path)
+                    if (file.isAbsolute) file else File(serverDir, path)
+                }
+                ?.takeIf { it.isFile && it.length() > 0L }
+            val candidate = geyserJar ?: customJar
+            val resolution = NetherNetSupport.resolve(context, candidate)
+            resolution.warning?.let { onLog("[NetherNet] $it; using RakNet transport.") }
+            if (resolution.transport == NetherNetSupport.Transport.NETHERNET) {
+                onLog("[NetherNet] libdatachannel interface ${resolution.compatibleIface} selected for ${candidate?.name}")
+            }
+            NetherNetSupport.buildJvmArguments(
+                resolution = resolution,
+                nonePath = nonePath,
+                geyserUdpPort = 19132,
+            )
+        } catch (error: Exception) {
+            onLog("[NetherNet] Resolution failed (${error.message}); using RakNet transport.")
+            NetherNetSupport.buildJvmArguments(
+                resolution = NetherNetSupport.Resolution(
+                    transport = NetherNetSupport.Transport.RAKNET,
+                    compatibleIface = null,
+                    libraryPath = null,
+                    warning = error.message,
+                ),
+                nonePath = nonePath,
+                geyserUdpPort = 19132,
+            )
+        }
     }
 
     /**

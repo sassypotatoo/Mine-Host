@@ -26,4 +26,6 @@ data class EngineServerConfig(
     val javaProgramArgs: String? = null,
     val customJarPath: String? = null,
     val jreVersion: String? = null,
+    // F73: inspect Geyser JAR and pass NetherNet/libdatachannel JVM properties at launch.
+    val geyserEnabled: Boolean = false,
 )

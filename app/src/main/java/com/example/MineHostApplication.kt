@@ -2,6 +2,7 @@ package com.example
 
 import android.app.Application
 import androidx.work.Configuration
+import com.armmc.app.CrashGuard
 import com.example.backup.BackupManagerV2
 import com.example.data.ServerProfileRepository
 import com.example.server.ServerManager
@@ -102,6 +103,8 @@ class MineHostApplication : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
+        // F06: install native crash-signal handlers (safe no-op if the library is unavailable).
+        CrashGuard.install()
         migratePreferences()
         com.example.notifications.MineHostNotificationManager.createChannels(this)
         // Initialize long-lived repositories without coupling them to an Activity.
