@@ -118,10 +118,6 @@ object FaqLicensesContent {
         LicenseEntry("Apache Commons Compress", "Apache License 2.0"),
         LicenseEntry("XZ for Java", "Public Domain"),
         LicenseEntry(
-            "Google Play services, Firebase and Billing client libraries, where included",
-            "Google APIs Terms of Service and Android Software Development Kit License",
-        ),
-        LicenseEntry(
             "Testing libraries (JUnit 4, Robolectric, MockK, Roborazzi, Coroutines Test)",
             "Eclipse Public License 1.0, MIT, Apache License 2.0",
         ),

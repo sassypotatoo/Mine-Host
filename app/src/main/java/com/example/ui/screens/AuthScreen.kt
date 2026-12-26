@@ -60,7 +60,7 @@ fun AuthScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                                 icon = Icons.Outlined.Login,
                                 modifier = Modifier.fillMaxWidth(),
                                 onClick = {
-                                    // Google auth needs to be configured through GoogleAuthManager
+                                    // Google auth is deferred until Google OAuth credentials are configured.
                                     viewModel.createGoogleLoginIntent().fold(
                                         onSuccess = { intent -> context.startActivity(intent) },
                                         onFailure = { viewModel.showMessage(it.message ?: "Unable to configure Google auth") }
