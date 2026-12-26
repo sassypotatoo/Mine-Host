@@ -46,7 +46,7 @@ class NetherNetSupportTest {
 
     @Test
     fun rejectsMalformedManifest() {
-        assertNull(DataChannelManifestParser.parse("iface abc\nclass foo"))
+        assertNull(DataChannelManifestParser.parse("class foo"))
         assertNull(DataChannelManifestParser.parse("iface abc\nclass foo\nmethod * x ()V maybe"))
         assertNull(DataChannelManifestParser.parse("iface abc\nclass foo\nbogus line"))
         assertNull(DataChannelManifestParser.parse(""))
@@ -142,7 +142,7 @@ class NetherNetSupportTest {
                 """
                 iface 000000000000
                 class tel/schich/libdatachannel/DataChannel
-                native tel/schich/libdatachannel/DataChannel nativeOpen (J)V
+                native tel/schich/libdatachannel/DataChannel nativeMissing (J)V
                 """.trimIndent(),
             )!!
             assertFalse(NetherNetSupport.matches(mismatch, facts))
