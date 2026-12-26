@@ -46,14 +46,9 @@ class NetherNetSupportTest {
 
     @Test
     fun rejectsMalformedManifest() {
-        assertNull(DataChannelManifestParser.parse("iface abc
-class foo"))
-        assertNull(DataChannelManifestParser.parse("iface abc
-class foo
-method * x ()V maybe"))
-        assertNull(DataChannelManifestParser.parse("iface abc
-class foo
-bogus line"))
+        assertNull(DataChannelManifestParser.parse("iface abc\nclass foo"))
+        assertNull(DataChannelManifestParser.parse("iface abc\nclass foo\nmethod * x ()V maybe"))
+        assertNull(DataChannelManifestParser.parse("iface abc\nclass foo\nbogus line"))
         assertNull(DataChannelManifestParser.parse(""))
     }
 
