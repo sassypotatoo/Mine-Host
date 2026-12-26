@@ -53,6 +53,25 @@ class AppLinksContractTest {
     }
 
     @Test
+    fun localDeeplinkEntryResolvesMainActivity() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val link = Uri.parse("https://${BuildConfig.MINEHOST_APP_LINKS_HOST}/deeplink")
+        val intent = Intent(Intent.ACTION_VIEW, link).apply {
+            addCategory(Intent.CATEGORY_DEFAULT)
+            addCategory(Intent.CATEGORY_BROWSABLE)
+        }
+
+        val matches = context.packageManager.queryIntentActivities(intent, 0)
+
+        assertTrue(
+            "Local /deeplink route is not routed to MainActivity",
+            matches.any { resolveInfo ->
+                resolveInfo.activityInfo.name == MainActivity::class.java.name
+            },
+        )
+    }
+
+    @Test
     fun backupsLinkResolvesMainActivity() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val link = Uri.parse("https://${BuildConfig.MINEHOST_APP_LINKS_HOST}/backups/srv_123")

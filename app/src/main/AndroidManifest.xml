@@ -49,9 +49,9 @@
                     android:path="${authRedirectPath}" />
             </intent-filter>
 
-            <!-- App Links: verified https links for referral (`/r/<code>`), server and backup
-                 routes. autoVerify asks the platform to match this host against
-                 `/.well-known/assetlinks.json`, which must name applicationId
+            <!-- App Links: verified https links for referral (`/r/<code>`), server, backup and the
+                 local `/deeplink` entry route. autoVerify asks the platform to match this host
+                 against `/.well-known/assetlinks.json`, which must name applicationId
                  `com.aistudio.minehost.qweras`; until it does the system won't auto-open links,
                  so the private-scheme filter below keeps them working. Every path here has a
                  destination in MineHostDestination; anything else resolves to no-op. -->
@@ -73,6 +73,10 @@
                     android:scheme="https"
                     android:host="${appLinksHost}"
                     android:pathPrefix="/backups" />
+                <data
+                    android:scheme="https"
+                    android:host="${appLinksHost}"
+                    android:path="/deeplink" />
             </intent-filter>
 
             <!-- Private-scheme mirror of the same routes, so links work without domain
@@ -95,6 +99,10 @@
                     android:scheme="${referralScheme}"
                     android:host="${appLinksHost}"
                     android:pathPrefix="/backups" />
+                <data
+                    android:scheme="${referralScheme}"
+                    android:host="${appLinksHost}"
+                    android:path="/deeplink" />
             </intent-filter>
         </activity>
 

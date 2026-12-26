@@ -31,8 +31,8 @@ val mineHostAuthRedirectUri = configuredNonBlankValue(
 
 val paperMcContact = configuredNonBlankValue("PAPERMC_CONTACT")
 
-// Host that serves App Links (`https://<host>/r/<code>` referral links, plus the `/server/` and
-// `/backups/` routes). A private scheme mirror is declared alongside it so links resolve before
+// Host that serves App Links (`https://<host>/r/<code>` referral links, plus the `/server/`,
+// `/backups/` and local `/deeplink` routes). A private scheme mirror is declared alongside it so links resolve before
 // the domain is verified; see DeepLinkConfig. Publishing `/.well-known/assetlinks.json` for
 // applicationId `com.aistudio.minehost.qweras` is what makes verification succeed.
 val mineHostAppLinksHost = configuredNonBlankValue(
