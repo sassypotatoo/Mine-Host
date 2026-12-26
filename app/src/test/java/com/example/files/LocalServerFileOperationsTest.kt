@@ -7,6 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 
 class LocalServerFileOperationsTest {
@@ -252,6 +253,43 @@ class LocalServerFileOperationsTest {
         assertFalse(service.pastePaths(listOf("missing.txt"), "dest", move = false).success)
         assertFalse(service.pastePaths(listOf("."), "dest", move = false).success)
         assertTrue(File(root, "keep.txt").exists())
+    }
+
+    @Test
+    fun compressPathsZipsSelectionAndValidatesNames() = withRoot { root, service ->
+        File(root, "one.txt").writeText("1")
+        File(root, "pack").mkdirs()
+        File(root, "pack/a.txt").writeText("a")
+
+        val zipped = service.compressPaths(listOf("one.txt", "pack", "pack/a.txt"), "", null)
+        assertTrue(zipped.message, zipped.success)
+        assertEquals("Created archive.zip", zipped.message)
+        ZipFile(File(root, "archive.zip")).use { zip ->
+            val names = zip.entries().asSequence().map { it.name }.toSet()
+            assertTrue(names.contains("one.txt"))
+            assertTrue(names.contains("pack/a.txt"))
+            assertEquals("a", zip.getInputStream(zip.getEntry("pack/a.txt")).bufferedReader().readText())
+        }
+
+        val single = service.compressPaths(listOf("one.txt"), "", null)
+        assertTrue(single.message, single.success)
+        assertEquals("Created one.txt.zip", single.message)
+
+        val again = service.compressPaths(listOf("one.txt"), "", null)
+        assertFalse(again.success)
+        assertTrue(again.message.contains("already exists"))
+
+        File(root, "sub1").mkdirs()
+        File(root, "sub2").mkdirs()
+        File(root, "sub1/same.txt").writeText("1")
+        File(root, "sub2/same.txt").writeText("2")
+        val duplicate = service.compressPaths(listOf("sub1/same.txt", "sub2/same.txt"), "", null)
+        assertFalse(duplicate.success)
+        assertTrue(duplicate.message.contains("same name"))
+
+        assertFalse(service.compressPaths(emptyList(), "", null).success)
+        assertFalse(service.compressPaths(listOf("one.txt"), "../escape", null).success)
+        assertFalse(service.compressPaths(listOf("."), "", null).success)
     }
 
     @Test

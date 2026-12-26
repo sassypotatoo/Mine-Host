@@ -2031,6 +2031,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         runOperation({ service.compress(relativePath, outputName) }) { refreshFiles(id) }
     }
 
+    fun compressPaths(
+        relativePaths: List<String>,
+        serverId: String? = _selectedServerId.value,
+    ) {
+        val id = serverId ?: return
+        if (relativePaths.isEmpty()) return
+        if (requireMutableServer(id, "compressing files") == null) return
+        val path = filePathByServer[id].orEmpty()
+        val service = dataServiceFor(id)
+        runOperation({ service.compressPaths(relativePaths, path, null) }) { refreshFiles(id) }
+    }
+
     fun extractZip(
         zipRelativePath: String,
         destinationParent: String,

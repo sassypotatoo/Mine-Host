@@ -484,6 +484,53 @@ class LocalServerDataService(
         }
     }
 
+    /** F56 / Anvil A-037: zip several selected files/folders (or one) into the current folder. */
+    fun compressPaths(relativePaths: List<String>, destinationParent: String, outputName: String? = null): OperationResult {
+        if (relativePaths.isEmpty()) return OperationResult(false, "Select files to compress")
+        val parent = resolve(destinationParent) ?: return OperationResult(false, "Unsafe destination folder")
+        if (!parent.isDirectory) return OperationResult(false, "Destination folder does not exist")
+        val resolved = ArrayList<File>()
+        for (relativePath in relativePaths) {
+            val source = resolve(relativePath) ?: return OperationResult(false, "Unsafe file path")
+            if (!source.exists()) return OperationResult(false, "File does not exist")
+            if (source.canonicalPath == root.canonicalPath) return OperationResult(false, "Cannot compress server root")
+            if (resolved.none { it.canonicalPath == source.canonicalPath }) resolved += source
+        }
+        val sources = resolved.filter { source ->
+            resolved.none { other ->
+                other !== source && source.canonicalPath.startsWith(other.canonicalPath + File.separator)
+            }
+        }
+        val usedNames = hashSetOf<String>()
+        for (source in sources) {
+            if (!usedNames.add(source.name.lowercase(Locale.ROOT))) {
+                return OperationResult(false, "Two selected entries have the same name: ${source.name}")
+            }
+        }
+        val rawName = outputName?.trim()?.takeIf { it.isNotBlank() }
+            ?: if (sources.size == 1) "${sources.single().name}.zip" else "archive.zip"
+        val safeName = rawName.replace('/', '_').replace('\\', '_').trim().let {
+            if (it.endsWith(".zip", ignoreCase = true)) it else "$it.zip"
+        }
+        if (safeName.isBlank() || safeName == ".zip") return OperationResult(false, "Enter a valid archive name")
+        val target = File(parent, safeName).canonicalFile
+        if (!target.path.startsWith(root.canonicalPath + File.separator)) {
+            return OperationResult(false, "Unsafe destination")
+        }
+        if (target.exists()) return OperationResult(false, "Destination already exists: $safeName")
+        val staged = File(parent, ".$safeName.${java.util.UUID.randomUUID()}.part")
+        return try {
+            ZipOutputStream(BufferedOutputStream(FileOutputStream(staged))).use { zip ->
+                sources.forEach { addToZip(zip, it, it.name) }
+            }
+            moveAtomically(staged, target)
+            OperationResult(true, "Created $safeName")
+        } catch (error: Exception) {
+            staged.delete()
+            OperationResult(false, error.message ?: "Compression failed")
+        }
+    }
+
     /**
      * F56 / Anvil A-037: export one file directly or folders/multiple selections as a ZIP to a
      * user-chosen SAF document. Matching Anvil `U1/H0` + `U1/O.p`, single files are streamed,

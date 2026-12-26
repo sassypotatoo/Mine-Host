@@ -1,5 +1,6 @@
 package com.example.ui.screens.files
 
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -7,6 +8,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -64,6 +67,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,6 +80,7 @@ import androidx.compose.ui.unit.dp
 import com.example.MainViewModel
 import com.example.files.FileBrowser
 import com.example.files.FileClipboardMode
+import com.example.files.FileExportSupport
 import com.example.files.FileSortMode
 import com.example.files.ShareFileProvider
 import com.example.server.FileInfo
@@ -97,9 +102,14 @@ import com.example.ui.theme.MineHostOrange
 import com.example.ui.theme.MineHostRed
 import com.example.ui.theme.MineHostTextSecondary
 import com.example.ui.theme.OrangeSoft
+import java.io.File
+import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private enum class CreateType { FILE, FOLDER }
 
@@ -127,6 +137,7 @@ fun FileManagerScreen(
     val selectedServerId by viewModel.selectedServerId.collectAsState()
     val ownerId = serverId ?: selectedServerId
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val fileBrowserPrefs = remember(context) {
         context.getSharedPreferences("files_browser", Context.MODE_PRIVATE)
     }
@@ -374,10 +385,13 @@ fun FileManagerScreen(
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 4.dp, end = 4.dp),
+                        .padding(horizontal = 4.dp)
+                ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(
@@ -393,6 +407,13 @@ fun FileManagerScreen(
                         modifier = Modifier.weight(1f),
                         color = MineHostTextSecondary
                     )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     TextButton(
                         onClick = {
                             if (selectedPaths.isNotEmpty()) {
@@ -462,6 +483,79 @@ fun FileManagerScreen(
                     ) {
                         Text("Delete", color = MineHostRed)
                     }
+                    TextButton(
+                        onClick = {
+                            val targetId = ownerId
+                            if (targetId != null && selectedPaths.isNotEmpty()) {
+                                val resolved = selectedPaths.mapNotNull { viewModel.resolveServerFile(targetId, it) }
+                                if (resolved.size != selectedPaths.size) {
+                                    Toast.makeText(context, "Some files are no longer available", Toast.LENGTH_SHORT).show()
+                                } else if (resolved.all { it.isFile }) {
+                                    runCatching {
+                                        val uris = resolved.map { ShareFileProvider.uriFor(context, it) }
+                                        val intent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                                            type = "*/*"
+                                            putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                            clipData = ClipData.newUri(
+                                                context.contentResolver,
+                                                "Selected files",
+                                                uris.first()
+                                            ).apply {
+                                                uris.drop(1).forEach { addItem(ClipData.Item(it)) }
+                                            }
+                                        }
+                                        context.startActivity(
+                                            Intent.createChooser(intent, "Share ${resolved.size} files")
+                                        )
+                                    }.onFailure {
+                                        Toast.makeText(context, "Unable to share selected files", Toast.LENGTH_SHORT).show()
+                                    }
+                                } else {
+                                    scope.launch {
+                                        val archive = runCatching {
+                                            withContext(Dispatchers.IO) {
+                                                val dir = File(context.cacheDir, "shared").apply { mkdirs() }
+                                                val file = File(dir, "share-${System.currentTimeMillis()}.zip")
+                                                FileOutputStream(file).use { output ->
+                                                    FileExportSupport.write(resolved, output, zip = true)
+                                                }
+                                                file
+                                            }
+                                        }.getOrNull()
+                                        if (archive == null) {
+                                            Toast.makeText(context, "Unable to share selected items", Toast.LENGTH_SHORT).show()
+                                        } else {
+                                            runCatching {
+                                                val intent = ShareFileProvider.createShareIntent(context, archive)
+                                                context.startActivity(Intent.createChooser(intent, "Share selected items"))
+                                            }.onFailure {
+                                                Toast.makeText(context, "Unable to share selected items", Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        enabled = selectedPaths.isNotEmpty() && !operationInProgress && ownerId != null,
+                        contentPadding = PaddingValues(horizontal = 8.dp)
+                    ) {
+                        Text("Share", color = MineHostBlue)
+                    }
+                    TextButton(
+                        onClick = {
+                            if (selectedPaths.isNotEmpty()) {
+                                viewModel.compressPaths(selectedPaths.toList(), ownerId)
+                                selectionMode = false
+                                selectedPaths = emptySet()
+                            }
+                        },
+                        enabled = selectedPaths.isNotEmpty() && !operationInProgress,
+                        contentPadding = PaddingValues(horizontal = 8.dp)
+                    ) {
+                        Text("Zip", color = MineHostBlue)
+                    }
+                }
                 }
             }
         }
