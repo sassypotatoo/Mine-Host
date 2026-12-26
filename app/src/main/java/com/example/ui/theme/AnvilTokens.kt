@@ -2,12 +2,13 @@ package com.example.ui.theme
 
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Shapes
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
-/** Exact Anvil MC semantic colors recovered from anvil-decode/res/values*/colors.xml + Theme.ArmMC. */
+/** Exact Anvil MC semantic colors recovered from anvil-decode/res/values/colors.xml and values-night/colors.xml + Theme.ArmMC. */
 @Immutable
 data class AnvilColors(
     val isDark: Boolean,
@@ -193,6 +194,7 @@ val LocalAnvilColors = staticCompositionLocalOf { AnvilLightColors }
 
 object AnvilThemeTokens {
     val colors: AnvilColors
+        @Composable
         get() = LocalAnvilColors.current
 }
 
