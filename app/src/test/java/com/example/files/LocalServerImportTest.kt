@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.LocalServerDataService
+import com.example.files.FileConflictPolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -78,6 +79,40 @@ class LocalServerImportTest {
         assertTrue(result.message.contains("No files added"))
         assertTrue(result.message.contains("1 skipped"))
         assertEquals("original", File(root, "same.txt").readText())
+    }
+
+    @Test
+    fun conflictPreflightAndReplaceImportPolicy() = withDirs { root, source ->
+        File(root, "existing.txt").writeText("old")
+        val existing = File(source, "existing.txt").apply { writeText("new") }
+        val fresh = File(source, "fresh.txt").apply { writeText("fresh") }
+        val service = LocalServerDataService(rootProvider = { root })
+
+        assertEquals(
+            listOf("existing.txt"),
+            service.findImportConflicts(resolver, listOf(Uri.fromFile(existing), Uri.fromFile(fresh)), "")
+        )
+
+        val replaced = service.importDocuments(
+            resolver,
+            listOf(Uri.fromFile(existing), Uri.fromFile(fresh)),
+            "",
+            FileConflictPolicy.REPLACE,
+        )
+        assertTrue(replaced.message, replaced.success)
+        assertEquals("2 added to /server", replaced.message)
+        assertEquals("new", File(root, "existing.txt").readText())
+        assertEquals("fresh", File(root, "fresh.txt").readText())
+
+        val skipped = service.importDocuments(
+            resolver,
+            listOf(Uri.fromFile(existing)),
+            "",
+            FileConflictPolicy.SKIP,
+        )
+        assertFalse(skipped.success)
+        assertTrue(skipped.message.contains("1 skipped"))
+        assertEquals("new", File(root, "existing.txt").readText())
     }
 
     @Test

@@ -64,6 +64,7 @@ import com.example.files.FileClipboard
 import com.example.files.FileClipboardMode
 import com.example.files.FileConflictPolicy
 import com.example.files.FileDeleteOutcome
+import com.example.files.PendingImportConflict
 import com.example.files.PendingPasteConflict
 import com.example.files.FilePreviewOutcome
 import com.example.files.FilePreviewState
@@ -225,6 +226,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val fileClipboard: StateFlow<FileClipboard?> = _fileClipboard.asStateFlow()
     private val _pendingPasteConflict = MutableStateFlow<PendingPasteConflict?>(null)
     val pendingPasteConflict: StateFlow<PendingPasteConflict?> = _pendingPasteConflict.asStateFlow()
+    private val _pendingImportConflict = MutableStateFlow<PendingImportConflict?>(null)
+    val pendingImportConflict: StateFlow<PendingImportConflict?> = _pendingImportConflict.asStateFlow()
+    private var pendingImportUris: List<Uri> = emptyList()
     private val filePathByServer = ConcurrentHashMap<String, String>()
     private val fileQueryByServer = ConcurrentHashMap<String, String>()
     private val fileSortByServer = ConcurrentHashMap<String, FileSortMode>()
@@ -2127,13 +2131,55 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         importFiles(listOf(uri), serverId)
     }
 
-    fun importFiles(uris: List<Uri>, serverId: String? = _selectedServerId.value) {
+    fun importFiles(
+        uris: List<Uri>,
+        serverId: String? = _selectedServerId.value,
+        conflictPolicy: FileConflictPolicy = FileConflictPolicy.SKIP,
+    ) {
         val id = serverId ?: return
         if (uris.isEmpty()) return
         if (requireMutableServer(id, "importing files") == null) return
         val path = filePathByServer[id].orEmpty()
         val service = dataServiceFor(id)
-        runOperation({ service.importDocuments(appContext.contentResolver, uris, path) }) { refreshFiles(id) }
+        runOperation({ service.importDocuments(appContext.contentResolver, uris, path, conflictPolicy) }) { refreshFiles(id) }
+    }
+
+    fun requestImportFiles(uris: List<Uri>, serverId: String? = _selectedServerId.value) {
+        val id = serverId ?: return
+        if (uris.isEmpty()) return
+        if (requireMutableServer(id, "importing files") == null) return
+        val path = filePathByServer[id].orEmpty()
+        val service = dataServiceFor(id)
+        viewModelScope.launch {
+            val conflicts = withContext(Dispatchers.IO) {
+                runCatching {
+                    service.findImportConflicts(appContext.contentResolver, uris, path)
+                }.getOrDefault(emptyList())
+            }
+            if (conflicts.isEmpty()) {
+                importFiles(uris, id)
+            } else {
+                pendingImportUris = uris
+                _pendingImportConflict.value = PendingImportConflict(id, conflicts)
+            }
+        }
+    }
+
+    fun resolvePendingImportConflict(replace: Boolean) {
+        val pending = _pendingImportConflict.value ?: return
+        val uris = pendingImportUris
+        _pendingImportConflict.value = null
+        pendingImportUris = emptyList()
+        importFiles(
+            uris = uris,
+            serverId = pending.serverId,
+            conflictPolicy = if (replace) FileConflictPolicy.REPLACE else FileConflictPolicy.SKIP,
+        )
+    }
+
+    fun dismissPendingImportConflict() {
+        _pendingImportConflict.value = null
+        pendingImportUris = emptyList()
     }
 
     fun importFolder(treeUri: Uri, serverId: String? = _selectedServerId.value) {

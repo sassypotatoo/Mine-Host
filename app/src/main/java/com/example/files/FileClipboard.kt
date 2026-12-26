@@ -17,3 +17,8 @@ data class PendingPasteConflict(
     val destinationParent: String,
     val conflictNames: List<String>,
 )
+
+data class PendingImportConflict(
+    val serverId: String,
+    val conflictNames: List<String>,
+)

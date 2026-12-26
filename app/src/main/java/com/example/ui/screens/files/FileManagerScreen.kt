@@ -133,6 +133,7 @@ fun FileManagerScreen(
     val pendingFileUndo by viewModel.pendingFileUndo.collectAsState()
     val fileClipboard by viewModel.fileClipboard.collectAsState()
     val pendingPasteConflict by viewModel.pendingPasteConflict.collectAsState()
+    val pendingImportConflict by viewModel.pendingImportConflict.collectAsState()
     val operationInProgress by viewModel.operationInProgress.collectAsState()
     val appSettings by viewModel.appSettings.collectAsState()
     val selectedServerId by viewModel.selectedServerId.collectAsState()
@@ -174,7 +175,7 @@ fun FileManagerScreen(
     val importLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
     ) { uris: List<Uri> ->
-        if (uris.isNotEmpty()) viewModel.importFiles(uris, ownerId)
+        if (uris.isNotEmpty()) viewModel.requestImportFiles(uris, ownerId)
     }
     val importFolderLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
@@ -1127,6 +1128,34 @@ fun FileManagerScreen(
             },
             dismissButton = {
                 TextButton(onClick = { clearTarget = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    pendingImportConflict?.takeIf { it.serverId == ownerId }?.let { pending ->
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissPendingImportConflict() },
+            title = { Text("${pending.conflictNames.size} already exist") },
+            text = {
+                Text(
+                    pending.conflictNames.take(5).joinToString("\n") +
+                        if (pending.conflictNames.size > 5) "\n…" else ""
+                )
+            },
+            confirmButton = {
+                Row {
+                    TextButton(onClick = { viewModel.resolvePendingImportConflict(false) }) {
+                        Text("Skip")
+                    }
+                    TextButton(onClick = { viewModel.resolvePendingImportConflict(replace = true) }) {
+                        Text("Replace", color = MineHostRed)
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.dismissPendingImportConflict() }) {
                     Text("Cancel")
                 }
             }

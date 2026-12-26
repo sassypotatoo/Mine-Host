@@ -727,13 +727,23 @@ class LocalServerDataService(
         }.getOrDefault(false)
     }
 
-    fun importDocument(resolver: ContentResolver, uri: Uri, parentPath: String): OperationResult {
+    fun importDocument(
+        resolver: ContentResolver,
+        uri: Uri,
+        parentPath: String,
+        conflictPolicy: FileConflictPolicy = FileConflictPolicy.SKIP,
+    ): OperationResult {
         val originalName = queryDisplayName(resolver, uri) ?: "imported_file"
         val name = sanitizeImportedName(originalName)
         if (name.isBlank()) return OperationResult(false, "Selected file has an invalid name")
         val target = resolve(if (parentPath.isBlank()) name else "$parentPath/$name")
             ?: return OperationResult(false, "Unsafe import destination")
-        if (target.exists()) return OperationResult(false, "A file named $name already exists")
+        if (target.exists()) {
+            if (conflictPolicy != FileConflictPolicy.REPLACE) {
+                return OperationResult(false, "A file named $name already exists")
+            }
+            if (target.isDirectory) return OperationResult(false, "A folder named $name already exists")
+        }
         return runCatching {
             target.parentFile?.mkdirs()
             val part = File(target.parentFile, ".${target.name}.${java.util.UUID.randomUUID()}.part")
@@ -748,8 +758,26 @@ class LocalServerDataService(
         }.getOrElse { OperationResult(false, it.message ?: "Import failed") }
     }
 
-    /** F56 / Anvil: upload several phone documents into the current folder, skipping name conflicts. */
-    fun importDocuments(resolver: ContentResolver, uris: List<Uri>, parentPath: String): OperationResult {
+    fun findImportConflicts(resolver: ContentResolver, uris: List<Uri>, parentPath: String): List<String> {
+        val dest = resolve(parentPath)?.takeIf { it.isDirectory } ?: return emptyList()
+        val names = LinkedHashSet<String>()
+        for (uri in uris) {
+            val originalName = queryDisplayName(resolver, uri) ?: "imported_file"
+            val name = sanitizeImportedName(originalName)
+            if (name.isBlank()) continue
+            val target = File(dest, name)
+            if (target.exists()) names += name
+        }
+        return names.toList()
+    }
+
+    /** F56 / Anvil: upload several phone documents into the current folder, skipping or replacing conflicts. */
+    fun importDocuments(
+        resolver: ContentResolver,
+        uris: List<Uri>,
+        parentPath: String,
+        conflictPolicy: FileConflictPolicy = FileConflictPolicy.SKIP,
+    ): OperationResult {
         if (uris.isEmpty()) return OperationResult(false, "Select files to import")
         val dest = resolve(parentPath) ?: return OperationResult(false, "Unsafe import destination")
         if (!dest.isDirectory) return OperationResult(false, "Import destination is not a folder")
@@ -757,7 +785,7 @@ class LocalServerDataService(
         var skipped = 0
         var failed = 0
         for (uri in uris) {
-            val result = importDocument(resolver, uri, parentPath)
+            val result = importDocument(resolver, uri, parentPath, conflictPolicy)
             when {
                 result.success -> added++
                 result.message.startsWith("A file named ") ||
