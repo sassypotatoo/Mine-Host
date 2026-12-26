@@ -11,6 +11,7 @@ import org.json.JSONObject
 import com.example.backup.BackupManagerV2
 import com.example.backup.BackupMetadataSupport
 import com.example.files.FileBrowser
+import com.example.files.FileConflictPolicy
 import com.example.files.FileDeleteOutcome
 import com.example.files.FileExportSupport
 import com.example.files.FilePreview
@@ -404,7 +405,24 @@ class LocalServerDataService(
      * F56 / Anvil: paste copied (or cut/moved) paths into a destination folder.
      * Existing destination names and self/child destinations are skipped, never overwritten.
      */
-    fun pastePaths(relativePaths: List<String>, destinationParent: String, move: Boolean): OperationResult {
+    fun findPasteConflicts(relativePaths: List<String>, destinationParent: String): List<String> {
+        val parent = resolve(destinationParent)?.takeIf { it.isDirectory } ?: return emptyList()
+        val resolved = relativePaths.mapNotNull { resolve(it)?.takeIf { file -> file.exists() } }
+            .distinctBy { it.canonicalPath }
+        val sources = resolved.filter { source ->
+            resolved.none { other ->
+                other !== source && source.canonicalPath.startsWith(other.canonicalPath + File.separator)
+            }
+        }
+        return sources.map { File(parent, it.name) }.filter { it.exists() }.map { it.name }.sorted()
+    }
+
+    fun pastePaths(
+        relativePaths: List<String>,
+        destinationParent: String,
+        move: Boolean,
+        conflictPolicy: FileConflictPolicy = FileConflictPolicy.SKIP,
+    ): OperationResult {
         if (relativePaths.isEmpty()) return OperationResult(false, "Clipboard is empty")
         val parent = resolve(destinationParent) ?: return OperationResult(false, "Unsafe destination folder")
         if (!parent.isDirectory) return OperationResult(false, "Destination folder does not exist")
@@ -426,7 +444,8 @@ class LocalServerDataService(
         var failed = 0
         for (source in sources) {
             val relativePath = source.relativeTo(root.canonicalFile).invariantSeparatorsPath
-            val result = if (move) move(relativePath, destinationParent, false) else copy(relativePath, destinationParent, false)
+            val overwrite = conflictPolicy == FileConflictPolicy.REPLACE
+            val result = if (move) move(relativePath, destinationParent, overwrite) else copy(relativePath, destinationParent, overwrite)
             when {
                 result.success -> done++
                 result.message.startsWith("Destination already exists:") ||

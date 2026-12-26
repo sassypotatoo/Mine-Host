@@ -8,3 +8,12 @@ data class FileClipboard(
     val mode: FileClipboardMode,
     val relativePaths: List<String>,
 )
+
+/** Conflict choice for pasting/importing over an existing name (Anvil Replace/Skip subset). */
+enum class FileConflictPolicy { SKIP, REPLACE }
+
+data class PendingPasteConflict(
+    val serverId: String,
+    val destinationParent: String,
+    val conflictNames: List<String>,
+)

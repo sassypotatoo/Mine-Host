@@ -62,7 +62,9 @@ import com.example.friends.*
 import com.example.files.FileBrowser
 import com.example.files.FileClipboard
 import com.example.files.FileClipboardMode
+import com.example.files.FileConflictPolicy
 import com.example.files.FileDeleteOutcome
+import com.example.files.PendingPasteConflict
 import com.example.files.FilePreviewOutcome
 import com.example.files.FilePreviewState
 import com.example.files.FileSortMode
@@ -221,6 +223,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val pendingFileUndo: StateFlow<PendingFileUndo?> = _pendingFileUndo.asStateFlow()
     private val _fileClipboard = MutableStateFlow<FileClipboard?>(null)
     val fileClipboard: StateFlow<FileClipboard?> = _fileClipboard.asStateFlow()
+    private val _pendingPasteConflict = MutableStateFlow<PendingPasteConflict?>(null)
+    val pendingPasteConflict: StateFlow<PendingPasteConflict?> = _pendingPasteConflict.asStateFlow()
     private val filePathByServer = ConcurrentHashMap<String, String>()
     private val fileQueryByServer = ConcurrentHashMap<String, String>()
     private val fileSortByServer = ConcurrentHashMap<String, FileSortMode>()
@@ -2001,7 +2005,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _fileClipboard.value = null
     }
 
-    fun pasteFileClipboard(destinationParent: String, serverId: String? = _selectedServerId.value) {
+    fun pasteFileClipboard(
+        destinationParent: String,
+        serverId: String? = _selectedServerId.value,
+        conflictPolicy: FileConflictPolicy = FileConflictPolicy.SKIP,
+    ) {
         val id = serverId ?: return
         val clipboard = _fileClipboard.value ?: return
         if (clipboard.serverId != id) {
@@ -2011,13 +2019,49 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (requireMutableServer(id, "pasting files") == null) return
         val service = dataServiceFor(id)
         val move = clipboard.mode == FileClipboardMode.CUT
-        runOperation({ service.pastePaths(clipboard.relativePaths, destinationParent, move) }) {
+        runOperation({ service.pastePaths(clipboard.relativePaths, destinationParent, move, conflictPolicy) }) {
             if (move && _fileClipboard.value == clipboard) _fileClipboard.value = null
             refreshFiles(id)
             refreshPlugins(id)
             refreshBackups(id)
             refreshWorlds(id)
         }
+    }
+
+    fun requestPasteFileClipboard(destinationParent: String, serverId: String? = _selectedServerId.value) {
+        val id = serverId ?: return
+        val clipboard = _fileClipboard.value ?: return
+        if (clipboard.serverId != id) {
+            showMessage("Clipboard belongs to another server")
+            return
+        }
+        if (requireMutableServer(id, "pasting files") == null) return
+        val path = destinationParent
+        val service = dataServiceFor(id)
+        viewModelScope.launch {
+            val conflicts = withContext(Dispatchers.IO) {
+                runCatching { service.findPasteConflicts(clipboard.relativePaths, path) }.getOrDefault(emptyList())
+            }
+            if (conflicts.isEmpty()) {
+                pasteFileClipboard(path, id)
+            } else {
+                _pendingPasteConflict.value = PendingPasteConflict(id, path, conflicts)
+            }
+        }
+    }
+
+    fun resolvePendingPasteConflict(replace: Boolean) {
+        val pending = _pendingPasteConflict.value ?: return
+        _pendingPasteConflict.value = null
+        pasteFileClipboard(
+            destinationParent = pending.destinationParent,
+            serverId = pending.serverId,
+            conflictPolicy = if (replace) FileConflictPolicy.REPLACE else FileConflictPolicy.SKIP,
+        )
+    }
+
+    fun dismissPendingPasteConflict() {
+        _pendingPasteConflict.value = null
     }
 
     fun compressPath(

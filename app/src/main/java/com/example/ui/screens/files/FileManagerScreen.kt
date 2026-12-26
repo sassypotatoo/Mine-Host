@@ -132,6 +132,7 @@ fun FileManagerScreen(
     val selectedContent by viewModel.selectedFileContent.collectAsState()
     val pendingFileUndo by viewModel.pendingFileUndo.collectAsState()
     val fileClipboard by viewModel.fileClipboard.collectAsState()
+    val pendingPasteConflict by viewModel.pendingPasteConflict.collectAsState()
     val operationInProgress by viewModel.operationInProgress.collectAsState()
     val appSettings by viewModel.appSettings.collectAsState()
     val selectedServerId by viewModel.selectedServerId.collectAsState()
@@ -580,7 +581,7 @@ fun FileManagerScreen(
                         color = MineHostTextSecondary
                     )
                     TextButton(
-                        onClick = { viewModel.pasteFileClipboard(path, ownerId) },
+                        onClick = { viewModel.requestPasteFileClipboard(path, ownerId) },
                         enabled = !operationInProgress && ownerId != null
                     ) {
                         Text("Paste here", color = MineHostBlue)
@@ -1126,6 +1127,34 @@ fun FileManagerScreen(
             },
             dismissButton = {
                 TextButton(onClick = { clearTarget = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    pendingPasteConflict?.takeIf { it.serverId == ownerId }?.let { pending ->
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissPendingPasteConflict() },
+            title = { Text("${pending.conflictNames.size} already exist") },
+            text = {
+                Text(
+                    pending.conflictNames.take(5).joinToString("\n") +
+                        if (pending.conflictNames.size > 5) "\n…" else ""
+                )
+            },
+            confirmButton = {
+                Row {
+                    TextButton(onClick = { viewModel.resolvePendingPasteConflict(false) }) {
+                        Text("Skip")
+                    }
+                    TextButton(onClick = { viewModel.resolvePendingPasteConflict(replace = true) }) {
+                        Text("Replace", color = MineHostRed)
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.dismissPendingPasteConflict() }) {
                     Text("Cancel")
                 }
             }

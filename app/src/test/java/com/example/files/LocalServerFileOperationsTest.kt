@@ -1,6 +1,7 @@
 package com.example.files
 
 import com.example.data.LocalServerDataService
+import com.example.files.FileConflictPolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -290,6 +291,44 @@ class LocalServerFileOperationsTest {
         assertFalse(service.compressPaths(emptyList(), "", null).success)
         assertFalse(service.compressPaths(listOf("one.txt"), "../escape", null).success)
         assertFalse(service.compressPaths(listOf("."), "", null).success)
+    }
+
+    @Test
+    fun pasteConflictPreflightAndReplacePolicy() = withRoot { root, service ->
+        File(root, "one.txt").writeText("new")
+        File(root, "pack/a.txt").apply { parentFile?.mkdirs(); writeText("new-a") }
+        File(root, "dest").mkdirs()
+        File(root, "dest/one.txt").writeText("old")
+        File(root, "dest/pack/old.txt").apply { parentFile?.mkdirs(); writeText("old-pack") }
+
+        val conflicts = service.findPasteConflicts(listOf("one.txt", "pack", "pack/a.txt"), "dest")
+        assertEquals(listOf("one.txt", "pack"), conflicts)
+        assertTrue(service.findPasteConflicts(listOf("one.txt"), "missing").isEmpty())
+        assertTrue(service.findPasteConflicts(listOf("missing.txt"), "dest").isEmpty())
+
+        val replaced = service.pastePaths(
+            listOf("one.txt", "pack"),
+            "dest",
+            move = false,
+            conflictPolicy = FileConflictPolicy.REPLACE,
+        )
+        assertTrue(replaced.message, replaced.success)
+        assertEquals("2 copied", replaced.message)
+        assertEquals("new", File(root, "dest/one.txt").readText())
+        assertEquals("new-a", File(root, "dest/pack/a.txt").readText())
+        assertFalse(File(root, "dest/pack/old.txt").exists())
+
+        File(root, "one.txt").writeText("moved-new")
+        val moved = service.pastePaths(
+            listOf("one.txt"),
+            "dest",
+            move = true,
+            conflictPolicy = FileConflictPolicy.REPLACE,
+        )
+        assertTrue(moved.message, moved.success)
+        assertEquals("1 moved", moved.message)
+        assertEquals("moved-new", File(root, "dest/one.txt").readText())
+        assertFalse(File(root, "one.txt").exists())
     }
 
     @Test
