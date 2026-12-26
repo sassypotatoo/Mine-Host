@@ -13,6 +13,7 @@ import com.example.notifications.FloodgateJoinCache
 import com.example.notifications.JoinNotificationBatcher
 import com.example.notifications.JoinRequestTracker
 import com.example.notifications.MineHostNotificationManager
+import com.example.notifications.QuietMilestonesState
 import com.example.server.Downloader
 import com.example.server.FileInfo
 import com.example.server.NetworkUtils
@@ -154,6 +155,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val autoBackupOnStopJobs = ConcurrentHashMap.newKeySet<String>()
     private val joinRequestTracker = JoinRequestTracker()
     private val joinNotificationBatcher = JoinNotificationBatcher()
+    private val quietMilestonesState = QuietMilestonesState()
     private val floodgateJoinCache = FloodgateJoinCache()
     private val playerActivityHandler = Handler(Looper.getMainLooper())
     private val pendingJoinNotificationFlushes = ConcurrentHashMap<String, Runnable>()
@@ -3194,6 +3196,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         val previous = _runtimeStates.value[event.serverId]
         val authoritativeStatus = snapshot.status
+        if (authoritativeStatus.canStart() ||
+            authoritativeStatus == ServerStatus.STARTING ||
+            authoritativeStatus == ServerStatus.PREPARING
+        ) {
+            quietMilestonesState.reset(event.serverId)
+        } else if (previous == null && authoritativeStatus == ServerStatus.ONLINE) {
+            // Attached to an already-running session (restored live state, Anvil H1/i.run).
+            quietMilestonesState.markRestoredSession(event.serverId)
+        }
         if (previous != null) {
             val effectiveCause = event.terminationCause
                 .takeUnless { it == TerminationCause.NONE } ?: snapshot.terminationCause
@@ -3495,7 +3506,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         serverName = profile.name,
                         playerName = player,
                         countIncreased = !alreadyOnline,
-                        quietMilestones = false,
+                        quietMilestones = quietMilestonesState.isQuiet(serverId),
                     )
                     if (shouldSchedule) scheduleJoinNotificationFlush(serverId)
                 }
@@ -3552,6 +3563,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun resetPlayerActivityTracking(serverId: String) {
         joinRequestTracker.clear(serverId)
         joinNotificationBatcher.clear(serverId)
+        quietMilestonesState.reset(serverId)
         floodgateJoinCache.clear(serverId)
         pendingJoinNotificationFlushes.remove(serverId)?.let { playerActivityHandler.removeCallbacks(it) }
     }
@@ -3786,6 +3798,15 @@ private fun startRuntimeReconciliationLoop() {
 
                 snapshots.forEach { (serverId, snapshot) ->
                     val old = previous[serverId]
+                    if (old == null && snapshot.status == ServerStatus.ONLINE) {
+                        // ViewModel created while the runtime session was already online.
+                        quietMilestonesState.markRestoredSession(serverId)
+                    } else if (snapshot.status.canStart() ||
+                        snapshot.status == ServerStatus.STARTING ||
+                        snapshot.status == ServerStatus.PREPARING
+                    ) {
+                        quietMilestonesState.reset(serverId)
+                    }
                     if (old != null && old.status != snapshot.status) {
                         // Keep any home-screen widget in step the instant a status flips; the
                         // widget's own periodic refresh only covers the app being closed.
