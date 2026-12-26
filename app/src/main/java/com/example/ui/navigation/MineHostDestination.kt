@@ -32,6 +32,11 @@ sealed class MineHostDestination(val route: String) {
     data object ServerNetworkAccess : MineHostDestination("network_access/{serverId}") { fun createRoute(serverId: String) = "network_access/$serverId" }
     data object ServerMapViewer : MineHostDestination("map_viewer/{serverId}") { fun createRoute(serverId: String) = "map_viewer/$serverId" }
     data object ServerDatapacks : MineHostDestination("datapacks/{serverId}") { fun createRoute(serverId: String) = "datapacks/$serverId" }
+    data object PhoneTransfer : MineHostDestination("phone_transfer?serverId={serverId}") {
+        fun createRoute(serverId: String? = null) =
+            if (serverId.isNullOrBlank()) "phone_transfer"
+            else "phone_transfer?serverId=${android.net.Uri.encode(serverId)}"
+    }
 
     data object AppSettings : MineHostDestination("app_settings")
     data object FaqLicenses : MineHostDestination("faq_licenses")

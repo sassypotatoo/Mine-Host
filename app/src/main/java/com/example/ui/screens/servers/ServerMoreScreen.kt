@@ -31,6 +31,7 @@ fun ServerMoreScreen(
     onNavigateToMapViewer: () -> Unit,
     onNavigateToDatapacks: () -> Unit,
     onNavigateToBenchmark: () -> Unit,
+    onNavigateToPhoneTransfer: () -> Unit,
     onNavigateToEdit: () -> Unit,
     onDeleteServer: () -> Unit
 ) {
@@ -99,5 +100,6 @@ fun ServerMoreScreen(
         ToolCard("Map Viewer", "Open the server's live web map in an in-app browser", Icons.Outlined.Map, MineHostCyan, GreenSoft, onNavigateToMapViewer)
         ToolCard("Datapacks", "Install, enable and remove world datapacks", Icons.Outlined.Inventory2, MineHostPurple, PurpleSoft, onNavigateToDatapacks)
         ToolCard("Benchmark", "Measure CPU, RAM, storage, and TPS performance", Icons.Outlined.BarChart, MineHostBlue, BlueSoft, onNavigateToBenchmark)
+        ToolCard("Phone Transfer", "Send this server to or receive one from another phone over local Wi-Fi", Icons.Outlined.PhoneAndroid, MineHostPurple, PurpleSoft, onNavigateToPhoneTransfer)
     }
 }

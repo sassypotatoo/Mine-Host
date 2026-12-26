@@ -33,6 +33,7 @@ import com.example.ui.screens.servers.*
 import com.example.ui.screens.datapacks.ServerDatapacksScreen
 import com.example.ui.servercreation.CreateServerWizardScreen
 import com.example.ui.screens.tools.*
+import com.example.ui.screens.transfer.PhoneTransferScreen
 import com.example.ui.screens.versions.VersionManagerScreen
 import com.example.ui.screens.worlds.WorldManagerScreen
 
@@ -171,6 +172,16 @@ fun MineHostNavHost(appState: MineHostAppState, viewModel: MainViewModel, modifi
             composable(MineHostDestination.Notifications.route) { NotificationsScreen(viewModel) { appState.navController.popBackStack() } }
             composable(MineHostDestination.LegacyServer.route) { LegacyServerScreen(viewModel) }
             composable(MineHostDestination.Benchmark.route) { BenchmarkResultScreen(onBack = { appState.navController.popBackStack() }) }
+            composable(
+                MineHostDestination.PhoneTransfer.route,
+                arguments = listOf(navArgument("serverId") { type = NavType.StringType; defaultValue = "" })
+            ) { entry ->
+                PhoneTransferScreen(
+                    viewModel = viewModel,
+                    serverId = entry.arguments?.getString("serverId")?.takeIf { it.isNotBlank() },
+                    onBack = { appState.navController.popBackStack() }
+                )
+            }
 
             composable(
                 MineHostDestination.ServerOverview.route,
@@ -192,6 +203,7 @@ fun MineHostNavHost(appState: MineHostAppState, viewModel: MainViewModel, modifi
                     { appState.navController.navigate(MineHostDestination.ServerMapViewer.createRoute(serverId)) },
                     { appState.navController.navigate(MineHostDestination.ServerDatapacks.createRoute(serverId)) },
                     { appState.navController.navigate(MineHostDestination.Benchmark.route) },
+                    { appState.navController.navigate(MineHostDestination.PhoneTransfer.createRoute(serverId)) },
                     { appState.navController.navigate(MineHostDestination.ServerEdit.createRoute(serverId)) }
                 )
             }

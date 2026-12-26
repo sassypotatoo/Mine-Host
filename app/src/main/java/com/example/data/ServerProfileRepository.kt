@@ -21,6 +21,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
 import java.util.UUID
 import com.example.server.template.TemplateRegistry
 
@@ -147,6 +148,120 @@ class ServerProfileRepository(
             _profiles.value = next
             Result.success(profile)
         }
+    }
+
+    /**
+     * Imports a server received from another phone. The sender's metadata is kept for
+     * engine/version settings, while identity, directory and port are regenerated to
+     * avoid conflicts with servers already on this device.
+     */
+    suspend fun importTransferredProfile(
+        sourceMetadata: JSONObject,
+        stagedDirectory: File,
+    ): Result<ServerProfile> = withContext(Dispatchers.IO) {
+        mutationMutex.withLock {
+            val current = ensureLoadedLocked()
+            val engineId = sourceMetadata.optString("engineId")
+            if (engineId.isBlank()) {
+                return@withLock Result.failure(IOException("Transferred server has no engine"))
+            }
+            val versionId = sourceMetadata.optString("engineVersionId").ifBlank {
+                versionCatalog?.getDefaultVersion(engineId)?.id.orEmpty()
+            }
+            if (versionId.isBlank()) {
+                return@withLock Result.failure(IOException("Transferred server has no engine version"))
+            }
+            val bedrockVersion = sourceMetadata.optString("bedrockVersion").ifBlank {
+                sourceMetadata.optString("minecraftVersion").ifBlank { "AUTO" }
+            }
+            if (!stagedDirectory.isDirectory) {
+                return@withLock Result.failure(IOException("Transferred server files are missing"))
+            }
+            val networkType = runCatching {
+                ServerNetworkType.valueOf(sourceMetadata.optString("networkType"))
+            }.getOrDefault(ServerNetworkType.BEDROCK_RAKNET_UDP)
+            val transport = networkType.portTransport()
+            val usedPorts = current.asSequence()
+                .filter { it.networkType.portTransport() == transport }
+                .mapTo(linkedSetOf()) { it.port }
+            val port = PortAllocator.findAvailable(
+                sourceMetadata.optInt("port", PortAllocator.DEFAULT_PORT),
+                usedPorts,
+                transport,
+            ) ?: return@withLock Result.failure(IOException("No available ${transport.name} port was found"))
+
+            val newId = UUID.randomUUID().toString()
+            val targetDir = getServerProfileRoot(newId)
+            if (!targetDir.mkdirs() && !targetDir.isDirectory) {
+                return@withLock Result.failure(IOException("Failed to create server directory"))
+            }
+            try {
+                copyTransferredFiles(stagedDirectory, targetDir)
+                val now = System.currentTimeMillis()
+                val prepared = JSONObject(sourceMetadata.toString()).apply {
+                    put("id", newId)
+                    put("serverDirectory", targetDir.absolutePath)
+                    put("port", port)
+                    put("createdAt", now)
+                    put("updatedAt", now)
+                    put("engineVersionId", versionId)
+                    put("bedrockVersion", bedrockVersion)
+                    remove("lastStartedSessionId")
+                    remove("lastStartedAt")
+                }
+                val profile = parseProfile(prepared, versionId, bedrockVersion)
+                val metadataResult = saveProfileMetadataLocked(profile)
+                if (metadataResult.isFailure) {
+                    targetDir.deleteRecursively()
+                    return@withLock Result.failure(
+                        metadataResult.exceptionOrNull() ?: IOException("Failed to save profile metadata"),
+                    )
+                }
+                val next = current + profile
+                val masterResult = saveProfilesLocked(next)
+                if (masterResult.isFailure) {
+                    targetDir.deleteRecursively()
+                    return@withLock Result.failure(
+                        masterResult.exceptionOrNull() ?: IOException("Failed to save profiles"),
+                    )
+                }
+                _profiles.value = next
+                Result.success(profile)
+            } catch (error: Throwable) {
+                runCatching { targetDir.deleteRecursively() }
+                Result.failure(
+                    if (error is IOException) error else IOException(error.message ?: "Failed to import transferred server", error),
+                )
+            }
+        }
+    }
+
+    private fun copyTransferredFiles(source: File, target: File) {
+        val sourceRoot = source.canonicalFile
+        fun copyDir(from: File, to: File) {
+            if (!to.exists() && !to.mkdirs() && !to.isDirectory) {
+                throw IOException("Unable to create server folder: ${to.name}")
+            }
+            val children = from.listFiles()
+                ?: throw IOException("Unable to read transferred server files")
+            for (child in children) {
+                if (Files.isSymbolicLink(child.toPath())) continue
+                val canonicalChild = child.canonicalFile
+                if (!canonicalChild.path.startsWith(sourceRoot.path + File.separator)) {
+                    throw IOException("Transferred server contains an unsafe path")
+                }
+                val destination = File(to, child.name)
+                if (child.isDirectory) {
+                    copyDir(child, destination)
+                } else if (child.isFile) {
+                    destination.parentFile?.mkdirs()
+                    child.inputStream().use { input ->
+                        destination.outputStream().use { output -> input.copyTo(output) }
+                    }
+                }
+            }
+        }
+        copyDir(sourceRoot, target)
     }
 
     suspend fun updateProfile(serverId: String, changes: ServerProfileChanges): Result<ServerProfile> =
