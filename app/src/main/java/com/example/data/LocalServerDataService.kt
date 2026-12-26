@@ -400,6 +400,61 @@ class LocalServerDataService(
         }
     }
 
+    /**
+     * F56 / Anvil: paste copied (or cut/moved) paths into a destination folder.
+     * Existing destination names and self/child destinations are skipped, never overwritten.
+     */
+    fun pastePaths(relativePaths: List<String>, destinationParent: String, move: Boolean): OperationResult {
+        if (relativePaths.isEmpty()) return OperationResult(false, "Clipboard is empty")
+        val parent = resolve(destinationParent) ?: return OperationResult(false, "Unsafe destination folder")
+        if (!parent.isDirectory) return OperationResult(false, "Destination folder does not exist")
+        val resolved = ArrayList<File>()
+        for (relativePath in relativePaths) {
+            val source = resolve(relativePath) ?: return OperationResult(false, "Unsafe file path")
+            if (!source.exists()) return OperationResult(false, "File does not exist: ${source.name}")
+            if (source.canonicalPath == root.canonicalPath) return OperationResult(false, "Cannot paste server root")
+            if (resolved.none { it.canonicalPath == source.canonicalPath }) resolved += source
+        }
+        // Selecting both a folder and its child pastes the folder once.
+        val sources = resolved.filter { source ->
+            resolved.none { other ->
+                other !== source && source.canonicalPath.startsWith(other.canonicalPath + File.separator)
+            }
+        }
+        var done = 0
+        var skipped = 0
+        var failed = 0
+        for (source in sources) {
+            val relativePath = source.relativeTo(root.canonicalFile).invariantSeparatorsPath
+            val result = if (move) move(relativePath, destinationParent, false) else copy(relativePath, destinationParent, false)
+            when {
+                result.success -> done++
+                result.message.startsWith("Destination already exists:") ||
+                    result.message == "Source and destination are the same" ||
+                    result.message.startsWith("Cannot copy a folder into itself") ||
+                    result.message.startsWith("Cannot move a folder into itself") -> skipped++
+                else -> failed++
+            }
+        }
+        val verb = if (move) "moved" else "copied"
+        if (done == 0) {
+            val details = buildList {
+                if (skipped > 0) add("$skipped skipped")
+                if (failed > 0) add("$failed failed")
+            }.joinToString(", ")
+            return OperationResult(
+                false,
+                if (details.isEmpty()) "No files $verb" else "No files $verb: $details"
+            )
+        }
+        val message = buildString {
+            append("$done $verb")
+            if (skipped > 0) append(", $skipped skipped")
+            if (failed > 0) append(", $failed failed")
+        }
+        return OperationResult(true, message)
+    }
+
     /** F56 / Anvil A-037: compress a file or folder to a .zip beside it. */
     fun compress(relativePath: String, outputName: String? = null): OperationResult {
         val source = resolve(relativePath) ?: return OperationResult(false, "Unsafe file path")

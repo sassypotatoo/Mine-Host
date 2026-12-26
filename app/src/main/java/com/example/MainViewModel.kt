@@ -60,6 +60,8 @@ import com.example.backup.BackupRetention
 import com.example.server.datapack.DatapackInstaller
 import com.example.friends.*
 import com.example.files.FileBrowser
+import com.example.files.FileClipboard
+import com.example.files.FileClipboardMode
 import com.example.files.FileDeleteOutcome
 import com.example.files.FilePreviewOutcome
 import com.example.files.FilePreviewState
@@ -217,6 +219,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _pendingFileUndo = MutableStateFlow<PendingFileUndo?>(null)
     val pendingFileUndo: StateFlow<PendingFileUndo?> = _pendingFileUndo.asStateFlow()
+    private val _fileClipboard = MutableStateFlow<FileClipboard?>(null)
+    val fileClipboard: StateFlow<FileClipboard?> = _fileClipboard.asStateFlow()
     private val filePathByServer = ConcurrentHashMap<String, String>()
     private val fileQueryByServer = ConcurrentHashMap<String, String>()
     private val fileSortByServer = ConcurrentHashMap<String, FileSortMode>()
@@ -1979,6 +1983,41 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (requireMutableServer(id, "moving files") == null) return
         val service = dataServiceFor(id)
         runOperation({ service.move(relativePath, destinationParent, overwrite) }) { refreshFiles(id) }
+    }
+
+    fun copyFilesToClipboard(relativePaths: List<String>, serverId: String? = _selectedServerId.value) {
+        val id = serverId ?: return
+        if (relativePaths.isEmpty()) return
+        _fileClipboard.value = FileClipboard(id, FileClipboardMode.COPY, relativePaths)
+    }
+
+    fun cutFilesToClipboard(relativePaths: List<String>, serverId: String? = _selectedServerId.value) {
+        val id = serverId ?: return
+        if (relativePaths.isEmpty()) return
+        _fileClipboard.value = FileClipboard(id, FileClipboardMode.CUT, relativePaths)
+    }
+
+    fun clearFileClipboard() {
+        _fileClipboard.value = null
+    }
+
+    fun pasteFileClipboard(destinationParent: String, serverId: String? = _selectedServerId.value) {
+        val id = serverId ?: return
+        val clipboard = _fileClipboard.value ?: return
+        if (clipboard.serverId != id) {
+            showMessage("Clipboard belongs to another server")
+            return
+        }
+        if (requireMutableServer(id, "pasting files") == null) return
+        val service = dataServiceFor(id)
+        val move = clipboard.mode == FileClipboardMode.CUT
+        runOperation({ service.pastePaths(clipboard.relativePaths, destinationParent, move) }) {
+            if (move && _fileClipboard.value == clipboard) _fileClipboard.value = null
+            refreshFiles(id)
+            refreshPlugins(id)
+            refreshBackups(id)
+            refreshWorlds(id)
+        }
     }
 
     fun compressPath(

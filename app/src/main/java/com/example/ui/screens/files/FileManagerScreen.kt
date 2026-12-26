@@ -75,6 +75,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.MainViewModel
 import com.example.files.FileBrowser
+import com.example.files.FileClipboardMode
 import com.example.files.FileSortMode
 import com.example.files.ShareFileProvider
 import com.example.server.FileInfo
@@ -120,6 +121,7 @@ fun FileManagerScreen(
     val selectedFile by viewModel.selectedFilePath.collectAsState()
     val selectedContent by viewModel.selectedFileContent.collectAsState()
     val pendingFileUndo by viewModel.pendingFileUndo.collectAsState()
+    val fileClipboard by viewModel.fileClipboard.collectAsState()
     val operationInProgress by viewModel.operationInProgress.collectAsState()
     val appSettings by viewModel.appSettings.collectAsState()
     val selectedServerId by viewModel.selectedServerId.collectAsState()
@@ -393,6 +395,32 @@ fun FileManagerScreen(
                     )
                     TextButton(
                         onClick = {
+                            if (selectedPaths.isNotEmpty()) {
+                                viewModel.copyFilesToClipboard(selectedPaths.toList(), ownerId)
+                                selectionMode = false
+                                selectedPaths = emptySet()
+                            }
+                        },
+                        enabled = selectedPaths.isNotEmpty() && !operationInProgress,
+                        contentPadding = PaddingValues(horizontal = 8.dp)
+                    ) {
+                        Text("Copy", color = MineHostBlue)
+                    }
+                    TextButton(
+                        onClick = {
+                            if (selectedPaths.isNotEmpty()) {
+                                viewModel.cutFilesToClipboard(selectedPaths.toList(), ownerId)
+                                selectionMode = false
+                                selectedPaths = emptySet()
+                            }
+                        },
+                        enabled = selectedPaths.isNotEmpty() && !operationInProgress,
+                        contentPadding = PaddingValues(horizontal = 8.dp)
+                    ) {
+                        Text("Cut", color = MineHostBlue)
+                    }
+                    TextButton(
+                        onClick = {
                             val targetId = ownerId
                             if (targetId != null && selectedPaths.isNotEmpty()) {
                                 val paths = selectedPaths.toList()
@@ -412,7 +440,8 @@ fun FileManagerScreen(
                                 }
                             }
                         },
-                        enabled = selectedPaths.isNotEmpty() && !operationInProgress && ownerId != null
+                        enabled = selectedPaths.isNotEmpty() && !operationInProgress && ownerId != null,
+                        contentPadding = PaddingValues(horizontal = 8.dp)
                     ) {
                         Text("Export", color = MineHostBlue)
                     }
@@ -428,9 +457,42 @@ fun FileManagerScreen(
                                 }
                             }
                         },
-                        enabled = selectedPaths.isNotEmpty() && !operationInProgress
+                        enabled = selectedPaths.isNotEmpty() && !operationInProgress,
+                        contentPadding = PaddingValues(horizontal = 8.dp)
                     ) {
                         Text("Delete", color = MineHostRed)
+                    }
+                }
+            }
+        }
+
+        val activeClipboard = fileClipboard?.takeIf { it.serverId == ownerId }
+        if (activeClipboard != null) {
+            Surface(
+                color = BlueSoft,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "${activeClipboard.relativePaths.size} " +
+                            (if (activeClipboard.mode == FileClipboardMode.CUT) "cut" else "copied"),
+                        modifier = Modifier.weight(1f),
+                        color = MineHostTextSecondary
+                    )
+                    TextButton(
+                        onClick = { viewModel.pasteFileClipboard(path, ownerId) },
+                        enabled = !operationInProgress && ownerId != null
+                    ) {
+                        Text("Paste here", color = MineHostBlue)
+                    }
+                    TextButton(onClick = { viewModel.clearFileClipboard() }) {
+                        Text("Clear", color = MineHostTextSecondary)
                     }
                 }
             }

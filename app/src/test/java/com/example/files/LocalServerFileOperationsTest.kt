@@ -204,6 +204,57 @@ class LocalServerFileOperationsTest {
     }
 
     @Test
+    fun pastePathsCopiesSkipsConflictsAndMoves() = withRoot { root, service ->
+        File(root, "one.txt").writeText("1")
+        File(root, "pack").mkdirs()
+        File(root, "pack/a.txt").writeText("a")
+        File(root, "dest").mkdirs()
+
+        val copied = service.pastePaths(listOf("one.txt", "pack"), "dest", move = false)
+        assertTrue(copied.message, copied.success)
+        assertEquals("2 copied", copied.message)
+        assertEquals("1", File(root, "dest/one.txt").readText())
+        assertEquals("a", File(root, "dest/pack/a.txt").readText())
+        assertTrue(File(root, "one.txt").exists())
+
+        val again = service.pastePaths(listOf("one.txt", "pack"), "dest", move = false)
+        assertFalse(again.success)
+        assertEquals("No files copied: 2 skipped", again.message)
+        assertEquals("1", File(root, "dest/one.txt").readText())
+
+        val moved = service.pastePaths(listOf("one.txt"), "dest", move = true)
+        assertFalse(moved.success)
+        val moveToEmpty = File(root, "moved").apply { mkdirs() }
+        val actualMove = service.pastePaths(listOf("one.txt"), "moved", move = true)
+        assertTrue(actualMove.message, actualMove.success)
+        assertEquals("1 moved", actualMove.message)
+        assertFalse(File(root, "one.txt").exists())
+        assertEquals("1", File(root, "moved/one.txt").readText())
+        assertTrue(moveToEmpty.isDirectory)
+    }
+
+    @Test
+    fun pastePathsDedupesSelectedChildrenAndValidatesInput() = withRoot { root, service ->
+        File(root, "pack").mkdirs()
+        File(root, "pack/a.txt").writeText("a")
+        File(root, "keep.txt").writeText("k")
+        File(root, "dest").mkdirs()
+
+        val deduped = service.pastePaths(listOf("pack", "pack/a.txt"), "dest", move = false)
+        assertTrue(deduped.message, deduped.success)
+        assertEquals("1 copied", deduped.message)
+        assertTrue(File(root, "dest/pack/a.txt").exists())
+        assertFalse(File(root, "dest/a.txt").exists())
+
+        assertFalse(service.pastePaths(emptyList(), "dest", move = false).success)
+        assertFalse(service.pastePaths(listOf("keep.txt"), "../escape", move = false).success)
+        assertFalse(service.pastePaths(listOf("keep.txt"), "keep.txt", move = false).success)
+        assertFalse(service.pastePaths(listOf("missing.txt"), "dest", move = false).success)
+        assertFalse(service.pastePaths(listOf("."), "dest", move = false).success)
+        assertTrue(File(root, "keep.txt").exists())
+    }
+
+    @Test
     fun permanentFallbackStillDeletesWhenUndoStoreIsUnavailable() = withRoot { root, service ->
         File(root, "plain.txt").writeText("x")
         val deleted = service.delete("plain.txt")
