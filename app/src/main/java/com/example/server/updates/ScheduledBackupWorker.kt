@@ -5,6 +5,7 @@ import androidx.work.*
 import com.example.MineHostApplication
 import com.example.backup.BackupManagerV2
 import com.example.backup.BackupRetention
+import com.example.backup.BackupWorkerRetryPolicy
 import com.example.data.SchedulePolicy
 import com.example.data.nextDueMs
 import com.example.data.NotificationSettingsState
@@ -114,7 +115,14 @@ class ScheduledBackupWorker(
             }
         }
 
-        return if (anyFailure) Result.retry() else Result.success()
+        return if (anyFailure && BackupWorkerRetryPolicy.shouldRetry(runAttemptCount)) {
+            Result.retry()
+        } else {
+            // F48 / Anvil BackupSnapshotWorker cap: stop retrying after the attempt limit.
+            // A periodic worker must stay scheduled, so the cap returns success here rather
+            // than failure; the next scheduled period runs normally.
+            Result.success()
+        }
     }
 
     companion object {
