@@ -54,6 +54,7 @@ import com.example.server.version.validationPolicy
 import com.example.server.updates.*
 import com.example.ai.*
 import com.example.backup.BackupManagerV2
+import com.example.backup.AutoBackupOnStopPolicy
 import com.example.backup.BackupRetention
 import com.example.server.datapack.DatapackInstaller
 import com.example.friends.*
@@ -3194,7 +3195,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val previous = _runtimeStates.value[event.serverId]
         val authoritativeStatus = snapshot.status
         if (previous != null) {
-            maybeRunAutoBackupOnStop(event.serverId, previous.status, authoritativeStatus)
+            val effectiveCause = event.terminationCause
+                .takeUnless { it == TerminationCause.NONE } ?: snapshot.terminationCause
+            maybeRunAutoBackupOnStop(
+                event.serverId,
+                previous.status,
+                authoritativeStatus,
+                effectiveCause,
+                manualStopRequested.contains(event.serverId),
+            )
         }
         val updated = snapshot.copy(
             serverId = event.serverId,
@@ -3267,20 +3276,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * F42 / Anvil A-116: when a server stops (manual stop, crash or failure) and the profile has
-     * `autoBackupOnStop`, snapshot the stopped server directory and apply F43 retention.
+     * F42 / Anvil A-116: when a server stops on request (graceful stop, never a crash or
+     * failure) and the profile has `autoBackupOnStop`, snapshot the stopped server directory
+     * and apply F43 retention.
      */
-    private fun maybeRunAutoBackupOnStop(serverId: String, previous: ServerStatus, newStatus: ServerStatus) {
+    private fun maybeRunAutoBackupOnStop(
+        serverId: String,
+        previous: ServerStatus,
+        newStatus: ServerStatus,
+        terminationCause: TerminationCause,
+        requestedStop: Boolean,
+    ) {
         if (serverId in preflightServerIds) return
-        val wasActive = previous == ServerStatus.ONLINE ||
-            previous == ServerStatus.STARTING ||
-            previous == ServerStatus.PREPARING ||
-            previous == ServerStatus.STOPPING ||
-            previous == ServerStatus.WORLD_PROVISIONALLY_LOADED
-        val nowStopped = newStatus == ServerStatus.STOPPED ||
-            newStatus == ServerStatus.CRASHED ||
-            newStatus == ServerStatus.FAILED
-        if (!wasActive || !nowStopped) return
+        if (!AutoBackupOnStopPolicy.shouldBackup(previous, newStatus, terminationCause, requestedStop)) return
         val profile = profiles.value.firstOrNull { it.id == serverId } ?: return
         if (profile.autoBackupOnStop != true) return
         if (!autoBackupOnStopJobs.add(serverId)) return
