@@ -62,7 +62,8 @@ fun MineHostNavHost(appState: MineHostAppState, viewModel: MainViewModel, modifi
                 start = padding.calculateStartPadding(androidx.compose.ui.unit.LayoutDirection.Ltr),
                 end = padding.calculateEndPadding(androidx.compose.ui.unit.LayoutDirection.Ltr)
             )
-            val rootBottomInset = if (route in rootRoutes) 96.dp else 0.dp
+            // Dashboard draws its own 112dp bottom scroll clearance under the floating pill nav.
+            val rootBottomInset = if (route in rootRoutes && route != MineHostDestination.Dashboard.route) 96.dp else 0.dp
             NavHost(
                 appState.navController,
                 startDestination,

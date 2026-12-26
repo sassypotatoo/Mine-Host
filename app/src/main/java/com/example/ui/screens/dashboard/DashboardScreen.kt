@@ -1,36 +1,48 @@
 package com.example.ui.screens.dashboard
 
+import android.widget.Toast
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material3.*
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.material.icons.automirrored.filled.*
-import androidx.compose.material.icons.filled.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.MainViewModel
-import com.example.server.template.TemplateRegistry
+import com.example.R
 import com.example.data.DashboardServerCardUiModel
-import com.example.data.HealthSnapshot
 import com.example.server.ServerStatus
 import com.example.server.canStart
-import com.example.server.version.EngineProtocolCompatibility
-import com.example.server.version.EngineProtocolCompatibilityState
 import com.example.server.isBlocking
 import com.example.server.isTransitioning
-import com.example.ui.components.*
+import com.example.server.template.TemplateRegistry
+import com.example.server.version.EngineProtocolCompatibility
+import com.example.server.version.EngineProtocolCompatibilityState
+import com.example.ui.components.AnvilBackdrop
+import com.example.ui.components.AnvilBannerCard
+import com.example.ui.components.AnvilCard
+import com.example.ui.components.AnvilPrimaryButton
+import com.example.ui.components.AnvilTopBar
+import com.example.ui.components.ConfirmationDialog
 import com.example.ui.navigation.MineHostDestination
-import com.example.ui.theme.*
+import com.example.ui.theme.AnvilTextStyles
+import com.example.ui.theme.AnvilThemeTokens
 
 @Composable
 fun DashboardScreen(
@@ -107,14 +119,6 @@ fun DashboardScreen(
         )
     }
 
-    // Greeting
-    val greetingTitle = "Your Servers"
-    val greetingSubtitle = if (hasProfile) {
-        "Manage your local Bedrock engines."
-    } else {
-        "Create your first local Bedrock server to get started."
-    }
-
     var showDeleteDialog by remember { mutableStateOf<String?>(null) }
     val serverToDelete = remember(showDeleteDialog, profiles) { profiles.find { it.id == showDeleteDialog } }
 
@@ -132,193 +136,168 @@ fun DashboardScreen(
         )
     }
 
-    MineHostScreen(
-        contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp),
-        modifier = Modifier.background(MineHostBackgroundTop)
-    ) {
-        Column(Modifier.padding(horizontal = 16.dp)) {
-            MineHostBrandHeader(
-                compact = true,
-                onProfile = { onNavigate(MineHostDestination.Profile.route) },
-                onNotifications = { onNavigate(MineHostDestination.Notifications.route) }
-            )
-
-            // Hero Banner
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(160.dp),
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-            ) {
-                Box {
-                    coil.compose.AsyncImage(
-                        model = com.example.R.drawable.dashboard_hero_1784469064120,
-                        contentDescription = null,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = androidx.compose.ui.layout.ContentScale.Crop
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.4f))
-                                )
-                            )
-                    )
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(16.dp)
-                    ) {
-                        Text(
-                            "Welcome to MineHost",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            "Your native Android server hub",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Color.White.copy(alpha = 0.8f)
-                        )
-                    }
-                }
-            }
-            
-            Spacer(Modifier.height(16.dp))
-
-            // Quick Actions / Offline Preparation
-            GlassCard(
-                modifier = Modifier.fillMaxWidth(),
-                onClick = { onNavigate(MineHostDestination.BatchDownload.route) }
-            ) {
-                Row(
-                    modifier = Modifier.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Surface(
-                        color = MineHostBlue.copy(alpha = 0.15f),
-                        shape = CircleShape,
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                Icons.Outlined.CloudDownload,
-                                contentDescription = null,
-                                tint = MineHostBlue,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
-                    }
-                    Spacer(Modifier.width(16.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            "Download Required Files",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            "Prepare all runtimes and engines for faster offline setup.",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Color.White.copy(alpha = 0.6f)
-                        )
-                    }
-                    Icon(
-                        Icons.Default.ChevronRight,
-                        contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.3f)
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(24.dp))
-            
-            Text(greetingTitle, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
-            Text(greetingSubtitle, style = MaterialTheme.typography.labelMedium, color = MineHostTextSecondary)
-        }
-
-        Spacer(Modifier.height(16.dp))
-
-        // Your Servers Header (Removing redundant title if greeting is already "Your Servers", but let's make it a section)
-        if (hasProfile) {
-            Row(
-                modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Management", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.width(8.dp))
-                    Surface(
-                        color = MineHostBlue.copy(alpha = 0.1f),
-                        shape = CircleShape
-                    ) {
-                        Text(
-                            profiles.size.toString(),
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MineHostBlue,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-                
-                TextButton(
-                    onClick = { onNavigate(MineHostDestination.ServerCreation.route) },
-                    contentPadding = PaddingValues(horizontal = 8.dp)
-                ) {
-                    Icon(Icons.Default.AddCircleOutline, null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("New Server", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-        }
-
-        // Servers List
-        Column(
-            modifier = Modifier.padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            if (profiles.isEmpty()) {
-                CreateServerCard(onClick = { onNavigate(MineHostDestination.ServerCreation.route) })
+    AnvilBackdrop {
+        Column(Modifier.fillMaxSize()) {
+            AnvilTopBar(title = "My Servers")
+            if (!hasProfile) {
+                DashboardEmptyState(
+                    onCreate = { onNavigate(MineHostDestination.ServerCreation.route) },
+                    onDownload = { onNavigate(MineHostDestination.BatchDownload.route) }
+                )
             } else {
-                serverCards.forEach { server ->
-                    DashboardServerCard(
-                        server = server,
-                        onStart = { serverId ->
-                            viewModel.startServer(serverId)
-                        },
-                        onStop = { serverId ->
-                            viewModel.stopServer(serverId)
-                        },
-                        onDelete = { serverId ->
-                            showDeleteDialog = serverId
-                        },
-                        onClick = { serverId ->
-                            viewModel.selectServer(serverId)
-                            onNavigate(MineHostDestination.ServerOverview.createRoute(serverId))
-                        },
-                        onFiles = { serverId ->
-                            viewModel.selectServer(serverId)
-                            onNavigate(MineHostDestination.ServerFiles.createRoute(serverId))
-                        },
-                        onSettings = { serverId ->
-                            viewModel.selectServer(serverId)
-                            onNavigate(MineHostDestination.ServerEdit.createRoute(serverId))
-                        },
-                        onMap = { serverId ->
-                            viewModel.selectServer(serverId)
-                            onNavigate(MineHostDestination.ServerMapViewer.createRoute(serverId))
-                        }
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp)
+                        .padding(top = 16.dp, bottom = 112.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    AnvilBannerCard(
+                        iconRes = R.drawable.anvil_ic_download,
+                        title = "Download Required Files",
+                        subtitle = "Prepare all runtimes and engines for faster offline setup.",
+                        onClick = { onNavigate(MineHostDestination.BatchDownload.route) }
                     )
+                    serverCards.forEach { server ->
+                        DashboardServerCard(
+                            server = server,
+                            onStart = { serverId ->
+                                viewModel.startServer(serverId)
+                            },
+                            onStop = { serverId ->
+                                viewModel.stopServer(serverId)
+                            },
+                            onDelete = { serverId ->
+                                showDeleteDialog = serverId
+                            },
+                            onClick = { serverId ->
+                                viewModel.selectServer(serverId)
+                                onNavigate(MineHostDestination.ServerOverview.createRoute(serverId))
+                            },
+                            onFiles = { serverId ->
+                                viewModel.selectServer(serverId)
+                                onNavigate(MineHostDestination.ServerFiles.createRoute(serverId))
+                            },
+                            onSettings = { serverId ->
+                                viewModel.selectServer(serverId)
+                                onNavigate(MineHostDestination.ServerEdit.createRoute(serverId))
+                            },
+                            onMap = { serverId ->
+                                viewModel.selectServer(serverId)
+                                onNavigate(MineHostDestination.ServerMapViewer.createRoute(serverId))
+                            }
+                        )
+                    }
                 }
             }
         }
+    }
+}
 
-        Spacer(Modifier.height(110.dp))
+@Composable
+private fun DashboardEmptyState(
+    onCreate: () -> Unit,
+    onDownload: () -> Unit
+) {
+    val colors = AnvilThemeTokens.colors
+    val context = LocalContext.current
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp)
+            .padding(top = 20.dp, bottom = 24.dp)
+    ) {
+        Text(
+            text = buildAnnotatedString {
+                append("Your Minecraft server, ")
+                withStyle(SpanStyle(color = colors.accent)) {
+                    append("on your phone.")
+                }
+            },
+            style = AnvilTextStyles.Hero,
+            color = colors.primaryText,
+            modifier = Modifier.padding(horizontal = 4.dp)
+        )
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = "Your phone runs it. Friends join from anywhere.",
+            style = AnvilTextStyles.HeroSubtitle,
+            color = colors.secondaryText,
+            modifier = Modifier.padding(horizontal = 4.dp)
+        )
+        Spacer(Modifier.height(12.dp))
+        AnvilPrimaryButton(
+            text = "Create your first server",
+            onClick = onCreate,
+            leadingIconRes = R.drawable.anvil_ic_add_circle,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = "Takes about 2 minutes",
+            style = AnvilTextStyles.Body.copy(fontSize = 13.sp, lineHeight = 18.sp),
+            color = colors.secondaryText,
+            modifier = Modifier.align(Alignment.CenterHorizontally)
+        )
+        Spacer(Modifier.height(28.dp))
+        AnvilCard(
+            onClick = {
+                Toast.makeText(context, "Tutorial video is not available in this build", Toast.LENGTH_SHORT).show()
+            },
+            contentPadding = PaddingValues(0.dp)
+        ) {
+            Box(Modifier.fillMaxWidth()) {
+                Image(
+                    painter = painterResource(R.drawable.anvil_yt_thumb),
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
+                    contentScale = ContentScale.Crop
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(56.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.45f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.anvil_ic_play_solid),
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Watch on YouTube",
+                    style = AnvilTextStyles.CardTitle.copy(fontSize = 15.sp, lineHeight = 20.sp),
+                    color = colors.primaryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(Modifier.width(12.dp))
+                Icon(
+                    painter = painterResource(R.drawable.anvil_ic_open_in_new),
+                    contentDescription = null,
+                    tint = colors.secondaryText,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        AnvilBannerCard(
+            iconRes = R.drawable.anvil_ic_download,
+            title = "Download Required Files",
+            subtitle = "Prepare all runtimes and engines for faster offline setup.",
+            onClick = onDownload
+        )
     }
 }
