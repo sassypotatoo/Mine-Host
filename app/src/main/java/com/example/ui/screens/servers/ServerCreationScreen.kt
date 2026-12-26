@@ -58,6 +58,7 @@ import com.example.ui.components.MineHostPageTitle
 import com.example.ui.components.PastelIcon
 import com.example.ui.components.ServerInitialsIcon
 import com.example.ui.components.ServerLandscapeIcon
+import com.example.ui.servercreation.steps.GamemodeType
 import com.example.data.ServerEdition
 import com.example.server.version.EngineVersionCatalogRepository
 import com.example.server.version.EngineInstallability
@@ -120,6 +121,10 @@ fun ServerCreationScreen(
     var selectedIconUri by remember { mutableStateOf<Uri?>(null) }
     var edition by remember(existingProfile) {
         mutableStateOf(existingProfile?.edition ?: ServerEdition.BEDROCK)
+    }
+    // F37: Anvil BentoBox gamemode marker (canonical lowercase id) for Java profiles.
+    var gamemodeType by remember(existingProfile) {
+        mutableStateOf(existingProfile?.gamemodeType)
     }
 
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -442,6 +447,28 @@ fun ServerCreationScreen(
                             }
                         )
                     }
+                    if (isJavaEdition) {
+                        Spacer(Modifier.size(15.dp))
+                        Text("BentoBox gamemode", style = MaterialTheme.typography.titleMedium)
+                        Spacer(Modifier.size(8.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(
+                                selected = gamemodeType == null,
+                                onClick = { gamemodeType = null },
+                                label = { Text("None") }
+                            )
+                            GamemodeType.entries.forEach { gamemode ->
+                                FilterChip(
+                                    selected = gamemodeType == gamemode.id,
+                                    onClick = { gamemodeType = gamemode.id },
+                                    label = { Text(gamemode.label) },
+                                    leadingIcon = {
+                                        Icon(gamemode.icon, contentDescription = null)
+                                    }
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -532,7 +559,8 @@ fun ServerCreationScreen(
                                 // Keep a stale uploaded icon from outliving the chosen style.
                                 iconPath = if (iconStyle == "your_image") null else "",
                                 motd = composedMotd,
-                                iconStyle = composedIconStyle
+                                iconStyle = composedIconStyle,
+                                gamemodeType = if (edition == ServerEdition.JAVA) gamemodeType else null
                             ),
                             selectedIconUri
                         )
@@ -556,7 +584,8 @@ fun ServerCreationScreen(
                                     com.example.data.ServerNetworkType.BEDROCK_RAKNET_UDP,
                                 iconPath = if (iconStyle == "your_image") null else "",
                                 motd = composedMotd,
-                                iconStyle = composedIconStyle
+                                iconStyle = composedIconStyle,
+                                gamemodeType = if (edition == ServerEdition.JAVA) gamemodeType else null
                             ),
                             selectedIconUri
                         )
