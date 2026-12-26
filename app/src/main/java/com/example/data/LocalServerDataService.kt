@@ -624,6 +624,42 @@ class LocalServerDataService(
         }.getOrElse { OperationResult(false, it.message ?: "Import failed") }
     }
 
+    /** F56 / Anvil: upload several phone documents into the current folder, skipping name conflicts. */
+    fun importDocuments(resolver: ContentResolver, uris: List<Uri>, parentPath: String): OperationResult {
+        if (uris.isEmpty()) return OperationResult(false, "Select files to import")
+        val dest = resolve(parentPath) ?: return OperationResult(false, "Unsafe import destination")
+        if (!dest.isDirectory) return OperationResult(false, "Import destination is not a folder")
+        var added = 0
+        var skipped = 0
+        var failed = 0
+        for (uri in uris) {
+            val result = importDocument(resolver, uri, parentPath)
+            when {
+                result.success -> added++
+                result.message.startsWith("A file named ") ||
+                    result.message == "Selected file has an invalid name" -> skipped++
+                else -> failed++
+            }
+        }
+        val folderLabel = if (parentPath.isBlank()) "/server" else "/server/$parentPath"
+        if (added == 0) {
+            val details = buildList {
+                if (skipped > 0) add("$skipped skipped")
+                if (failed > 0) add("$failed failed")
+            }.joinToString(", ")
+            return OperationResult(
+                false,
+                if (details.isEmpty()) "No files added to $folderLabel" else "No files added to $folderLabel: $details"
+            )
+        }
+        val message = buildString {
+            append("$added added to $folderLabel")
+            if (skipped > 0) append(", $skipped skipped")
+            if (failed > 0) append(", $failed failed")
+        }
+        return OperationResult(true, message)
+    }
+
     fun listPlugins(): List<PluginEntry> {
         val dir = File(root, "plugins").apply { mkdirs() }
         return dir.listFiles()?.filter { it.isFile && (it.name.endsWith(".jar", true) || it.name.endsWith(".jar.disabled", true)) }

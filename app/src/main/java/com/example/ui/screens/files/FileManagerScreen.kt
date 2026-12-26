@@ -158,9 +158,9 @@ fun FileManagerScreen(
     var deleteSelection by remember { mutableStateOf(false) }
 
     val importLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? ->
-        uri?.let { viewModel.importFile(it, ownerId) }
+        contract = ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris: List<Uri> ->
+        if (uris.isNotEmpty()) viewModel.importFiles(uris, ownerId)
     }
     val exportFileLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/octet-stream")
@@ -272,7 +272,7 @@ fun FileManagerScreen(
             )
             SoftIconButton(
                 icon = Icons.Outlined.FileUpload,
-                contentDescription = "Import file",
+                contentDescription = "Import files",
                 onClick = { importLauncher.launch(arrayOf("*/*")) }
             )
             SoftIconButton(

@@ -2029,11 +2029,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun importFile(uri: Uri, serverId: String? = _selectedServerId.value) {
+        importFiles(listOf(uri), serverId)
+    }
+
+    fun importFiles(uris: List<Uri>, serverId: String? = _selectedServerId.value) {
         val id = serverId ?: return
+        if (uris.isEmpty()) return
         if (requireMutableServer(id, "importing files") == null) return
         val path = filePathByServer[id].orEmpty()
         val service = dataServiceFor(id)
-        runOperation({ service.importDocument(appContext.contentResolver, uri, path) }) { refreshFiles(id) }
+        runOperation({ service.importDocuments(appContext.contentResolver, uris, path) }) { refreshFiles(id) }
     }
 
     /** F56 / Anvil A-037: save a server file directly or a folder as ZIP to a SAF document. */
