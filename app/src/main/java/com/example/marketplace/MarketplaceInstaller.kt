@@ -421,7 +421,7 @@ class MarketplaceInstaller(
                     installedFiles += target
                 }
 
-                val worldPath = json.optString("worldPath").takeIf(String::isNotBlank)
+                val worldPath = if (json.isNull("worldPath")) null else json.optString("worldPath").takeIf(String::isNotBlank)
                 if (worldPath != null) {
                     val bundledWorld = File(root, worldPath).canonicalFile
                     require(
