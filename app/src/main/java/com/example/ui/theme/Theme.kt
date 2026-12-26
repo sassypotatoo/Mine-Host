@@ -1,68 +1,91 @@
 package com.example.ui.theme
 
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.CompositionLocalProvider
 
-private val DarkColorScheme = darkColorScheme(
-    primary = MineHostBlue,
-    secondary = MineHostSurface,
-    tertiary = MineHostGreen,
-    background = MineHostBackgroundTop,
-    surface = MineHostSurface,
-    onPrimary = Color.White,
-    onSecondary = MineHostTextPrimary,
-    onTertiary = Color.White,
-    onBackground = MineHostTextPrimary,
-    onSurface = MineHostTextPrimary,
-    surfaceVariant = MineHostSurfaceVariant,
-    onSurfaceVariant = MineHostTextSecondary,
-    outline = MineHostOutline
+private fun anvilLightScheme(c: AnvilColors) = lightColorScheme(
+    primary = c.accent,
+    onPrimary = c.contrast,
+    primaryContainer = c.highlightTint,
+    onPrimaryContainer = c.primaryText,
+    secondary = c.highlight,
+    onSecondary = c.contrast,
+    tertiary = c.editionBedrock,
+    background = c.background,
+    onBackground = c.primaryText,
+    surface = c.card,
+    onSurface = c.primaryText,
+    surfaceVariant = c.cardElevated,
+    onSurfaceVariant = c.secondaryText,
+    outline = c.border,
+    outlineVariant = c.border,
+    error = c.danger,
+    onError = c.contrast,
+    surfaceContainer = c.card,
+    surfaceContainerHigh = c.cardElevated,
+    surfaceContainerHighest = c.cardTinted,
+    surfaceContainerLow = c.background,
+    surfaceContainerLowest = c.background,
 )
 
-private val LightColorScheme = lightColorScheme(
-    primary = MineHostBlue,
-    secondary = Color(0xFFE2E8F0),
-    tertiary = Color(0xFF059669),
-    background = Color.White,
-    surface = Color.White,
-    onPrimary = Color.White,
-    onSecondary = Color(0xFF1E293B),
-    onTertiary = Color.White,
-    onBackground = Color(0xFF1E293B),
-    onSurface = Color(0xFF1E293B),
+private fun anvilDarkScheme(c: AnvilColors) = darkColorScheme(
+    primary = c.accent,
+    onPrimary = c.contrast,
+    primaryContainer = c.highlightTint,
+    onPrimaryContainer = c.primaryText,
+    secondary = c.highlight,
+    onSecondary = c.background,
+    tertiary = c.editionBedrock,
+    background = c.background,
+    onBackground = c.primaryText,
+    surface = c.card,
+    onSurface = c.primaryText,
+    surfaceVariant = c.cardElevated,
+    onSurfaceVariant = c.secondaryText,
+    outline = c.border,
+    outlineVariant = c.border,
+    error = c.danger,
+    onError = c.background,
+    surfaceContainer = c.card,
+    surfaceContainerHigh = c.cardElevated,
+    surfaceContainerHighest = c.cardTinted,
+    surfaceContainerLow = c.background,
+    surfaceContainerLowest = c.background,
 )
 
+/** Anvil MC theme wrapper: dynamic color is deliberately disabled to preserve recovered colors. */
+@Composable
+fun AnvilTheme(
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    content: @Composable () -> Unit,
+) {
+    val colors = if (darkTheme) AnvilDarkColors else AnvilLightColors
+    val scheme = if (darkTheme) anvilDarkScheme(colors) else anvilLightScheme(colors)
+    CompositionLocalProvider(LocalAnvilColors provides colors) {
+        MaterialTheme(
+            colorScheme = scheme,
+            typography = AnvilTypography,
+            shapes = AnvilShapes,
+            content = content,
+        )
+    }
+}
+
+/** Backwards-compatible entry point; now renders the Anvil design system. */
 @Composable
 fun MyApplicationTheme(
-  darkTheme: Boolean = isSystemInDarkTheme(),
-  // Dynamic color is available on Android 12+
-  dynamicColor: Boolean = false, // Disable dynamic color for a more branded experience
-  content: @Composable () -> Unit,
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    dynamicColor: Boolean = false,
+    content: @Composable () -> Unit,
 ) {
-  val colorScheme =
-    when {
-      dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-        val context = LocalContext.current
-        if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-      }
-
-      darkTheme -> DarkColorScheme
-      else -> LightColorScheme
-    }
-
-  MaterialTheme(colorScheme = colorScheme, typography = Typography, content = content)
+    AnvilTheme(darkTheme = darkTheme, content = content)
 }
 
 object MineHostTheme {
-  val cardCornerRadius = 16.dp
-  val bottomBarHeight = 64.dp
+    val cardCornerRadius = androidx.compose.ui.unit.Dp(16f)
+    val bottomBarHeight = androidx.compose.ui.unit.Dp(64f)
 }

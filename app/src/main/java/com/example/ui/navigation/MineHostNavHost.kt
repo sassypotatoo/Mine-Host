@@ -16,14 +16,13 @@ import androidx.navigation.navArgument
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import com.example.MainViewModel
-import com.example.ui.components.MineHostBottomBar
+import com.example.ui.components.AnvilFloatingBottomBar
 import com.example.ui.components.MineHostScreen
 import com.example.ui.theme.*
 import com.example.ui.legacy.LegacyServerScreen
 import com.example.ui.screens.backups.BackupManagerScreen
 import com.example.ui.screens.dashboard.DashboardScreen
 import com.example.ui.screens.files.FileManagerScreen
-import com.example.ui.screens.files.FilePreviewScreen
 import com.example.ui.screens.network.ServerNetworkAccessScreen
 import com.example.ui.screens.performance.PerformanceMonitorScreen
 import com.example.ui.screens.plugins.MarketplaceScreen
@@ -33,7 +32,6 @@ import com.example.ui.screens.servers.*
 import com.example.ui.screens.datapacks.ServerDatapacksScreen
 import com.example.ui.servercreation.CreateServerWizardScreen
 import com.example.ui.screens.tools.*
-import com.example.ui.screens.transfer.PhoneTransferScreen
 import com.example.ui.screens.versions.VersionManagerScreen
 import com.example.ui.screens.worlds.WorldManagerScreen
 
@@ -43,25 +41,31 @@ fun MineHostNavHost(appState: MineHostAppState, viewModel: MainViewModel, modifi
     val rootRoutes = setOf(
         MineHostDestination.Dashboard.route,
         MineHostDestination.Console.route,
-        MineHostDestination.Marketplace.route,
-        MineHostDestination.AiAssistantTab.route
+        MineHostDestination.Files.route,
+        MineHostDestination.Profile.route
     )
     val snackbar = remember { SnackbarHostState() }
     val startDestination = MineHostDestination.Dashboard.route
     val message by viewModel.operationMessage.collectAsState()
     LaunchedEffect(message) { message?.let { snackbar.showSnackbar(it); viewModel.consumeOperationMessage() } }
 
-    Scaffold(
-        snackbarHost = { SnackbarHost(snackbar) },
-        bottomBar = { if (route in rootRoutes) MineHostBottomBar(currentRoute = route, onNavigate = { appState.navigateToRootDestination(it) }) }
-    ) { padding ->
-        val safePadding = PaddingValues(
-            top = padding.calculateTopPadding(),
-            bottom = padding.calculateBottomPadding(),
-            start = padding.calculateStartPadding(androidx.compose.ui.unit.LayoutDirection.Ltr),
-            end = padding.calculateEndPadding(androidx.compose.ui.unit.LayoutDirection.Ltr)
-        )
-        NavHost(appState.navController, startDestination, modifier.padding(safePadding)) {
+    Box(modifier.fillMaxSize().background(AnvilThemeTokens.colors.background)) {
+        Scaffold(
+            containerColor = AnvilThemeTokens.colors.background,
+            snackbarHost = { SnackbarHost(snackbar) },
+        ) { padding ->
+            val safePadding = PaddingValues(
+                top = padding.calculateTopPadding(),
+                bottom = padding.calculateBottomPadding(),
+                start = padding.calculateStartPadding(androidx.compose.ui.unit.LayoutDirection.Ltr),
+                end = padding.calculateEndPadding(androidx.compose.ui.unit.LayoutDirection.Ltr)
+            )
+            val rootBottomInset = if (route in rootRoutes) 96.dp else 0.dp
+            NavHost(
+                appState.navController,
+                startDestination,
+                modifier.padding(safePadding).padding(bottom = rootBottomInset),
+            ) {
             composable(MineHostDestination.Dashboard.route) { DashboardScreen(viewModel) { appState.navController.navigate(it) } }
             
             composable(MineHostDestination.Console.route) { 
@@ -79,35 +83,11 @@ fun MineHostNavHost(appState: MineHostAppState, viewModel: MainViewModel, modifi
             composable(MineHostDestination.AiAssistantTab.route) { 
                 AiAssistantTabScreen(viewModel) { appState.navController.popBackStack() }
             }
-            composable(MineHostDestination.Files.route) {
-                FileManagerScreen(viewModel) { ownerId, relativePath ->
-                    appState.navController.navigate(MineHostDestination.ServerFilePreview.createRoute(ownerId, relativePath))
-                }
-            }
+            composable(MineHostDestination.Files.route) { FileManagerScreen(viewModel) }
             composable(
                 MineHostDestination.ServerFiles.route,
                 arguments = listOf(navArgument("serverId") { type = NavType.StringType })
-            ) { entry ->
-                FileManagerScreen(viewModel, entry.arguments?.getString("serverId")) { ownerId, relativePath ->
-                    appState.navController.navigate(MineHostDestination.ServerFilePreview.createRoute(ownerId, relativePath))
-                }
-            }
-            composable(
-                MineHostDestination.ServerFilePreview.route,
-                arguments = listOf(
-                    navArgument("serverId") { type = NavType.StringType },
-                    navArgument("path") { type = NavType.StringType }
-                )
-            ) { entry ->
-                val serverId = entry.arguments?.getString("serverId").orEmpty()
-                val relativePath = entry.arguments?.getString("path").orEmpty()
-                FilePreviewScreen(
-                    viewModel = viewModel,
-                    serverId = serverId,
-                    relativePath = relativePath,
-                    onBack = { appState.navController.popBackStack() }
-                )
-            }
+            ) { entry -> FileManagerScreen(viewModel, entry.arguments?.getString("serverId")) }
             composable(MineHostDestination.Profile.route) {
                 ProfileScreen(
                     viewModel,
@@ -116,14 +96,8 @@ fun MineHostNavHost(appState: MineHostAppState, viewModel: MainViewModel, modifi
                     { appState.navController.navigate(MineHostDestination.Notifications.route) },
                     onRequestTutorialReplay = {
                         appState.navController.navigate(MineHostDestination.ServerCreation.route)
-                    },
-                    onNavigateToFaqLicenses = {
-                        appState.navController.navigate(MineHostDestination.FaqLicenses.route)
                     }
                 )
-            }
-            composable(MineHostDestination.FaqLicenses.route) {
-                FaqLicensesScreen(onBack = { appState.navController.popBackStack() })
             }
 
             composable(MineHostDestination.ServerCreation.route) { 
@@ -172,16 +146,6 @@ fun MineHostNavHost(appState: MineHostAppState, viewModel: MainViewModel, modifi
             composable(MineHostDestination.Notifications.route) { NotificationsScreen(viewModel) { appState.navController.popBackStack() } }
             composable(MineHostDestination.LegacyServer.route) { LegacyServerScreen(viewModel) }
             composable(MineHostDestination.Benchmark.route) { BenchmarkResultScreen(onBack = { appState.navController.popBackStack() }) }
-            composable(
-                MineHostDestination.PhoneTransfer.route,
-                arguments = listOf(navArgument("serverId") { type = NavType.StringType; defaultValue = "" })
-            ) { entry ->
-                PhoneTransferScreen(
-                    viewModel = viewModel,
-                    serverId = entry.arguments?.getString("serverId")?.takeIf { it.isNotBlank() },
-                    onBack = { appState.navController.popBackStack() }
-                )
-            }
 
             composable(
                 MineHostDestination.ServerOverview.route,
@@ -203,7 +167,6 @@ fun MineHostNavHost(appState: MineHostAppState, viewModel: MainViewModel, modifi
                     { appState.navController.navigate(MineHostDestination.ServerMapViewer.createRoute(serverId)) },
                     { appState.navController.navigate(MineHostDestination.ServerDatapacks.createRoute(serverId)) },
                     { appState.navController.navigate(MineHostDestination.Benchmark.route) },
-                    { appState.navController.navigate(MineHostDestination.PhoneTransfer.createRoute(serverId)) },
                     { appState.navController.navigate(MineHostDestination.ServerEdit.createRoute(serverId)) }
                 )
             }
@@ -214,6 +177,15 @@ fun MineHostNavHost(appState: MineHostAppState, viewModel: MainViewModel, modifi
             toolRoute(MineHostDestination.CrashAnalysis.route) { serverId -> CrashAnalysisScreen(viewModel, { appState.navController.popBackStack() }, serverId) }
             toolRoute(MineHostDestination.ServerHealth.route) { serverId -> ServerHealthScreen(viewModel, { appState.navController.popBackStack() }, serverId) }
             toolRoute(MineHostDestination.AutoOptimization.route) { serverId -> AutoOptimizationScreen(viewModel, { appState.navController.popBackStack() }, serverId) }
+            }
+        }
+        if (route in rootRoutes) {
+            AnvilFloatingBottomBar(
+                currentRoute = route,
+                onNavigate = { appState.navigateToRootDestination(it) },
+                onCreate = { appState.navController.navigate(MineHostDestination.ServerCreation.route) },
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
         }
     }
 }

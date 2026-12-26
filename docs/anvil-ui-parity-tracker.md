@@ -1,0 +1,180 @@
+# Anvil UI 1:1 Parity Tracker
+
+**Branch:** `anvil-port`
+**Baseline commit:** `200bde1434b88a5fa4b0a943e608b6eb65a2935a`
+**Primary evidence:** `anvil-decode/res/` (269 layouts, 746 drawables, values/values-night styles & colors, navigation graph, menus, fonts), `anvil-re-notes/inventory/ui-server-screens.md`, `anvil-re-notes/inventory/ui-onboarding-profile-widget.md`, `anvil-re-notes/05-ui-nav-settings-widget.md`, `anvil-re-notes/inventory/assets-and-licensing.md`, `anvil-analysis/jadx/`, `anvil-porting-plan/ANVIL-MC-TO-MINEHOST-DIRECT-PORTING-PLAN.md`.
+
+## Status legend
+
+| Code | Meaning |
+|---|---|
+| `DONE` | Implemented + wired + automated tests + CI verified + visual evidence |
+| `IMPLEMENTED` | Anvil layout/component implemented and wired; visual parity still unverified |
+| `PARTIAL` | Existing MineHost screen exists; Anvil recreation incomplete |
+| `EXISTING` | MineHost screen exists with real wiring; pending Anvil recreation |
+| `NOT_STARTED` | No equivalent / not yet implemented |
+| `UNAVAILABLE` | Backend/provider intentionally unavailable; UI must represent honestly |
+| Visual evidence | `UNVERIFIED` until real device/emulator screenshot comparison exists |
+| Tests | `—` = no direct automated test; `JVM` = existing Robolectric/JUnit coverage |
+
+## Recovered design tokens
+
+| Token | Light | Dark | Evidence |
+|---|---|---|---|
+| background | `#F4F3EF` | `#141414` | `values/colors.xml`, `values-night/colors.xml` |
+| card | `#FFFFFF` | `#1C1C1C` | same |
+| cardElevated / cardTinted | `#F7F6F3` / `#F6F5F2` | `#262626` / `#262626` | same |
+| border / button | `#E2E0DA` / `#F4F3EF` | `#2E2E2E` / `#1C1C1C` | same |
+| primary / secondary text | `#131411` / `#5C5B57` | `#FFFFFF` / `#B3B3B3` | same |
+| accent / highlight | `#43CC6D` / `#43CC6D` | `#43CC6D` / `#6BE590` | same |
+| danger / warn | `#F87171` / `#D97706` | `#FF5252` / `#FB923C` | same + Theme.ArmMC |
+| skeleton base / shimmer | `#E4E1DB` / `#F3F1EC` | `#2E2E2E` / `#3A3A3A` | Theme.ArmMC |
+| setup accents | green `#4ADE80`, blue `#60A5FA`, orange `#FB923C`, purple `#A855F7`, red `#F87171` | same | `colors.xml` |
+| Status | green `#27C93F`, online `#13EC13`, offline `#94A3B8`, red `#FF5F56`, yellow `#FFBD2E` | same | `colors.xml` |
+| Fonts | Space Grotesk regular/bold; Noto Sans Bold | same | `res/font/`, `assets/licenses/ofl_*.txt` |
+| Top toolbar | 80dp min height, start 25dp, end 20dp, title 20sp bold Space Grotesk | same | `app_bar_main.xml` |
+| Primary button | 56dp, 16sp bold, colorBackground text on colorAccent, 28dp radius | same | `Widget.ArmMC.Button.Primary` |
+| Google button | 56dp, card bg, 1dp border, 28dp radius | same | `Widget.ArmMC.Button.Google` |
+| Card | 16dp radius, 0 elevation, 1dp border, card bg | same | `item_server_card.xml`, `fragment_servers.xml` |
+| Floating bottom nav | card bg pill radius 24dp, margin 12dp, padding 10dp vertical / 4dp horizontal, center FAB 42dp accent radius 44dp | same | `bg_floating_nav_pill.xml`, `bg_center_nav_button.xml` |
+| Bottom sheet | top corners 24dp, background colorBackground, elevation 0 | same | styles/values-night |
+| Icon button | 43dp, card bg, 1dp border, 15dp radius | same | `bg_icon_button.xml` |
+| Icon container green | 10dp radius, highlight bg, sizes 30/38/44dp | same | `bg_icon_container_green.xml` |
+
+## Batch 1 implementation status
+
+Batch 1 implements: Anvil fonts/licenses, semantic light/dark tokens (`AnvilTokens.kt`), Anvil typography (`Type.kt`), theme wrapper (`Theme.kt`), recovered navigation/action vector drawables under `res/drawable/anvil_*.xml`, reusable Anvil component library, and floating pill shell. Dashboard recreation follows in Batch 2. Visual parity is **UNVERIFIED** because this environment has no device/emulator screenshot comparison pipeline; CI verifies compilation/tests only.
+
+## Screen matrix — launch, onboarding, account, profile
+
+| Anvil screen/component | Evidence | MineHost screen/component | Status | Interaction wiring | Backend dependency | Tests | CI / commit | Visual evidence | Remaining differences |
+|---|---|---|---|---|---|---|---|---|---|
+| `splash_screen_view.xml` + Splash | layout | Native launch theme / MainActivity | NOT_STARTED | launch only | none | — | pending | UNVERIFIED | Anvil splash view not recreated |
+| `fragment_onboarding.xml` | layout, inventory §1 | none (tutorial replay routes to creation) | NOT_STARTED | — | local preference | — | pending | UNVERIFIED | Anvil onboarding pages, premium page, pager indicators missing |
+| `fragment_login.xml` | layout, inventory §2 | `ui/screens/profile/AccountScreen` (partial) | PARTIAL | existing auth manager | external account/OAuth | JVM (existing account tests) | pending | UNVERIFIED | Anvil visual hierarchy, login button styles not recreated |
+| `fragment_sign_up.xml` | layout, inventory §3 | Account/SignUp flow partial | PARTIAL | auth manager UI | external account | — | pending | UNVERIFIED | Anvil signup fields/layout missing |
+| `fragment_link_account.xml` | layout, inventory §4 | none | NOT_STARTED | — | account linking backend | — | pending | UNVERIFIED | Missing |
+| `fragment_profile.xml` | layout, inventory §5 | `ui/screens/profile/ProfileScreen` | EXISTING | navigate settings/account/notifications/FAQ | account/local prefs | — | pending | UNVERIFIED | Anvil profile card, rows, manage-subscription styling pending |
+| `fragment_subscription.xml` | layout, inventory §6 | none (Billing route dead) | NOT_STARTED | — | entitlement/billing external | — | pending | UNVERIFIED | Anvil subscription/entitlement UI not recreated; do not fake state |
+| `fragment_change_subdomain.xml` | layout, inventory §7 | none | NOT_STARTED | — | remote subdomain service | — | pending | UNVERIFIED | Missing |
+| `fragment_claim_address.xml` + `dialog_claim_*` | layouts, inventory §8 | none | NOT_STARTED | — | remote address claim | — | pending | UNVERIFIED | Missing; dialogs confirm/success/address lookup |
+| `fragment_faq.xml` + `item_faq.xml` | layouts, inventory §9 | `FaqLicensesScreen` | PARTIAL | static content | local assets | — | pending | UNVERIFIED | Anvil FAQ accordion styling/pills pending |
+| `fragment_licenses.xml` + `item_license.xml` | layouts, inventory §10 | `FaqLicensesScreen` | PARTIAL | static license content | local assets | — | pending | UNVERIFIED | Anvil license list rows pending |
+| `dialog_theme_selector.xml` | layout | theme now follows system; no selector | NOT_STARTED | — | local preference | — | pending | UNVERIFIED | Theme selector dialog missing |
+| `dialog_language_selector.xml` | layout | none | NOT_STARTED | — | local preference | — | pending | UNVERIFIED | Missing |
+| `screen_app_update_required.xml`, `sheet_app_update.xml`, `view_app_update_progress.xml` | layouts | none | NOT_STARTED | — | update distribution | — | pending | UNVERIFIED | Missing/out of current backend scope |
+| `offline_ads_dialog.xml`, `dialog_anonymous_logout.xml`, `dialog_referral.xml`, `dialog_referral`/`view_referral_code_entry` | layouts | referral deep link handled; no UI | PARTIAL | deep link capture exists | referral backend | JVM existing | pending | UNVERIFIED | Anvil referral dialog/entry UI missing |
+
+## Screen matrix — shell, dashboard, server creation
+
+| Anvil screen/component | Evidence | MineHost screen/component | Status | Interaction wiring | Backend dependency | Tests | CI / commit | Visual evidence | Remaining differences |
+|---|---|---|---|---|---|---|---|---|---|
+| `activity_main.xml`, `app_bar_main.xml`, `content_main.xml` | layouts, nav XML | `MainActivity`, `MineHostNavHost` | IMPLEMENTED (Batch 1) | NavHost routes preserved | local | JVM existing | Batch 1 | UNVERIFIED | Floating pill bar implemented; status bar edge-to-edge appearance still needs device verification |
+| `menu/bottom_nav_menu.xml` + floating pill | menu, drawables | `AnvilFloatingBottomBar` | IMPLEMENTED (Batch 1) | Servers→Dashboard, Logs→Console, Add→Creation, Files→Files, Profile→Profile | local | — | Batch 1 | UNVERIFIED | Marketplace/AI root tabs no longer in bottom bar; routes remain reachable from existing entry points (audit pending) |
+| `fragment_servers.xml` + `item_server_card.xml` | layouts, inventory §1 | `DashboardScreen`, `DashboardServerCard` | PARTIAL | Real start/stop/delete/open/files/settings/map wired via MainViewModel | server engine/runtime | JVM existing | pending | UNVERIFIED | Batch 1 provides Anvil tokens/components/shell; dashboard card/header recreation is next batch |
+| `fragment_setup_type.xml` + `item_setup_type_phone_transfer.xml` | layout | `CreateServerWizardScreen` / setup flow | PARTIAL | existing wizard entry | local + engine catalog | JVM existing | pending | UNVERIFIED | Anvil setup-type page layout pending |
+| `fragment_create_server.xml` | layout | `CreateServerWizardScreen`, `ServerCreationScreen` | EXISTING | real creation wired | engine catalog/downloader | JVM existing | pending | UNVERIFIED | Anvil wizard step pills/forms pending |
+| `fragment_quick_setup.xml` + `page_quick_setup_edition.xml` | layouts | wizard partial | PARTIAL | real creation flow | engine catalog | JVM existing | pending | UNVERIFIED | Anvil quick setup visual flow pending |
+| `dialog_setup_permissions.xml`, `dialog_setup_problem.xml`, `dialog_mc_version_picker.xml`, `dialog_custom_jar_info.xml`, `dialog_change_jar_warning.xml`, `dialog_server_jar_update.xml` | layouts | wizard/version partial | PARTIAL | existing version/engine flows | storage/network | — | pending | UNVERIFIED | Anvil dialogs pending |
+| `fragment_gamemode_selection.xml` | layout, inventory §7 | wizard partial | PARTIAL | existing wizard | local | — | pending | UNVERIFIED | Anvil gamemode selection not recreated |
+| `item_server_template.xml`, `item_software_choice.xml`, `item_version_choice.xml`, `item_installed_addon.xml` | layouts | wizard/version/plugin screens | PARTIAL | existing flows | engine catalog | — | pending | UNVERIFIED | Item styling pending |
+
+## Screen matrix — server detail, console, management
+
+| Anvil screen/component | Evidence | MineHost screen/component | Status | Interaction wiring | Backend dependency | Tests | CI / commit | Visual evidence | Remaining differences |
+|---|---|---|---|---|---|---|---|---|---|
+| `fragment_server_detail` (Anvil server shell/detail) | inventory §1 | `ServerDetailScreen`, `ServerDetailHeader` | EXISTING | real actions wired | runtime | JVM existing | pending | UNVERIFIED | Anvil top bar/cards/tabs pending |
+| `fragment_logs.xml` + `log_item.xml` + `item_console_history.xml` + `popup_console_history.xml` + `item_command_chip.xml` | layouts | `ConsoleTabScreen` | EXISTING | real command/log stream | server process | JVM existing | pending | UNVERIFIED | Anvil console toolbar/chips/history popups pending |
+| `dialog_confirm.xml`, `dialog_text_input.xml`, `dialog_delete_item.xml`, `dialog_delete_server.xml`, `dialog_server_busy.xml`, `dialog_startup_failure.xml`, `dialog_process_killed.xml`, `dialog_share_logs.xml`, `dialog_alpha_warning.xml` | layouts | existing ConfirmationDialog / error surfaces | PARTIAL | real dialogs wired partially | server runtime | — | pending | UNVERIFIED | Anvil dialog dimensions/typography pending |
+
+## Screen matrix — files, worlds, backups, transfer
+
+| Anvil screen/component | Evidence | MineHost screen/component | Status | Interaction wiring | Backend dependency | Tests | CI / commit | Visual evidence | Remaining differences |
+|---|---|---|---|---|---|---|---|---|---|
+| `fragment_files.xml`, `item_file.xml`, `item_file_action_row.xml`, `item_file_quick_action.xml`, `item_filter_pill.xml`, `view_browse_filters.xml` | layouts | `FileManagerScreen` | EXISTING | real file operations | local storage | JVM existing | pending | UNVERIFIED | Anvil file list/filter pills/action sheets pending |
+| `fragment_file_preview.xml` | layout | `FilePreviewScreen` | EXISTING | real preview | local storage | — | pending | UNVERIFIED | Anvil preview chrome pending |
+| `sheet_file_actions.xml`, `sheet_file_list.xml`, `sheet_file_move.xml`, `dialog_file_conflict.xml`, `dialog_image_crop.xml` | layouts | file action flows partial | PARTIAL | real file flows | local storage | — | pending | UNVERIFIED | Sheets/dialogs pending |
+| `fragment_backups.xml`, `card_backup_group.xml`, `item_backup_row.xml`, `item_backup_name_input.xml`, `item_backup_first_checkbox.xml`, `sheet_backup_actions.xml`, `sheet_backup_targets.xml`, `dialog_world_backup.xml`, `dialog_world_import.xml`, `dialog_drive_backup.xml`, `sheet_storage.xml` | layouts | `BackupManagerScreen` | EXISTING | real backup/restore | local storage/optional remote | JVM existing | pending | UNVERIFIED | Anvil backup cards/sheets pending |
+| `fragment_phone_transfer.xml`, `sheet_pc_transfer.xml`, `item_transfer_stat.xml`, `sheet_connection_help.xml`, `page_conn_help_*`, `item_connection_help_choice.xml`, `view_conn_help_*`, `view_connection_help_finding.xml` | layouts | `PhoneTransferScreen` partial | PARTIAL | existing transfer partial | local network/remote | — | pending | UNVERIFIED | Anvil transfer/connection help UI pending |
+
+## Screen matrix — worlds, map, plugins, versions, marketplace
+
+| Anvil screen/component | Evidence | MineHost screen/component | Status | Interaction wiring | Backend dependency | Tests | CI / commit | Visual evidence | Remaining differences |
+|---|---|---|---|---|---|---|---|---|---|
+| `fragment_map_viewer.xml`, `view_pregen_map.xml` | layouts, inventory §8 | `WorldManagerScreen`, `ServerMapViewerScreen` | EXISTING | real world/map viewer | world files | — | pending | UNVERIFIED | Anvil map chrome/pregen map pending |
+| `fragment_mods` / installed addons, `item_installed_addon.xml`, `item_modrinth_mod.xml`, `item_modpack_choice.xml`, `item_mod_dependency.xml`, `item_cancel_reason.xml`, `theme_selector` | layouts | `PluginManagerScreen`, `MarketplaceScreen`, `VersionManagerScreen` | EXISTING | real marketplace/plugin/version flows | Modrinth/network | JVM existing | pending | UNVERIFIED | Anvil plugin/mod cards/chips pending |
+| `sheet_addon_actions.xml`, `dialog_mod_dependencies.xml`, `sheet_version_picker.xml` | layouts | plugin/version partial | PARTIAL | real actions | network/catalog | — | pending | UNVERIFIED | Sheets pending |
+| `view_dashboard_preview.xml`, `view_invite_card.xml`, `sheet_web_dashboard.xml`, `item_web_dashboard_feature.xml` | layouts | none / partial | NOT_STARTED | — | web dashboard service | — | pending | UNVERIFIED | Missing; backend dependency must remain honestly unavailable |
+
+## Screen matrix — whitelist, players, scheduled tasks, motd, network, performance, benchmark
+
+| Anvil screen/component | Evidence | MineHost screen/component | Status | Interaction wiring | Backend dependency | Tests | CI / commit | Visual evidence | Remaining differences |
+|---|---|---|---|---|---|---|---|---|---|
+| `item_whitelist_player.xml`, `item_player_row.xml`, `item_player_stat.xml`, `dialog_players.xml`, `dialog_player_actions.xml`, `dialog_player_picker.xml`, `dialog_whitelist_player_lookup.xml` | layouts, inventory §§3-4 | console/player surfaces partial | PARTIAL | existing player flows | server process/whitelist | — | pending | UNVERIFIED | Anvil dialogs/items pending |
+| `item_scheduled_task.xml`, `sheet_scheduled_task.xml` | layouts, inventory §4 | none | NOT_STARTED | — | scheduler backend | — | pending | UNVERIFIED | Missing |
+| `dialog_motd_builder.xml`, `view_motd_editor.xml` | layouts | server edit partial | PARTIAL | existing settings | local config | — | pending | UNVERIFIED | Anvil MOTD builder pending |
+| `dialog_tunnel_region.xml`, `dialog_tunnel_extend.xml`, `dialog_tunnel_disconnect_help.xml`, `dialog_tunnel_reward.xml`, `sheet_manage_subscription.xml` | layouts | `ServerNetworkAccessScreen` partial | PARTIAL | existing network UI | tunnel/subscription service | — | pending | UNVERIFIED | Anvil tunnel sheets pending |
+| `sheet_performance.xml`, `item_performance_stat.xml`, `item_performance_tile.xml` | layouts | `PerformanceMonitorScreen` | EXISTING | real metrics | runtime | JVM existing | pending | UNVERIFIED | Anvil performance sheet/tiles pending |
+| `fragment_benchmark_intro.xml`, `fragment_benchmark_progress.xml`, `fragment_benchmark_result.xml`, `item_benchmark_step.xml`, `item_benchmark_metric.xml`, `item_benchmark_ladder.xml`, `item_benchmark_leaderboard.xml` | layouts, inventory §9-11 | `BenchmarkResultScreen` partial | PARTIAL | existing benchmark entry | runtime | — | pending | UNVERIFIED | Anvil benchmark flow pending |
+| `fragment_server_settings` items: `item_server_settings_section.xml`, `item_startup_hint.xml`, `item_promo_count_box.xml`, `view_trial_timeline.xml`, `view_offline_risk_callout.xml`, `view_confirm_checkbox.xml` | layouts | `ServerCreationScreen` edit / settings partial | PARTIAL | existing settings | local config | — | pending | UNVERIFIED | Anvil settings sections pending |
+
+## Dialogs, sheets, menus inventory (all recovered layouts)
+
+**Dialogs:** `dialog_alpha_warning`, `dialog_anonymous_logout`, `dialog_change_jar_warning`, `dialog_claim_address_confirm`, `dialog_claim_confirm`, `dialog_claim_success`, `dialog_confirm`, `dialog_custom_jar_info`, `dialog_delete_item`, `dialog_delete_server`, `dialog_drive_backup`, `dialog_file_conflict`, `dialog_image_crop`, `dialog_language_selector`, `dialog_mc_version_picker`, `dialog_mod_dependencies`, `dialog_motd_builder`, `dialog_player_actions`, `dialog_player_picker`, `dialog_players`, `dialog_process_killed`, `dialog_pumpkin_info`, `dialog_referral`, `dialog_server_busy`, `dialog_server_jar_update`, `dialog_server_share`, `dialog_setup_permissions`, `dialog_setup_problem`, `dialog_share_logs`, `dialog_startup_failure`, `dialog_text_input`, `dialog_theme_selector`, `dialog_tunnel_disconnect_help`, `dialog_tunnel_extend`, `dialog_tunnel_region`, `dialog_tunnel_reward`, `dialog_whitelist_player_lookup`, `dialog_world_backup`, `dialog_world_import`, `fingerprint_dialog_layout`, `offline_ads_dialog`.
+
+**Bottom sheets:** `sheet_addon_actions`, `sheet_app_update`, `sheet_backup_actions`, `sheet_backup_targets`, `sheet_black_friday`, `sheet_changelog`, `sheet_connection_help`, `sheet_feedback`, `sheet_file_actions`, `sheet_file_list`, `sheet_file_move`, `sheet_manage_subscription`, `sheet_pc_transfer`, `sheet_performance`, `sheet_scheduled_task`, `sheet_server_actions`, `sheet_storage`, `sheet_trusted_computers`, `sheet_version_picker`, `sheet_web_dashboard`.
+
+**Sheets/dialogs status:** reusable `AnvilBottomSheet` and `AnvilDialog` components are in Batch 1; per-dialog content recreation proceeds with each screen batch. All currently `PARTIAL`/`NOT_STARTED`, visual `UNVERIFIED`. **Shared differences:** Material3 dialogs/sheets use recovered 24dp top-radius background and Anvil typography; exact per-dialog dimensions not yet individually measured.
+
+## Custom views & reusable components inventory
+
+| Anvil component | Evidence | MineHost component | Status | Notes / remaining differences |
+|---|---|---|---|---|
+| `AiCardBorderView` | inventory §components, existing | `ui/components/AiCardBorderView.kt` | EXISTING | Existing implementation retained |
+| `BlockTrackView` | inventory §§16 | none | NOT_STARTED | Block tracker custom draw pending |
+| `BoundedScrollView` | inventory §17 | existing `BoundedScrollView.kt` | EXISTING | Existing retained |
+| `FadeTopRecyclerView` | inventory §18 | existing `FadeTopRecyclerView.kt` | EXISTING | Compose replacement pending |
+| `GridBackdropView` | inventory §19 | existing `GridBackdropView.kt` + `AnvilBackdrop` | IMPLEMENTED | Tokenized version added |
+| `HaloFrameLayout` | inventory §20 | existing `HaloFrameLayout.kt` | EXISTING | Existing retained |
+| `HistoryChartView` | inventory §21 | `MiniLineChart` existing | EXISTING | Anvil draw parity pending |
+| `SegmentedProgressView` | inventory §22 | existing `SegmentedProgressView.kt` | EXISTING | Existing retained |
+| `WrapContentViewFlipper` | inventory §23 | none | NOT_STARTED | Pending |
+| `TutorialOverlayView`, `SpotlightScrimView` | inventory §§11-12 | none | NOT_STARTED | Tutorial replay currently routes to creation; pending |
+| `ServerWidgetProvider`, `ServerWidgetConfigureActivity`, `ServerTileService` | inventory §§13-15 | existing Android widget classes | EXISTING | Anvil widget visuals pending |
+| `ConfettiView` | inventory | existing `ConfettiView.kt` | EXISTING | Existing retained |
+| `CropImageView`, `CropGeometry` | recovered | existing | EXISTING | Existing retained |
+| `AnvilCard` | `item_server_card`, `bg_card_stat_panel` | `AnvilComponents.kt` | IMPLEMENTED (Batch 1) | 16dp radius, 0 elevation, 1dp border |
+| `AnvilPrimaryButton` / `AnvilSecondaryButton` / `AnvilGoogleButton` | `Widget.ArmMC.Button.*` | `AnvilComponents.kt` | IMPLEMENTED (Batch 1) | 56dp pill, Space Grotesk bold 16sp |
+| `AnvilIconButton` | `bg_icon_button` | `AnvilComponents.kt` | IMPLEMENTED (Batch 1) | 43dp / 15dp radius / 1dp border |
+| `AnvilIconContainer` | `bg_icon_container_green`, `bg_icon_tile_tintable` | `AnvilComponents.kt` | IMPLEMENTED (Batch 1) | 10dp radius, 30/38/44dp |
+| `AnvilChip` / `AnvilSectionLabel` | `bg_chip_green`, `bg_wizard_step_pill` | `AnvilComponents.kt` | IMPLEMENTED (Batch 1) | Pill radius 50% / label 12sp tracking .06em |
+| `AnvilCardRow` | `fragment_setup_type.xml` rows | `AnvilComponents.kt` | IMPLEMENTED (Batch 1) | 38dp icon, 15sp title, 12sp subtitle, 16dp chevron |
+| `AnvilTopBar` | `app_bar_main.xml` | `AnvilComponents.kt` | IMPLEMENTED (Batch 1) | 80dp, start 25/end 20, 20sp title |
+| `AnvilFloatingBottomBar` | `activity_main.xml` | `AnvilComponents.kt` | IMPLEMENTED (Batch 1) | 24dp pill, center 42dp FAB, no labels per XML visibility gone |
+| `AnvilDialog` / `AnvilBottomSheet` | styles | `AnvilComponents.kt` | IMPLEMENTED (Batch 1) | Reusable wrappers; per-dialog content pending |
+| `AnvilTextInput` | form screens | `AnvilComponents.kt` | IMPLEMENTED (Batch 1) | Anvil outline/focus tokens |
+| `AnvilSwitch` | settings | `AnvilComponents.kt` | IMPLEMENTED (Batch 1) | Accent/on accent |
+| `AnvilSkeleton` | `skeleton_*` | `AnvilComponents.kt` | IMPLEMENTED (Batch 1) | Recovered base/shimmer colors |
+| `AnvilEmptyState` / `AnvilStatusDot` / `AnvilBannerCard` | `fragment_servers.xml` banners | `AnvilComponents.kt` | IMPLEMENTED (Batch 1) | Wired banners/state surfaces pending per screen |
+| `AnvilBackdrop` | `bg_glow_blob`, `GridBackdropView` | `AnvilComponents.kt` | IMPLEMENTED (Batch 1) | Radial glow + grid |
+
+## Complete recovered layout inventory
+
+**Activities/shell:** `activity_main`, `activity_widget_configure`, `splash_screen_view`, `screen_app_update_required`, `fingerprint_dialog_layout`, `admob_empty_layout`.
+
+**Fragments (all):** `fragment_backups`, `fragment_benchmark_intro`, `fragment_benchmark_progress`, `fragment_benchmark_result`, `fragment_change_subdomain`, `fragment_claim_address`, `fragment_create_server`, `fragment_faq`, `fragment_file_preview`, `fragment_files`, `fragment_gamemode_selection`, `fragment_licenses`, `fragment_link_account`, `fragment_login`, `fragment_logs`, `fragment_map_viewer`, `fragment_onboarding`, `fragment_phone_transfer`, `fragment_profile`, `fragment_quick_setup`, `fragment_servers`, `fragment_setup_type`, `fragment_sign_up`, `fragment_subscription`.
+
+**Items:** `item_backup_first_checkbox`, `item_backup_name_input`, `item_backup_row`, `item_benchmark_ladder`, `item_benchmark_leaderboard`, `item_benchmark_metric`, `item_benchmark_step`, `item_cancel_reason`, `item_changelog_header`, `item_changelog_row`, `item_command_chip`, `item_connection_help_choice`, `item_console_history`, `item_faq_footer`, `item_faq`, `item_file_action_row`, `item_file_quick_action`, `item_file`, `item_filter_pill`, `item_installed_addon`, `item_license`, `item_mod_dependency`, `item_modpack_choice`, `item_modrinth_mod`, `item_onboarding_page1`, `item_onboarding_page2`, `item_onboarding_page3`, `item_onboarding_page_premium`, `item_performance_stat`, `item_performance_tile`, `item_player_row`, `item_player_stat`, `item_promo_count_box`, `item_scheduled_task`, `item_server_card`, `item_server_settings_section`, `item_server_template`, `item_setup_type_phone_transfer`, `item_software_choice`, `item_startup_hint`, `item_transfer_stat`, `item_trusted_computer`, `item_version_choice`, `item_web_dashboard_feature`, `item_whitelist_player`, `log_item`, `nav_header_main`.
+
+**Views/widgets:** `view_app_update_progress`, `view_browse_filters`, `view_confirm_checkbox`, `view_connection_help_finding`, `view_conn_help_choice_card`, `view_conn_help_field`, `view_dashboard_preview`, `view_invite_card`, `view_motd_editor`, `view_offline_risk_callout`, `view_pregen_map`, `view_promo_countdown_hero`, `view_promo_coupon`, `view_referral_code_entry`, `view_server_icon_choices`, `view_trial_timeline`, `view_tutorial_ip_legend`, `view_tutorial_overlay`, `widget_server_medium`, `widget_server_small`, `page_conn_help_address`, `page_conn_help_discord`, `page_conn_help_question`, `page_conn_help_result`, `page_quick_setup_edition`, `card_backup_group`, `card_voice_chat`, `popup_console_history`, `spinner_item`, `spinner_dropdown_item`.
+
+**Menus/navigation:** `menu/bottom_nav_menu.xml`, `menu/activity_main_drawer.xml`, `menu/main.xml`, `navigation/mobile_navigation.xml`.
+
+## Known baseline discrepancies / dependencies
+
+- Visual parity for every screen is `UNVERIFIED` until device/emulator screenshot comparison evidence exists; CI is compile/test evidence only.
+- No local JDK/Gradle/adb in this workspace; all compilation/tests occur via GitHub Actions.
+- Protected systems (native JVM launcher, CMake config, runtime extraction, downloader, `WorldManagerV2`, package identity, launch commands, `assets/arm-mrp.jar.enc`, `libarmor.so`) remain untouched.
+- Backend-blocked/Deferred features keep UI unavailable rather than faking success: F08 Pumpkin (GPLv3/absent), F07/F63 arm-mrp/libarmor, F66 LiveKit, F03/F55/F96 deferred. Subscription/billing, tunnel, remote dashboard, account linking depend on external services; any UI created for them must state unavailability.
+- Dead/orphan routes/docs to audit in later cleanup batch: `Billing`, `NetworkDiscovery`, duplicate mapviewer wrapper, legacy server route, orphan UI entry points; do not remove until usage audit is complete.
+- Marketplace/AI global routes were previously bottom tabs and are no longer in the Anvil bottom bar; their entry points must be audited when implementing profile/server-management batches.
