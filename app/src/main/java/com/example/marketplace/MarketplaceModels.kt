@@ -47,6 +47,7 @@ data class MarketplaceItem(
     val previewImages: List<MarketplacePreview>,
     val installationInstructions: String,
     val manifestPath: String?,
+    val assetPath: String? = null,
     val enabled: Boolean = true,
 ) {
     val isDownloadable: Boolean get() = category != MarketplaceCategory.SEED
@@ -101,6 +102,7 @@ data class MarketplaceItem(
                 },
                 installationInstructions = json.optString("installationInstructions"),
                 manifestPath = json.nullableString("manifestPath"),
+                assetPath = json.nullableString("assetPath"),
                 enabled = json.optBoolean("enabled", true),
             )
         }

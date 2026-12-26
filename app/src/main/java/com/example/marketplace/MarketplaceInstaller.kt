@@ -179,7 +179,13 @@ class MarketplaceInstaller(
             add("Conflicting marketplace item is installed: $conflict")
         }
         if (item.category != MarketplaceCategory.SEED) {
-            if (item.downloadUrl?.startsWith("https://") != true) add("A secure download URL is required")
+            val assetPath = item.assetPath
+            if (assetPath != null) {
+                if (item.category != MarketplaceCategory.SERVER_TEMPLATE) add("Bundled assets are supported only for server templates")
+                if (!BUNDLED_ASSET_PATH.matches(assetPath) || assetPath.contains("..")) add("The bundled asset path is unsafe")
+            } else if (item.downloadUrl?.startsWith("https://") != true) {
+                add("A secure download URL is required")
+            }
             if (item.sha256?.matches(Regex("[a-f0-9]{64}")) != true) add("A valid SHA-256 is required")
             if ((item.fileSize ?: 0L) <= 0L) add("A verified file size is required")
         }
@@ -479,7 +485,12 @@ class MarketplaceInstaller(
         val part = File(transaction, "item.part")
         val verified = File(transaction, "item.bin")
         return try {
-            download(requireNotNull(item.downloadUrl), requireNotNull(item.fileSize), part)
+            val assetPath = item.assetPath
+            if (assetPath != null) {
+                copyBundledAsset(assetPath, requireNotNull(item.fileSize), part)
+            } else {
+                download(requireNotNull(item.downloadUrl), requireNotNull(item.fileSize), part)
+            }
             require(part.length() == item.fileSize) { "Downloaded size does not match catalog metadata" }
             require(sha256(part).equals(item.sha256, true)) { "Downloaded SHA-256 does not match catalog metadata" }
             atomicMove(part, verified)
@@ -488,6 +499,23 @@ class MarketplaceInstaller(
             Result.Failure(error.message ?: "Marketplace download failed")
         } finally {
             transaction.deleteRecursively()
+        }
+    }
+
+    private fun copyBundledAsset(path: String, expectedSize: Long, destination: File) {
+        require(BUNDLED_ASSET_PATH.matches(path) && !path.contains("..")) { "Bundled asset path is unsafe" }
+        context.assets.open(path).use { input ->
+            FileOutputStream(destination).use { output ->
+                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                var total = 0L
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    total += read
+                    require(total <= expectedSize) { "Bundled asset exceeds catalog size" }
+                    output.write(buffer, 0, read)
+                }
+            }
         }
     }
 
@@ -617,4 +645,8 @@ class MarketplaceInstaller(
     }
 
     private fun moveOrCopy(source: File, target: File) = atomicMove(source, target)
+
+    private companion object {
+        val BUNDLED_ASSET_PATH = Regex("^marketplace/[A-Za-z0-9._/-]+$")
+    }
 }

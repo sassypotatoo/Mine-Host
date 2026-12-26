@@ -45,6 +45,9 @@ import com.example.ui.theme.MineHostBackgroundTop
 import com.example.ui.theme.MineHostTextSecondary
 
 private val supportedMarketplaceEngines = listOf(
+    "java_paper" to "Paper",
+    "java_vanilla" to "Vanilla",
+    "java_fabric" to "Fabric",
     "bedrock_power_nukkit" to "PowerNukkit",
     "bedrock_power_nukkit_x" to "PowerNukkitX",
     "bedrock_nukkit" to "PM1E",
@@ -151,6 +154,12 @@ fun MarketplaceScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                     text = "Plugins",
                     onClick = { selectedCategory = MarketplaceCategory.PLUGIN },
                     outlined = selectedCategory != MarketplaceCategory.PLUGIN,
+                    modifier = Modifier.weight(1f),
+                )
+                MineHostButton(
+                    text = "Templates",
+                    onClick = { selectedCategory = MarketplaceCategory.SERVER_TEMPLATE },
+                    outlined = selectedCategory != MarketplaceCategory.SERVER_TEMPLATE,
                     modifier = Modifier.weight(1f),
                 )
             }

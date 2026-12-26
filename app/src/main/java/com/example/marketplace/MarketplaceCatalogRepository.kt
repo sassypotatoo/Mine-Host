@@ -118,10 +118,22 @@ class MarketplaceCatalogRepository(private val context: Context) {
             "Marketplace item ${item.itemId} is missing identity or licence metadata"
         }
         if (item.isDownloadable) {
-            require(item.downloadUrl?.startsWith("https://") == true) { "${item.itemId} requires an HTTPS download URL" }
+            val assetPath = item.assetPath
+            if (assetPath != null) {
+                require(item.category == MarketplaceCategory.SERVER_TEMPLATE) {
+                    "${item.itemId}: bundled assets are supported only for server templates"
+                }
+                require(item.downloadUrl == null) { "${item.itemId}: bundled item must not declare a download URL" }
+                require(BUNDLED_ASSET_PATH.matches(assetPath) && !assetPath.contains("..")) {
+                    "${item.itemId} has an unsafe bundled asset path"
+                }
+            } else {
+                require(item.downloadUrl?.startsWith("https://") == true) { "${item.itemId} requires an HTTPS download URL" }
+            }
             require(item.sha256?.matches(Regex("[a-f0-9]{64}")) == true) { "${item.itemId} requires SHA-256" }
             require((item.fileSize ?: 0L) > 0L) { "${item.itemId} requires a positive file size" }
         } else {
+            require(item.assetPath == null) { "Seed ${item.itemId} cannot declare a bundled asset" }
             require(!item.seedValue.isNullOrBlank()) { "Seed ${item.itemId} has no seed value" }
         }
         item.previewImages.forEach { preview ->
@@ -178,6 +190,10 @@ class MarketplaceCatalogRepository(private val context: Context) {
         }
 
         items.forEach { visit(it.itemId, emptyList()) }
+    }
+
+    private companion object {
+        val BUNDLED_ASSET_PATH = Regex("^marketplace/[A-Za-z0-9._/-]+$")
     }
 
     private fun sha256(file: File): String {
