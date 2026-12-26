@@ -731,10 +731,17 @@ class CreateServerWizardViewModel(application: Application) : AndroidViewModel(a
             skinsRestorerEnabled = currentDraft.skinsRestorerEnabled && isJava,
             geyserEnabled = currentDraft.geyserEnabled && isJava &&
                 com.example.server.addons.ServerAddonSupport.geyserPlatform(engineId) != null,
+            iconStyle = currentDraft.iconStyle,
+            iconSeed = currentDraft.iconSeed.takeIf {
+                currentDraft.iconStyle == com.example.data.ServerIconPresets.STYLE_PRESET
+            },
         )
         mainViewModel.createServer(
             draft = creationDraft,
-            iconUri = currentDraft.artworkUri,
+            // A custom photo only applies while the "your image" style is selected.
+            iconUri = currentDraft.artworkUri.takeIf {
+                currentDraft.iconStyle == com.example.data.ServerIconPresets.STYLE_YOUR_IMAGE
+            },
             manualEngineJarUri = currentDraft.manualEngineJarUri,
             manualEngineSha256 = currentDraft.manualEngineSha256.takeIf { it.isNotBlank() },
         )

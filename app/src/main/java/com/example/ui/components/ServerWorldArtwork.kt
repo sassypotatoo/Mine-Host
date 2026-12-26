@@ -25,28 +25,38 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FlashOn
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.data.ServerIconGlyph
+import com.example.data.ServerIconPresets
 import com.example.data.ServerIconSeed
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
 /** Distinct, deterministic gradients so each server keeps a stable generated icon. */
-private fun initialsGradient(seed: Int): List<Color> {
-    val palettes = listOf(
-        listOf(Color(0xFF3B82F6), Color(0xFF8B5CF6)),
-        listOf(Color(0xFF10B981), Color(0xFF06B6D4)),
-        listOf(Color(0xFFF59E0B), Color(0xFFEF4444)),
-        listOf(Color(0xFF8B5CF6), Color(0xFFEC4899)),
-        listOf(Color(0xFF0EA5E9), Color(0xFF22D3EE)),
-    )
-    return palettes[ServerIconSeed.paletteIndex(seed, palettes.size)]
-}
+private val iconPalettes = listOf(
+    listOf(Color(0xFF3B82F6), Color(0xFF8B5CF6)),
+    listOf(Color(0xFF10B981), Color(0xFF06B6D4)),
+    listOf(Color(0xFFF59E0B), Color(0xFFEF4444)),
+    listOf(Color(0xFF8B5CF6), Color(0xFFEC4899)),
+    listOf(Color(0xFF0EA5E9), Color(0xFF22D3EE)),
+)
+
+private fun initialsGradient(seed: Int): List<Color> =
+    iconPalettes[ServerIconSeed.paletteIndex(seed, iconPalettes.size)]
 
 /** Up to two initials used by the "Initials" icon style. */
 fun serverInitials(serverName: String?): String {
@@ -77,6 +87,40 @@ fun ServerInitialsIcon(
             color = Color.White,
             fontWeight = FontWeight.Bold,
             fontSize = (18 + corner.value * 0.35f).sp,
+        )
+    }
+}
+
+/** Gradient + glyph preset used by the "preset" icon style (Anvil SetupIconStack). */
+@Composable
+fun ServerPresetIcon(
+    presetIndex: Int?,
+    modifier: Modifier = Modifier,
+    corner: Dp = 20.dp,
+) {
+    val preset = ServerIconPresets.forIndex(presetIndex)
+    val gradient = iconPalettes[ServerIconSeed.paletteIndex(preset.paletteIndex, iconPalettes.size)]
+    val glyph = when (preset.glyph) {
+        ServerIconGlyph.STAR -> Icons.Filled.Star
+        ServerIconGlyph.FLASH -> Icons.Filled.FlashOn
+        ServerIconGlyph.GLOBE -> Icons.Filled.Public
+        ServerIconGlyph.SHIELD -> Icons.Filled.Security
+        ServerIconGlyph.FLAME -> Icons.Filled.Whatshot
+        ServerIconGlyph.HOME -> Icons.Filled.Home
+        ServerIconGlyph.BUILD -> Icons.Filled.Build
+        ServerIconGlyph.HEART -> Icons.Filled.Favorite
+    }
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(corner))
+            .background(Brush.linearGradient(gradient)),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = glyph,
+            contentDescription = preset.label,
+            tint = Color.White,
+            modifier = Modifier.fillMaxSize(0.52f)
         )
     }
 }
@@ -163,8 +207,13 @@ fun ServerWorldArtwork(
             contentScale = ContentScale.Crop
         )
     } else when (iconStyle) {
-        "initials" -> ServerInitialsIcon(serverName, modifier, corner, seed = resolvedSeed)
-        "landscape" -> ServerLandscapeIcon(modifier, corner)
+        ServerIconPresets.STYLE_INITIALS -> ServerInitialsIcon(serverName, modifier, corner, seed = resolvedSeed)
+        ServerIconPresets.STYLE_LANDSCAPE -> ServerLandscapeIcon(modifier, corner)
+        ServerIconPresets.STYLE_PRESET -> ServerPresetIcon(
+            presetIndex = iconSeed ?: resolvedSeed,
+            modifier = modifier,
+            corner = corner,
+        )
         else -> Box(
             modifier = modifier
                 .clip(RoundedCornerShape(corner))

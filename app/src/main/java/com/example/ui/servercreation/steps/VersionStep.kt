@@ -18,6 +18,7 @@ import com.example.server.version.BedrockVersionOption
 import com.example.server.version.CompatibilityMode
 import com.example.server.template.TemplateRegistry
 import com.example.server.version.EngineInstallability
+import com.example.ui.components.BoundedScrollView
 import com.example.ui.servercreation.CreateServerDraft
 import com.example.ui.servercreation.CreateServerWizardViewModel
 import com.example.ui.servercreation.WizardTheme
@@ -104,13 +105,19 @@ fun VersionStep(
                     if (dynamicVersionState.versions.isEmpty()) {
                         EmptyVersionsBox(isJava)
                     } else {
-                        dynamicVersionState.versions.forEach { option ->
-                            BedrockVersionCard(
-                                option = option,
-                                isJava = isJava,
-                                selected = draft.bedrockVersion == option.bedrockVersion && draft.engineVersionId == option.engineVersionId,
-                                onClick = { onBedrockVersionSelected(option) }
-                            )
+                        BoundedScrollView(
+                            modifier = Modifier.fillMaxWidth(),
+                            maxHeight = 360.dp,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            dynamicVersionState.versions.forEach { option ->
+                                BedrockVersionCard(
+                                    option = option,
+                                    isJava = isJava,
+                                    selected = draft.bedrockVersion == option.bedrockVersion && draft.engineVersionId == option.engineVersionId,
+                                    onClick = { onBedrockVersionSelected(option) }
+                                )
+                            }
                         }
                     }
                 }
@@ -118,13 +125,19 @@ fun VersionStep(
                     if (bedrockVersions.isEmpty()) {
                         EmptyVersionsBox(isJava)
                     } else {
-                        bedrockVersions.forEach { option ->
-                            BedrockVersionCard(
-                                option = option,
-                                isJava = isJava,
-                                selected = draft.bedrockVersion == option.bedrockVersion && draft.engineVersionId == option.engineVersionId,
-                                onClick = { onBedrockVersionSelected(option) }
-                            )
+                        BoundedScrollView(
+                            modifier = Modifier.fillMaxWidth(),
+                            maxHeight = 360.dp,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            bedrockVersions.forEach { option ->
+                                BedrockVersionCard(
+                                    option = option,
+                                    isJava = isJava,
+                                    selected = draft.bedrockVersion == option.bedrockVersion && draft.engineVersionId == option.engineVersionId,
+                                    onClick = { onBedrockVersionSelected(option) }
+                                )
+                            }
                         }
                     }
                 }
@@ -133,13 +146,19 @@ fun VersionStep(
             if (bedrockVersions.isEmpty()) {
                 EmptyVersionsBox(isJava)
             } else {
-                bedrockVersions.forEach { option ->
-                    BedrockVersionCard(
-                        option = option,
-                        isJava = isJava,
-                        selected = draft.bedrockVersion == option.bedrockVersion && draft.engineVersionId == option.engineVersionId,
-                        onClick = { onBedrockVersionSelected(option) }
-                    )
+                BoundedScrollView(
+                    modifier = Modifier.fillMaxWidth(),
+                    maxHeight = 360.dp,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    bedrockVersions.forEach { option ->
+                        BedrockVersionCard(
+                            option = option,
+                            isJava = isJava,
+                            selected = draft.bedrockVersion == option.bedrockVersion && draft.engineVersionId == option.engineVersionId,
+                            onClick = { onBedrockVersionSelected(option) }
+                        )
+                    }
                 }
             }
         }

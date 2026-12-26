@@ -18,6 +18,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.server.BatchItemStatus
 import com.example.ui.components.GlassCard
+import com.example.ui.components.SegmentBand
+import com.example.ui.components.SegmentBandState
+import com.example.ui.components.SegmentedProgressView
 import com.example.ui.components.MineHostBrandHeader
 import com.example.ui.components.MineHostPageTitle
 import com.example.ui.theme.*
@@ -100,7 +103,23 @@ fun BatchDownloadScreen(
         } else if (isProcessing || items.any { it.status != BatchItemStatus.PENDING }) {
             val completedItems = items.count { it.status == BatchItemStatus.READY || it.status == BatchItemStatus.SKIPPED_ALREADY_VALID }
             val totalItems = items.size
-            val overallProgress = if (totalItems > 0) completedItems.toFloat() / totalItems else 0f
+            val progressBands = items.map { entry ->
+                SegmentBand(
+                    label = entry.item.displayName,
+                    state = when (entry.status) {
+                        BatchItemStatus.READY,
+                        BatchItemStatus.SKIPPED_ALREADY_VALID -> SegmentBandState.COMPLETE
+                        BatchItemStatus.FAILED -> SegmentBandState.FAILED
+                        BatchItemStatus.PENDING,
+                        BatchItemStatus.CANCELLED -> SegmentBandState.PENDING
+                        BatchItemStatus.CHECKING,
+                        BatchItemStatus.DOWNLOADING,
+                        BatchItemStatus.VERIFYING,
+                        BatchItemStatus.EXTRACTING,
+                        BatchItemStatus.VALIDATING -> SegmentBandState.ACTIVE
+                    }
+                )
+            }
 
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
@@ -123,14 +142,14 @@ fun BatchDownloadScreen(
                         )
                     }
                     Spacer(Modifier.height(12.dp))
-                    LinearProgressIndicator(
-                        progress = { overallProgress },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(8.dp),
-                        color = MineHostBlue,
-                        trackColor = MineHostOutline.copy(alpha = 0.3f),
-                        strokeCap = androidx.compose.ui.graphics.StrokeCap.Round
+                    SegmentedProgressView(
+                        bands = progressBands,
+                        modifier = Modifier.fillMaxWidth(),
+                        height = 8.dp,
+                        activeColor = MineHostBlue,
+                        completedColor = MineHostGreen,
+                        pendingColor = MineHostOutline.copy(alpha = 0.3f),
+                        stalledColor = MaterialTheme.colorScheme.error,
                     )
                 }
             }

@@ -39,6 +39,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.MainViewModel
 import com.example.server.ServerStatus
+import com.example.ui.components.FadeTopRecyclerView
 import com.example.ui.components.GlassCard
 import com.example.ui.theme.ConsoleBackground
 import com.example.ui.theme.ConsoleSurface
@@ -77,6 +79,11 @@ fun ServerConsoleScreen(viewModel: MainViewModel, serverId: String) {
         "Type a command…"
     }
     val listState = rememberLazyListState()
+    val logsScrolled by remember {
+        derivedStateOf {
+            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0
+        }
+    }
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
     var command by remember { mutableStateOf("") }
@@ -228,19 +235,24 @@ fun ServerConsoleScreen(viewModel: MainViewModel, serverId: String) {
                             fontSize = 11.sp
                         )
                     } else {
-                        LazyColumn(
-                            state = listState,
-                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                        FadeTopRecyclerView(
+                            scrolled = logsScrolled,
                             modifier = Modifier.fillMaxSize()
                         ) {
-                            items(visibleLogs) { line ->
-                                Text(
-                                    text = line,
-                                    color = consoleColor(line),
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 11.sp,
-                                    lineHeight = 15.sp
-                                )
+                            LazyColumn(
+                                state = listState,
+                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                items(visibleLogs) { line ->
+                                    Text(
+                                        text = line,
+                                        color = consoleColor(line),
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 11.sp,
+                                        lineHeight = 15.sp
+                                    )
+                                }
                             }
                         }
                     }

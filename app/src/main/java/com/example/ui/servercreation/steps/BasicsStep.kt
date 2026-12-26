@@ -1,32 +1,35 @@
 package com.example.ui.servercreation.steps
 
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Dns
-import androidx.compose.material.icons.outlined.PhotoCamera
-import androidx.compose.material3.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.example.data.ServerIconPresets
+import com.example.ui.components.IconPickerPalette
+import com.example.ui.components.ServerIconPicker
 import com.example.ui.servercreation.CreateServerDraft
 import com.example.ui.servercreation.WizardTheme
-import com.example.ui.servercreation.components.BasicsFloatingIslandArtwork
 import com.example.ui.servercreation.components.WizardInfoBanner
 
 @Composable
@@ -34,54 +37,42 @@ fun BasicsStep(
     draft: CreateServerDraft,
     onDraftUpdate: (CreateServerDraft) -> Unit
 ) {
-    val photoPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia(),
-        onResult = { uri -> 
-            if (uri != null) {
-                onDraftUpdate(draft.copy(artworkUri = uri))
-            }
-        }
-    )
+    val palette = remember {
+        IconPickerPalette(
+            surface = WizardTheme.Surface,
+            title = WizardTheme.PrimaryText,
+            secondaryText = WizardTheme.SecondaryText,
+            accent = WizardTheme.PrimaryBlue,
+            border = WizardTheme.Border,
+            selectedContainer = WizardTheme.SoftBlue,
+        )
+    }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Server Artwork
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(160.dp)
-                .clip(RoundedCornerShape(WizardTheme.OptionCardRadius)),
-            contentAlignment = Alignment.Center
-        ) {
-            // Background Artwork (Gradient + Landscape Vector)
-            BasicsFloatingIslandArtwork(
-                modifier = Modifier.fillMaxSize()
-            )
-
-            // Circular Choose Image Button
-            Box(
-                modifier = Modifier
-                    .size(64.dp)
-                    .shadow(elevation = 6.dp, shape = CircleShape)
-                    .clip(CircleShape)
-                    .background(Color.White)
-                    .clickable {
-                        photoPickerLauncher.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                        )
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.PhotoCamera,
-                    contentDescription = "Choose Image",
-                    modifier = Modifier.size(36.dp),
-                    tint = WizardTheme.PrimaryBlue
+        // Server Artwork: live preview + Anvil SetupIconStack picker with crop flow.
+        ServerIconPicker(
+            serverName = draft.serverName.ifBlank { "Server" },
+            iconStyle = draft.iconStyle,
+            iconSeed = draft.iconSeed,
+            palette = palette,
+            customIconUri = draft.artworkUri,
+            onIconChange = { selection ->
+                onDraftUpdate(
+                    draft.copy(
+                        iconStyle = selection.style,
+                        iconSeed = selection.seed,
+                        artworkUri = if (selection.style == ServerIconPresets.STYLE_YOUR_IMAGE) {
+                            selection.customIconUri
+                        } else {
+                            null
+                        },
+                    )
                 )
-            }
-        }
+            },
+        )
 
         // Server Name
         Column {
@@ -93,7 +84,7 @@ fun BasicsStep(
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(
                 value = draft.serverName,
-                onValueChange = { 
+                onValueChange = {
                     if (it.length <= 32) onDraftUpdate(draft.copy(serverName = it))
                 },
                 modifier = Modifier.fillMaxWidth(),

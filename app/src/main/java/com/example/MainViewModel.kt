@@ -876,6 +876,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 maxPlayers = draft.maxPlayers,
                 motd = draft.motd,
                 iconStyle = draft.iconStyle,
+                iconSeed = draft.iconSeed,
             )
             val selectedVersion = catalogRepository.findVersion(draft.engineVersionId)
             val installability = selectedVersion?.installability() ?: EngineInstallability.UNAVAILABLE
@@ -1107,6 +1108,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 iconPath = changes.iconPath ?: profile.iconPath,
                 motd = changes.motd ?: profile.motd,
                 iconStyle = changes.iconStyle ?: profile.iconStyle,
+                iconSeed = changes.iconSeed ?: profile.iconSeed,
                 onlineMode = changes.onlineMode ?: profile.onlineMode,
                 autoRestart = changes.autoRestart ?: profile.autoRestart,
                 autoBackup = changes.autoBackup ?: profile.autoBackup,

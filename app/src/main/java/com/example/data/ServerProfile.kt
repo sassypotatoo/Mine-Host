@@ -204,6 +204,7 @@ data class ServerProfile(
             worldAdapterEnabled: Boolean = true,
             motd: String? = null,
             iconStyle: String? = null,
+            iconSeed: Int? = null,
             backupSchedule: SchedulePolicy = SchedulePolicy.DEFAULT,
         ): ServerProfile {
             val now = System.currentTimeMillis()
@@ -237,6 +238,7 @@ data class ServerProfile(
                 worldAdapterEnabled = worldAdapterEnabled,
                 motd = motd,
                 iconStyle = iconStyle,
+                iconSeed = iconSeed,
                 backupSchedule = backupSchedule,
             )
         }

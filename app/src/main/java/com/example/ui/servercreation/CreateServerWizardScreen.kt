@@ -40,6 +40,7 @@ import com.example.tutorial.resolveTourUiState
 import com.example.tutorial.toSpotlightTarget
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.flow.MutableStateFlow
+import com.example.ui.components.GridBackdropView
 import com.example.ui.components.MineHostBrandHeader
 import com.example.ui.servercreation.components.WizardBottomBar
 import com.example.ui.servercreation.components.WizardCard
@@ -218,13 +219,18 @@ fun CreateServerWizardScreen(
         androidx.compose.runtime.key(currentStep) {
             val scrollState = rememberScrollState()
             
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .verticalScroll(scrollState)
-                    .padding(horizontal = WizardTheme.HorizontalPadding)
-            ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                GridBackdropView(
+                    modifier = Modifier.matchParentSize(),
+                    glowColor = WizardTheme.PrimaryBlue.copy(alpha = 0.06f),
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding)
+                        .verticalScroll(scrollState)
+                        .padding(horizontal = WizardTheme.HorizontalPadding)
+                ) {
                 WizardCard(
                     modifier = Modifier.onGloballyPositioned { coordinates ->
                         val pos = coordinates.localToRoot(Offset.Zero)
@@ -271,6 +277,7 @@ fun CreateServerWizardScreen(
                     }
                 }
                 Spacer(Modifier.height(24.dp))
+                }
             }
         }
     }

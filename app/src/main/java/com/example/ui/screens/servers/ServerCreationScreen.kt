@@ -56,8 +56,9 @@ import com.example.ui.components.MineHostBrandHeader
 import com.example.ui.components.MineHostButton
 import com.example.ui.components.MineHostPageTitle
 import com.example.ui.components.PastelIcon
-import com.example.ui.components.ServerInitialsIcon
-import com.example.ui.components.ServerLandscapeIcon
+import com.example.data.ServerIconPresets
+import com.example.ui.components.IconPickerPalette
+import com.example.ui.components.ServerIconPicker
 import com.example.ui.servercreation.steps.GamemodeType
 import com.example.data.ServerEdition
 import com.example.server.version.EngineVersionCatalogRepository
@@ -111,8 +112,16 @@ fun ServerCreationScreen(
     var motdItalic by remember(existingProfile) { mutableStateOf(parseMotdStyle(existingProfile?.motd).italic) }
     var motdObfuscated by remember(existingProfile) { mutableStateOf(parseMotdStyle(existingProfile?.motd).obfuscated) }
     var iconStyle by remember(existingProfile) {
-        mutableStateOf(existingProfile?.iconStyle ?: if (existingProfile?.iconPath != null) "your_image" else "initials")
+        mutableStateOf(
+            existingProfile?.iconStyle
+                ?: if (existingProfile?.iconPath != null) {
+                    ServerIconPresets.STYLE_YOUR_IMAGE
+                } else {
+                    ServerIconPresets.STYLE_INITIALS
+                }
+        )
     }
+    var iconSeed by remember(existingProfile) { mutableStateOf(existingProfile?.iconSeed) }
     // MOTD is stored with § codes so engines render the same string the player sees here.
     val composedMotd = remember(motdLine1, motdLine2, motdColor, motdBold, motdItalic, motdObfuscated) {
         buildMotd(motdLine1, motdLine2, motdColor, motdBold, motdItalic, motdObfuscated).ifBlank { null }
@@ -186,11 +195,6 @@ fun ServerCreationScreen(
         selectedEngineVersion.installability() != EngineInstallability.UNAVAILABLE &&
         Downloader.getTrustedChecksumForInstall(context, selectedEngineVersion) != null
 
-    val photoPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia(),
-        onResult = { uri -> selectedIconUri = uri }
-    )
-    
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -221,81 +225,35 @@ fun ServerCreationScreen(
                 Column(Modifier.padding(16.dp)) {
                     Text("Server Artwork", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.size(12.dp))
-                    Box(
-                        modifier = Modifier
-                            .size(120.dp)
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                            .clickable {
-                                if (iconStyle != "your_image") {
-                                    photoPickerLauncher.launch(
-                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                    )
-                                }
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        when {
-                            selectedIconUri != null -> AsyncImage(
-                                model = selectedIconUri,
-                                contentDescription = "Selected icon",
-                                modifier = Modifier.fillMaxSize(),
-                                contentScale = ContentScale.Crop
-                            )
-                            iconStyle == "landscape" -> ServerLandscapeIcon(
-                                modifier = Modifier.fillMaxSize(),
-                                corner = 20.dp
-                            )
-                            iconStyle == "initials" -> ServerInitialsIcon(
-                                serverName = if (serverName.isNotBlank()) serverName else existingProfile?.name.orEmpty(),
-                                modifier = Modifier.fillMaxSize(),
-                                corner = 20.dp
-                            )
-                            else -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Icon(
-                                    Icons.Default.PhotoLibrary,
-                                    contentDescription = null,
-                                    tint = MineHostBlue,
-                                    modifier = Modifier.size(32.dp)
-                                )
-                                Spacer(Modifier.size(4.dp))
-                                Text(
-                                    "Pick Icon",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MineHostBlue
-                                )
+                    val iconPalette = remember {
+                        IconPickerPalette(
+                            surface = MaterialTheme.colorScheme.surfaceVariant,
+                            title = MaterialTheme.colorScheme.onSurface,
+                            secondaryText = MineHostTextSecondary,
+                            accent = MineHostBlue,
+                            border = MineHostTextSecondary.copy(alpha = 0.3f),
+                            selectedContainer = BlueSoft,
+                        )
+                    }
+                    ServerIconPicker(
+                        serverName = serverName.ifBlank { existingProfile?.name.orEmpty() }.ifBlank { "Server" },
+                        iconStyle = iconStyle,
+                        iconSeed = iconSeed,
+                        palette = iconPalette,
+                        existingIconPath = existingProfile?.iconPath?.takeIf {
+                            iconStyle == ServerIconPresets.STYLE_YOUR_IMAGE
+                        },
+                        customIconUri = selectedIconUri,
+                        onIconChange = { selection ->
+                            iconStyle = selection.style
+                            iconSeed = selection.seed
+                            selectedIconUri = if (selection.style == ServerIconPresets.STYLE_YOUR_IMAGE) {
+                                selection.customIconUri
+                            } else {
+                                null
                             }
-                        }
-                    }
-                    Spacer(Modifier.size(12.dp))
-                    Text("Icon style", style = MaterialTheme.typography.titleMedium)
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FilterChip(
-                            selected = iconStyle == "initials",
-                            onClick = { iconStyle = "initials" },
-                            label = { Text("Initials") },
-                            leadingIcon = { Icon(Icons.Outlined.Person, contentDescription = null) }
-                        )
-                        FilterChip(
-                            selected = iconStyle == "landscape",
-                            onClick = { iconStyle = "landscape" },
-                            label = { Text("Landscape") },
-                            leadingIcon = { Icon(Icons.Outlined.Landscape, contentDescription = null) }
-                        )
-                        FilterChip(
-                            selected = iconStyle == "your_image",
-                            onClick = {
-                                iconStyle = "your_image"
-                                photoPickerLauncher.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                )
-                            },
-                            label = { Text("Your image") },
-                            leadingIcon = { Icon(Icons.Default.PhotoLibrary, contentDescription = null) }
-                        )
-                    }
+                        },
+                    )
                     Spacer(Modifier.size(15.dp))
                     Text("Server name", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.size(7.dp))
@@ -557,12 +515,13 @@ fun ServerCreationScreen(
                                 else
                                     com.example.data.ServerNetworkType.BEDROCK_RAKNET_UDP,
                                 // Keep a stale uploaded icon from outliving the chosen style.
-                                iconPath = if (iconStyle == "your_image") null else "",
+                                iconPath = if (iconStyle == ServerIconPresets.STYLE_YOUR_IMAGE) null else "",
                                 motd = composedMotd,
                                 iconStyle = composedIconStyle,
+                                iconSeed = iconSeed.takeIf { iconStyle == ServerIconPresets.STYLE_PRESET },
                                 gamemodeType = if (edition == ServerEdition.JAVA) gamemodeType else null
                             ),
-                            selectedIconUri
+                            selectedIconUri.takeIf { iconStyle == ServerIconPresets.STYLE_YOUR_IMAGE }
                         )
                     } else {
                         viewModel.createServer(
@@ -582,12 +541,13 @@ fun ServerCreationScreen(
                                     com.example.data.ServerNetworkType.JAVA_TCP
                                 else
                                     com.example.data.ServerNetworkType.BEDROCK_RAKNET_UDP,
-                                iconPath = if (iconStyle == "your_image") null else "",
+                                iconPath = if (iconStyle == ServerIconPresets.STYLE_YOUR_IMAGE) null else "",
                                 motd = composedMotd,
                                 iconStyle = composedIconStyle,
+                                iconSeed = iconSeed.takeIf { iconStyle == ServerIconPresets.STYLE_PRESET },
                                 gamemodeType = if (edition == ServerEdition.JAVA) gamemodeType else null
                             ),
-                            selectedIconUri
+                            selectedIconUri.takeIf { iconStyle == ServerIconPresets.STYLE_YOUR_IMAGE }
                         )
                     }
                 },

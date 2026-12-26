@@ -54,6 +54,10 @@ enum class TunnelProvider(val label: String, val description: String) {
 
 data class CreateServerDraft(
     val artworkUri: Uri? = null,
+    /** Anvil SetupIconStack style: initials, landscape, your_image or preset. */
+    val iconStyle: String = com.example.data.ServerIconPresets.STYLE_INITIALS,
+    /** Selected preset index when [iconStyle] is "preset"; null otherwise. */
+    val iconSeed: Int? = null,
     val serverName: String = "",
     val description: String = "",
     val engine: ServerTemplate? = null,
