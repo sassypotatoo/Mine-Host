@@ -92,7 +92,7 @@ object TransferServerSession {
         hello: TransferHello,
         archiveFile: File,
         onAuthenticated: (deviceName: String) -> Unit = {},
-        onProgress: (sentBytes: Long, totalBytes: Long) -> Unit = {},
+        onProgress: (sentBytes: Long, totalBytes: Long) -> Unit = { _, _ -> },
     ): TransferServerResult {
         if (!archiveFile.isFile || archiveFile.length() != hello.archiveBytes) {
             return TransferServerResult.Failed("Transfer archive is missing or its size changed")
@@ -188,7 +188,7 @@ object TransferClientSession {
         deviceName: String,
         destinationArchive: File,
         onHello: (TransferHello) -> Unit = {},
-        onProgress: (receivedBytes: Long, totalBytes: Long) -> Unit = {},
+        onProgress: (receivedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> },
     ): TransferReceiveResult {
         return try {
             socket.soTimeout = TransferProtocol.DEFAULT_HANDSHAKE_TIMEOUT_MS
