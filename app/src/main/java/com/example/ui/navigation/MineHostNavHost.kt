@@ -32,6 +32,7 @@ import com.example.ui.screens.profile.*
 import com.example.ui.screens.servers.*
 import com.example.ui.screens.datapacks.ServerDatapacksScreen
 import com.example.ui.servercreation.CreateServerWizardScreen
+import com.example.ui.servercreation.SetupTypeScreen
 import com.example.ui.screens.tools.*
 import com.example.ui.screens.transfer.PhoneTransferScreen
 import com.example.ui.screens.versions.VersionManagerScreen
@@ -133,8 +134,30 @@ fun MineHostNavHost(appState: MineHostAppState, viewModel: MainViewModel, modifi
                 FaqLicensesScreen(onBack = { appState.navController.popBackStack() })
             }
 
-            composable(MineHostDestination.ServerCreation.route) { 
-                CreateServerWizardScreen(viewModel, onBack = { appState.navController.popBackStack() }, onDone = { appState.navController.popBackStack() }) 
+            composable(MineHostDestination.SetupType.route) {
+                SetupTypeScreen(
+                    onBack = { appState.navController.popBackStack() },
+                    onGuidedSetup = { appState.navController.navigate(MineHostDestination.ServerCreation.route) },
+                    onGamemodeSetup = { appState.navController.navigate(MineHostDestination.ServerGamemodeCreation.route) },
+                    onFullSetup = { appState.navController.navigate(MineHostDestination.ServerFullCreation.route) },
+                    onRestoreBackup = { appState.navController.navigate(MineHostDestination.BackupManager.route) },
+                    onPhoneTransfer = { appState.navController.navigate(MineHostDestination.PhoneTransfer.createRoute(null)) },
+                    onBenchmark = { appState.navController.navigate(MineHostDestination.Benchmark.route) },
+                )
+            }
+            composable(MineHostDestination.ServerCreation.route) {
+                CreateServerWizardScreen(viewModel, onBack = { appState.navController.popBackStack() }, onDone = { appState.navController.popBackStack() })
+            }
+            composable(MineHostDestination.ServerGamemodeCreation.route) {
+                CreateServerWizardScreen(
+                    mainViewModel = viewModel,
+                    onBack = { appState.navController.popBackStack() },
+                    onDone = { appState.navController.popBackStack() },
+                    initialStep = "GAMEMODE",
+                )
+            }
+            composable(MineHostDestination.ServerFullCreation.route) {
+                ServerCreationScreen(viewModel, serverId = null, onBack = { appState.navController.popBackStack() }, onDone = { appState.navController.popBackStack() })
             }
             composable(
                 MineHostDestination.ServerEdit.route,
@@ -227,7 +250,7 @@ fun MineHostNavHost(appState: MineHostAppState, viewModel: MainViewModel, modifi
             AnvilFloatingBottomBar(
                 currentRoute = route,
                 onNavigate = { appState.navigateToRootDestination(it) },
-                onCreate = { appState.navController.navigate(MineHostDestination.ServerCreation.route) },
+                onCreate = { appState.navController.navigate(MineHostDestination.SetupType.route) },
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }

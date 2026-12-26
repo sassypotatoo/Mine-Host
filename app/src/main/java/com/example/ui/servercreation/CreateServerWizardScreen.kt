@@ -15,6 +15,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,11 +62,19 @@ import com.example.ui.servercreation.steps.WorldStep
 fun CreateServerWizardScreen(
     mainViewModel: MainViewModel,
     onBack: () -> Unit,
-    onDone: () -> Unit
+    onDone: () -> Unit,
+    initialStep: String? = null
 ) {
     val wizardViewModel: CreateServerWizardViewModel = viewModel()
     val draft by wizardViewModel.draft.collectAsState()
     val currentStep by wizardViewModel.currentStep.collectAsState()
+    var initialStepApplied by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(initialStep) {
+        if (!initialStepApplied && initialStep != null) {
+            initialStepApplied = true
+            wizardViewModel.goToStep(initialStep)
+        }
+    }
     val canContinue by wizardViewModel.canContinue.collectAsState()
     val bedrockVersionOptions by wizardViewModel.bedrockVersionOptions.collectAsState()
     val operationMessage by wizardViewModel.operationMessage.collectAsState()

@@ -141,7 +141,7 @@ fun DashboardScreen(
             AnvilTopBar(title = "My Servers")
             if (!hasProfile) {
                 DashboardEmptyState(
-                    onCreate = { onNavigate(MineHostDestination.ServerCreation.route) },
+                    onCreate = { onNavigate(MineHostDestination.SetupType.route) },
                     onDownload = { onNavigate(MineHostDestination.BatchDownload.route) }
                 )
             } else {

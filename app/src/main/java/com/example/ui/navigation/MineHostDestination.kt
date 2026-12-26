@@ -19,6 +19,9 @@ sealed class MineHostDestination(val route: String) {
     data object LegacyServer : MineHostDestination("legacy_server")
     data object ServerOverview : MineHostDestination("server_overview/{serverId}") { fun createRoute(serverId: String) = "server_overview/$serverId" }
     data object ServerCreation : MineHostDestination("server/create")
+    data object SetupType : MineHostDestination("setup_type")
+    data object ServerFullCreation : MineHostDestination("server/create/full")
+    data object ServerGamemodeCreation : MineHostDestination("server/create/gamemode")
     data object ServerEdit : MineHostDestination("server/{serverId}/edit") { fun createRoute(serverId: String) = "server/$serverId/edit" }
     data object Marketplace : MineHostDestination("marketplace")
     data object PerformanceMonitor : MineHostDestination("performance_monitor")
