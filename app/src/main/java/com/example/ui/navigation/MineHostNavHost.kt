@@ -263,7 +263,8 @@ fun MineHostNavHost(appState: MineHostAppState, viewModel: MainViewModel, modifi
                     { appState.navController.navigate(MineHostDestination.ServerDatapacks.createRoute(serverId)) },
                     { appState.navController.navigate(MineHostDestination.Benchmark.route) },
                     { appState.navController.navigate(MineHostDestination.PhoneTransfer.createRoute(serverId)) },
-                    { appState.navController.navigate(MineHostDestination.ServerEdit.createRoute(serverId)) }
+                    { appState.navController.navigate(MineHostDestination.ServerEdit.createRoute(serverId)) },
+                    { appState.navController.navigate(MineHostDestination.ServerVersionManager.createRoute(serverId)) }
                 )
             }
 

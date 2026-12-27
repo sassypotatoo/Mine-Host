@@ -43,19 +43,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.example.MainViewModel
+import com.example.R
 import com.example.server.template.TemplateRegistry
 import com.example.server.ServerStatus
+import com.example.ui.components.AnvilHubHeroCard
 import com.example.ui.components.EmptyState
 import com.example.ui.components.GlassCard
 import com.example.ui.components.MetricCard
 import com.example.ui.components.PastelIcon
 import com.example.ui.components.SectionTitle
+import com.example.ui.components.ServerTab
 import com.example.ui.components.ServerThumbnail
-import com.example.ui.components.ServerWorldArtwork
 import com.example.ui.components.StatusBadge
+import com.example.ui.motd.MotdBuilderLogic
+import java.util.Locale
 import com.example.ui.theme.BlueSoft
 import com.example.ui.theme.CyanSoft
 import com.example.ui.theme.GreenSoft
@@ -76,9 +81,13 @@ import com.example.ui.theme.PurpleSoft
 fun ServerOverviewScreen(
     viewModel: MainViewModel,
     serverId: String,
-    onOpenLegacyControls: () -> Unit
+    onOpenLegacyControls: () -> Unit,
+    onNavigateToEdit: () -> Unit,
+    onNavigateToVersions: () -> Unit,
+    onSelectTab: (ServerTab) -> Unit
 ) {
     val profiles by viewModel.profiles.collectAsState()
+    val activeEngineVersion by viewModel.activeEngineVersion.collectAsState()
     val runtimeStates by viewModel.runtimeStates.collectAsState()
     val profile = remember(serverId, profiles) { profiles.find { it.id == serverId } }
     val hasProfile = profile != null
@@ -101,6 +110,21 @@ fun ServerOverviewScreen(
     val clipboard = LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }
     val address = "${ipAddress.ifBlank { "Unavailable" }}:${profile?.port ?: settings.port}"
+    val defaultHubName = stringResource(R.string.create_server_hub_no_name)
+    val defaultHubMotd = stringResource(R.string.create_server_hub_default_motd)
+    val notSet = stringResource(R.string.create_server_hub_not_set)
+    val hubName = profile?.name?.takeIf { it.isNotBlank() } ?: defaultHubName
+    val hubMotd = MotdBuilderLogic.displayTextFromMotd(profile?.motd).ifBlank { defaultHubMotd }
+    val hubVersion = activeEngineVersion?.versionName?.takeIf { it.isNotBlank() }
+        ?: profile?.minecraftVersion?.takeIf { it.isNotBlank() }
+        ?: profile?.bedrockVersion?.takeIf { it.isNotBlank() }
+        ?: notSet
+    val hubMemoryLabel = String.format(
+        Locale.US,
+        "%.1f GB",
+        (profile?.memoryMb ?: settings.memoryMb) / 1024f
+    )
+    val hubPlayersLabel = (profile?.maxPlayers ?: settings.maxPlayers).toString()
 
     if (!hasProfile) {
         Column(
@@ -144,33 +168,37 @@ fun ServerOverviewScreen(
                 }
             }
         }
+        AnvilHubHeroCard(
+            serverName = hubName,
+            motd = hubMotd,
+            version = hubVersion,
+            memoryLabel = hubMemoryLabel,
+            maxPlayersLabel = hubPlayersLabel,
+            customIconPath = profile?.iconPath,
+            activeWorldPath = activeWorld?.path,
+            iconStyle = profile?.iconStyle,
+            iconSeed = profile?.iconSeed,
+            serverId = profile?.id,
+            onIdentityClick = onNavigateToEdit,
+            onVersionClick = onNavigateToVersions,
+            onMemoryClick = { onSelectTab(ServerTab.Settings) },
+            onPlayersClick = { onSelectTab(ServerTab.Players) },
+        )
         GlassCard(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp)) {
-                ServerWorldArtwork(
-                    customIconPath = profile?.iconPath,
-                    activeWorldPath = activeWorld?.path,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(200.dp),
-                    corner = 24.dp,
-                    iconStyle = profile?.iconStyle,
-                    serverName = profile?.name,
-                    iconSeed = profile?.iconSeed,
-                    serverId = profile?.id
-                )
-                Spacer(Modifier.height(14.dp))
+            Column(Modifier.padding(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(
-                            text = profile?.name ?: "Local Bedrock Server",
-                            style = MaterialTheme.typography.headlineSmall,
-                            maxLines = 2,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                            text = template.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MineHostTextPrimary
                         )
                         Text(
-                            template.name,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MineHostTextSecondary
+                            text = hubName,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MineHostTextSecondary,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                         )
                     }
                     StatusBadge(status)

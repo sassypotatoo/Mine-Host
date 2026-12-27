@@ -32,7 +32,8 @@ fun ServerDetailScreen(
     onNavigateToDatapacks: () -> Unit,
     onNavigateToBenchmark: () -> Unit,
     onNavigateToPhoneTransfer: () -> Unit,
-    onNavigateToEdit: (String) -> Unit
+    onNavigateToEdit: (String) -> Unit,
+    onNavigateToVersions: () -> Unit
 ) {
     var selectedTab by remember { mutableStateOf(ServerTab.Overview) }
     val profiles by viewModel.profiles.collectAsState()
@@ -68,7 +69,14 @@ fun ServerDetailScreen(
         Spacer(Modifier.height(10.dp))
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (selectedTab) {
-                ServerTab.Overview -> ServerOverviewScreen(viewModel, serverId, onOpenLegacyControls)
+                ServerTab.Overview -> ServerOverviewScreen(
+                    viewModel = viewModel,
+                    serverId = serverId,
+                    onOpenLegacyControls = onOpenLegacyControls,
+                    onNavigateToEdit = { onNavigateToEdit(serverId) },
+                    onNavigateToVersions = onNavigateToVersions,
+                    onSelectTab = { selectedTab = it },
+                )
                 ServerTab.Console -> ServerConsoleScreen(viewModel, serverId)
                 ServerTab.Players -> ServerPlayersScreen(
                     viewModel = viewModel,

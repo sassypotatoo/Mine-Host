@@ -318,4 +318,13 @@ in your pocket</string>
     <string name="create_server_hub_sleeps_after">Sleeps after %1$d min</string>
     <string name="create_server_label_bedrock_support">Bedrock support</string>
     <string name="create_server_minutes_format">%1$d min</string>
+    <string name="create_server_hub_group_game">Game</string>
+    <string name="create_server_hub_group_server">Server</string>
+    <string name="create_server_hub_no_name">No name yet</string>
+    <string name="create_server_hub_not_set">Not set</string>
+    <string name="create_server_hub_stat_memory">Memory</string>
+    <string name="create_server_hub_stat_players">Max players</string>
+    <string name="create_server_hub_stat_version">Version</string>
+    <string name="create_server_hub_default_motd">Powered with ♥ by Anvil-MC.com</string>
+    <string name="create_server_wizard_tab_general">General</string>
 </resources>
