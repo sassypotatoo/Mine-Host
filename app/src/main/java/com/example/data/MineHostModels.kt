@@ -191,6 +191,15 @@ data class RuntimeMetrics(
     val isPlayerTrackingAvailable: Boolean = false
 )
 
+/** One real runtime sample recorded by the metrics loop, used by the performance history chart. */
+data class MetricSample(
+    val timestampMillis: Long,
+    val cpuPercent: Double? = null,
+    val ramBytes: Long? = null,
+    val tps: Double? = null,
+    val playersOnline: Int? = null,
+)
+
 data class DashboardUiState(
     val activeProfile: ServerProfile? = null,
     val status: ServerStatus = ServerStatus.STOPPED,

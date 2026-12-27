@@ -4,59 +4,41 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Dns
-import androidx.compose.material.icons.outlined.Group
-import androidx.compose.material.icons.outlined.Lightbulb
-import androidx.compose.material.icons.outlined.Memory
-import androidx.compose.material.icons.outlined.MonitorHeart
-import androidx.compose.material.icons.outlined.RadioButtonUnchecked
-import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.outlined.Speed
-import androidx.compose.material.icons.outlined.Storage
-import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.MainViewModel
-import com.example.server.ServerStatus
-import com.example.ui.components.GlassCard
-import com.example.ui.components.MetricCard
-import com.example.ui.components.MineHostBrandHeader
-import com.example.ui.components.PastelIcon
-import com.example.ui.components.SectionTitle
-import com.example.ui.components.ServerThumbnail
-import com.example.ui.components.SettingsRow
-import com.example.ui.components.StatusBadge
-import com.example.ui.theme.BlueSoft
-import com.example.ui.theme.GreenSoft
-import com.example.ui.theme.MineHostBackgroundBottom
-import com.example.ui.theme.MineHostBackgroundTop
-import com.example.ui.theme.MineHostBlue
-import com.example.ui.theme.MineHostGreen
-import com.example.ui.theme.MineHostOrange
-import com.example.ui.theme.MineHostPurple
-import com.example.ui.theme.MineHostTextSecondary
-import com.example.ui.theme.OrangeSoft
-import com.example.ui.theme.PurpleSoft
+import com.example.R
+import com.example.data.RuntimeMetrics
+import com.example.ui.components.AnvilCard
+import com.example.ui.components.AnvilChip
+import com.example.ui.components.AnvilHistoryChart
+import com.example.ui.components.AnvilIconContainer
+import com.example.ui.components.AnvilTopBar
+import com.example.ui.theme.AnvilTextStyles
+import com.example.ui.theme.AnvilThemeTokens
 
 @Composable
 fun PerformanceMonitorScreen(
@@ -64,303 +46,326 @@ fun PerformanceMonitorScreen(
     onBack: () -> Unit,
     serverId: String? = null,
 ) {
+    val colors = AnvilThemeTokens.colors
     val selectedServerId by viewModel.selectedServerId.collectAsState()
-    val runtimeStates by viewModel.runtimeStates.collectAsState()
+    val profiles by viewModel.profiles.collectAsState()
     val metricsByServer by viewModel.metricsByServer.collectAsState()
-    val ownerId = serverId ?: selectedServerId
-    val metrics = ownerId?.let { metricsByServer[it] } ?: com.example.data.RuntimeMetrics()
+    val metricsHistoryByServer by viewModel.metricsHistoryByServer.collectAsState()
     val health by viewModel.health.collectAsState()
-    val status = ownerId?.let { runtimeStates[it]?.status } ?: com.example.server.ServerStatus.STOPPED
-    LaunchedEffect(ownerId) { ownerId?.let { if (serverId != null) viewModel.selectServer(it) } }
     val recommendations by viewModel.recommendations.collectAsState()
-    val memoryMb by viewModel.memoryMb.collectAsState()
+
+    val ownerId = serverId ?: selectedServerId
+    val profile = profiles.firstOrNull { it.id == ownerId }
+    val metrics = ownerId?.let { metricsByServer[it] } ?: RuntimeMetrics()
+    val history = ownerId?.let { metricsHistoryByServer[it] }.orEmpty()
+
+    LaunchedEffect(ownerId) {
+        if (serverId != null) viewModel.selectServer(serverId)
+    }
+
+    var selectedRange by remember { mutableStateOf(PerformanceRange.THIRTY_MINUTES) }
+    var selectedMetric by remember { mutableStateOf(PerformanceMetric.CPU) }
+    val nowMillis = remember(history, selectedRange, selectedMetric) { System.currentTimeMillis() }
+    val points = remember(history, selectedMetric, selectedRange, nowMillis) {
+        PerformancePresentation.rangePoints(history, selectedMetric, selectedRange, nowMillis)
+    }
+    val stats = remember(points) { PerformancePresentation.stats(points) }
+    val emptyText = remember(points) { PerformancePresentation.chartEmptyText(points) }
+    val hasGaps = remember(points) { PerformancePresentation.hasGaps(points) }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(MineHostBackgroundTop, MineHostBackgroundBottom)
-                )
-            )
-            .padding(horizontal = 16.dp)
+            .background(colors.background),
     ) {
-        MineHostBrandHeader(showBack = true, onBack = onBack, compact = true)
-
+        AnvilTopBar(
+            title = profile?.name ?: "Performance",
+            subtitle = "Performance monitor",
+            onBack = onBack,
+        )
         Column(
             modifier = Modifier
                 .weight(1f)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = 24.dp),
         ) {
-            PerformanceHero()
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MetricCard(
-                    title = "CPU Usage",
-                    value = metrics.cpuPercent?.let { "${it.toInt()}%" } ?: "—",
-                    icon = Icons.Outlined.Speed,
-                    modifier = Modifier.weight(1f),
-                    accent = MineHostOrange,
-                    softColor = OrangeSoft,
-                    supporting = "Local process",
-                    progress = metrics.cpuPercent?.let { (it / 100.0).toFloat() },
-                    showChart = true
+            // recovered sheet_performance header row
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp)
+                    .padding(top = 8.dp, bottom = 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AnvilIconContainer(
+                    iconRes = R.drawable.anvil_ic_monitor,
+                    size = 52.dp,
+                    corner = 12.dp,
+                    iconSize = 26.dp,
+                    containerColor = colors.cardTinted,
+                    tint = colors.accent,
                 )
-                MetricCard(
-                    title = "RAM Usage",
-                    value = metrics.ramBytes?.let(::formatBytes) ?: "—",
-                    icon = Icons.Outlined.Memory,
-                    modifier = Modifier.weight(1f),
-                    accent = MineHostPurple,
-                    softColor = PurpleSoft,
-                    supporting = "Configured $memoryMb MB",
-                    progress = metrics.ramBytes?.let {
-                        it / (memoryMb * 1024f * 1024f)
-                    },
-                    showChart = true
-                )
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "Performance",
+                        style = AnvilTextStyles.ToolbarTitle.copy(fontSize = 20.sp),
+                        color = colors.contrast,
+                        maxLines = 1,
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = PerformancePresentation.subtitle(profile?.name, metrics.uptimeMillis),
+                        style = AnvilTextStyles.BodySmall,
+                        color = colors.secondaryText,
+                        maxLines = 1,
+                    )
+                }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MetricCard(
-                    title = "TPS",
-                    value = metrics.tps?.let { "%.1f".format(it) } ?: "—",
-                    icon = Icons.Outlined.MonitorHeart,
-                    modifier = Modifier.weight(1f),
-                    accent = MineHostGreen,
-                    softColor = GreenSoft,
-                    supporting = "Maximum 20.0",
-                    progress = metrics.tps?.let { (it / 20.0).toFloat() },
-                    showChart = true
-                )
-                MetricCard(
-                    title = "Disk Usage",
-                    value = formatBytes(metrics.serverDataBytes),
-                    icon = Icons.Outlined.Storage,
-                    modifier = Modifier.weight(1f),
-                    accent = MineHostBlue,
-                    softColor = BlueSoft,
-                    supporting = "Server data",
-                    showChart = true
-                )
+            // recovered perfRangePills
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp)
+                    .padding(bottom = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                PerformanceRange.entries.forEach { range ->
+                    AnvilChip(
+                        text = range.label,
+                        selected = range == selectedRange,
+                        onClick = { selectedRange = range },
+                    )
+                }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MetricCard(
-                    title = "Players",
-                    value = metrics.playersOnline?.toString() ?: "—",
-                    icon = Icons.Outlined.Group,
-                    modifier = Modifier.weight(1f),
-                    accent = MineHostGreen,
-                    softColor = GreenSoft,
-                    supporting = "Detected from logs",
-                    showChart = true
-                )
-                MetricCard(
-                    title = "Uptime",
-                    value = metrics.uptimeMillis?.let(::formatDuration) ?: "—",
-                    icon = Icons.Outlined.Schedule,
-                    modifier = Modifier.weight(1f),
-                    accent = MineHostOrange,
-                    softColor = OrangeSoft,
-                    supporting = "Process runtime",
-                    showChart = true
-                )
-            }
-
-            ServerHealthSummary(
-                status = status,
-                processId = metrics.processId,
-                score = health.score
-            )
-
-            HealthPanels(
-                status = status,
-                hasMemoryMetric = metrics.ramBytes != null,
-                warnings = health.warnings
-            )
-
-            GlassCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(15.dp)) {
-                    SectionTitle("Optimization Insights")
-                    if (recommendations.isEmpty()) {
-                        Text(
-                            "No recommendations yet. Start the server to collect more information.",
-                            color = MineHostTextSecondary
+            // recovered perfTilesRow1 + perfTilesRow2 (item_performance_tile)
+            PerformanceMetric.entries.toList().chunked(2).forEachIndexed { index, rowMetrics ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .padding(top = if (index == 0) 0.dp else 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    rowMetrics.forEach { metric ->
+                        val tilePoints = remember(history, metric, selectedRange, nowMillis) {
+                            PerformancePresentation.rangePoints(history, metric, selectedRange, nowMillis)
+                        }
+                        PerformanceTile(
+                            metric = metric,
+                            value = PerformancePresentation.tileValue(tilePoints, metric),
+                            selected = metric == selectedMetric,
+                            onClick = { selectedMetric = metric },
+                            modifier = Modifier.weight(1f),
                         )
-                    } else {
-                        recommendations.forEach { recommendation ->
-                            SettingsRow(
-                                title = recommendation,
-                                subtitle = "Generated from the current local state",
-                                icon = Icons.Outlined.Lightbulb,
-                                accent = MineHostGreen,
-                                soft = GreenSoft
+                    }
+                }
+            }
+
+            // recovered chart card + item_performance_stat row
+            AnvilCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(top = 12.dp),
+                shape = RoundedCornerShape(12.dp),
+                containerColor = colors.card,
+                borderColor = colors.border,
+                contentPadding = PaddingValues(start = 14.dp, end = 10.dp, top = 14.dp, bottom = 14.dp),
+            ) {
+                Text(
+                    text = selectedMetric.chartTitle,
+                    style = AnvilTextStyles.CardTitle.copy(fontSize = 14.sp, lineHeight = 18.sp),
+                    color = colors.contrast,
+                    maxLines = 1,
+                )
+                Spacer(Modifier.height(10.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(end = 4.dp)
+                        .height(190.dp),
+                ) {
+                    AnvilHistoryChart(
+                        points = points,
+                        rangeStartMillis = nowMillis - selectedRange.windowMillis,
+                        rangeEndMillis = nowMillis,
+                        formatValue = { value -> PerformancePresentation.formatMetric(selectedMetric, value) },
+                        emptyText = emptyText,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                if (hasGaps) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = PerformancePresentation.GAPS,
+                        style = AnvilTextStyles.BodySmall.copy(fontSize = 11.sp, lineHeight = 15.sp),
+                        color = colors.secondaryText,
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(end = 4.dp),
+                ) {
+                    PerformanceStat.entries.forEach { stat ->
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stat.label,
+                                style = AnvilTextStyles.BodySmall.copy(fontSize = 11.sp, lineHeight = 14.sp),
+                                color = colors.secondaryText,
+                                maxLines = 1,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = PerformancePresentation.statValue(stats, selectedMetric, stat),
+                                style = AnvilTextStyles.CardTitle.copy(fontSize = 15.sp, lineHeight = 19.sp),
+                                color = colors.contrast,
+                                maxLines = 1,
                             )
                         }
                     }
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
+            // MineHost extensions retained below the recovered performance sheet content.
+            AnvilCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(top = 12.dp),
+                contentPadding = PaddingValues(14.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = "Health",
+                            style = AnvilTextStyles.CardTitle.copy(fontSize = 14.sp),
+                            color = colors.primaryText,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = "Live process ID: ${metrics.processId ?: "—"}",
+                            style = AnvilTextStyles.BodySmall,
+                            color = colors.secondaryText,
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            text = health.score.toString(),
+                            style = AnvilTextStyles.CardTitle.copy(fontSize = 20.sp, lineHeight = 24.sp),
+                            color = if (health.score >= 80) colors.accent else colors.warn,
+                        )
+                        Text(
+                            text = "Health score",
+                            style = AnvilTextStyles.BodySmall.copy(fontSize = 11.sp, lineHeight = 14.sp),
+                            color = colors.secondaryText,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = if (health.warnings.isEmpty()) "All systems operational" else health.warnings.joinToString("\n"),
+                    style = AnvilTextStyles.BodySmall,
+                    color = if (health.warnings.isEmpty()) colors.secondaryText else colors.warn,
+                )
+            }
+
+            AnvilCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(top = 12.dp),
+                contentPadding = PaddingValues(14.dp),
+            ) {
+                Text(
+                    text = "Optimization Insights",
+                    style = AnvilTextStyles.CardTitle.copy(fontSize = 14.sp),
+                    color = colors.primaryText,
+                )
+                Spacer(Modifier.height(6.dp))
+                if (recommendations.isEmpty()) {
+                    Text(
+                        text = "No recommendations yet. Start the server to collect more information.",
+                        style = AnvilTextStyles.BodySmall,
+                        color = colors.secondaryText,
+                    )
+                } else {
+                    recommendations.forEach { recommendation ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 5.dp),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.anvil_ic_info),
+                                contentDescription = null,
+                                modifier = Modifier.width(16.dp).height(16.dp).padding(top = 1.dp),
+                                tint = colors.secondaryText,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = recommendation,
+                                style = AnvilTextStyles.BodySmall,
+                                color = colors.primaryText,
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun PerformanceHero() {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(150.dp)
+private fun PerformanceTile(
+    metric: PerformanceMetric,
+    value: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = AnvilThemeTokens.colors
+    val iconRes = when (metric) {
+        PerformanceMetric.CPU -> R.drawable.anvil_ic_bench_cpu
+        PerformanceMetric.RAM -> R.drawable.anvil_ic_memory
+        PerformanceMetric.TPS -> R.drawable.anvil_ic_bench_tps
+        PerformanceMetric.PLAYERS -> R.drawable.anvil_ic_lucide_users
+    }
+    AnvilCard(
+        modifier = modifier,
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        containerColor = if (selected) colors.cardTinted else colors.card,
+        borderColor = if (selected) colors.accent else colors.border,
+        borderWidth = if (selected) 1.5.dp else 1.dp,
+        contentPadding = PaddingValues(start = 14.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
     ) {
-        Column(
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .fillMaxWidth(0.64f)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                PastelIcon(
-                    icon = Icons.Outlined.MonitorHeart,
-                    tint = MineHostPurple,
-                    background = PurpleSoft,
-                    size = 44.dp
-                )
-                Spacer(Modifier.size(10.dp))
-                Text(
-                    "Performance Monitor",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MineHostPurple
-                )
-            }
-            Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                modifier = Modifier.width(14.dp).height(14.dp),
+                tint = colors.secondaryText,
+            )
+            Spacer(Modifier.width(6.dp))
             Text(
-                "Real-time local process and server insights.",
-                color = MineHostTextSecondary
+                text = metric.label,
+                style = AnvilTextStyles.BodySmall.copy(fontSize = 12.sp, lineHeight = 15.sp),
+                color = colors.secondaryText,
+                maxLines = 1,
             )
         }
-        PastelIcon(
-            icon = Icons.Outlined.Dns,
-            tint = MineHostPurple,
-            background = PurpleSoft,
-            modifier = Modifier.align(Alignment.CenterEnd),
-            size = 100.dp
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = value,
+            style = AnvilTextStyles.CardTitle.copy(fontSize = 22.sp, lineHeight = 26.sp),
+            color = colors.contrast,
+            maxLines = 1,
         )
-    }
-}
-
-@Composable
-private fun ServerHealthSummary(
-    status: ServerStatus,
-    processId: Long?,
-    score: Int
-) {
-    GlassCard(Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            ServerThumbnail(Modifier.size(82.dp), corner = 18.dp)
-            Spacer(Modifier.size(13.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Local Bedrock Server", style = MaterialTheme.typography.titleLarge)
-                StatusBadge(status)
-                Text(
-                    "Live process ID: ${processId ?: "—"}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MineHostTextSecondary
-                )
-            }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    score.toString(),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = if (score >= 80) MineHostGreen else MineHostOrange
-                )
-                Text("Health Score", style = MaterialTheme.typography.labelSmall)
-            }
-        }
-    }
-}
-
-@Composable
-private fun HealthPanels(
-    status: ServerStatus,
-    hasMemoryMetric: Boolean,
-    warnings: List<String>
-) {
-    GlassCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(14.dp)) {
-            SectionTitle("Alerts")
-            if (warnings.isEmpty()) {
-                SettingsRow(
-                    title = "All systems operational",
-                    subtitle = "No current local health warnings",
-                    icon = Icons.Outlined.CheckCircle,
-                    accent = MineHostGreen,
-                    soft = GreenSoft
-                )
-            } else {
-                warnings.forEach { warning ->
-                    SettingsRow(
-                        title = warning,
-                        subtitle = "Review server logs and settings",
-                        icon = Icons.Outlined.WarningAmber,
-                        accent = MineHostOrange,
-                        soft = OrangeSoft
-                    )
-                }
-            }
-        }
-    }
-
-    GlassCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(14.dp)) {
-            SectionTitle("Health Checks")
-            val checks = listOf(
-                "Process" to (status == ServerStatus.ONLINE),
-                "Memory metric" to hasMemoryMetric,
-                "Storage access" to true,
-                "Log stream" to true
-            )
-            checks.forEach { (name, ok) ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = if (ok) {
-                            Icons.Outlined.CheckCircle
-                        } else {
-                            Icons.Outlined.RadioButtonUnchecked
-                        },
-                        contentDescription = null,
-                        tint = if (ok) MineHostGreen else MineHostTextSecondary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.size(8.dp))
-                    Text(name, style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-        }
-    }
-}
-
-private fun formatBytes(bytes: Long): String = when {
-    bytes >= 1_073_741_824L -> "%.1f GB".format(bytes / 1_073_741_824f)
-    bytes >= 1_048_576L -> "%.0f MB".format(bytes / 1_048_576f)
-    bytes >= 1024L -> "${bytes / 1024} KB"
-    else -> "$bytes B"
-}
-
-private fun formatDuration(milliseconds: Long): String {
-    val hours = milliseconds / 3_600_000
-    return if (hours >= 24) {
-        "${hours / 24}d ${hours % 24}h"
-    } else {
-        "${hours}h ${(milliseconds / 60_000) % 60}m"
     }
 }

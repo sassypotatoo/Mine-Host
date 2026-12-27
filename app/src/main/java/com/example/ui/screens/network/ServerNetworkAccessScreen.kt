@@ -4,26 +4,21 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CloudUpload
-import androidx.compose.material.icons.outlined.GroupAdd
-import androidx.compose.material.icons.outlined.Link
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.StopCircle
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,22 +27,28 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.MainViewModel
+import com.example.R
 import com.example.auth.AuthState
 import com.example.friends.ServerRole
 import com.example.tunnel.TunnelStatus
-import com.example.tunnel.toUiStatus
-import com.example.ui.components.GlassCard
-import com.example.ui.components.MineHostBrandHeader
-import com.example.ui.components.MineHostButton
-import com.example.ui.components.MineHostPageTitle
-import com.example.ui.theme.MineHostBackgroundBottom
-import com.example.ui.theme.MineHostBackgroundTop
-import com.example.ui.theme.MineHostTextSecondary
+import com.example.ui.components.AnvilCard
+import com.example.ui.components.AnvilChip
+import com.example.ui.components.AnvilIconContainer
+import com.example.ui.components.AnvilPrimaryButton
+import com.example.ui.components.AnvilSecondaryButton
+import com.example.ui.components.AnvilSwitch
+import com.example.ui.components.AnvilTextInput
+import com.example.ui.components.AnvilTopBar
+import com.example.ui.theme.AnvilTextStyles
+import com.example.ui.theme.AnvilThemeTokens
 
 @Composable
 fun ServerNetworkAccessScreen(
@@ -55,6 +56,7 @@ fun ServerNetworkAccessScreen(
     serverId: String,
     onBack: () -> Unit,
 ) {
+    val colors = AnvilThemeTokens.colors
     val profiles by viewModel.profiles.collectAsState()
     val profile = profiles.firstOrNull { it.id == serverId }
     val tunnelStatuses by viewModel.tunnelStatusByServer.collectAsState()
@@ -75,7 +77,6 @@ fun ServerNetworkAccessScreen(
     var remoteAccessEnabled by remember(serverId) { mutableStateOf(viewModel.isRemoteAccessEnabled(serverId)) }
     var inviteEmail by remember { mutableStateOf("") }
     var inviteRole by remember { mutableStateOf(ServerRole.VIEWER) }
-    var roleMenu by remember { mutableStateOf(false) }
 
     val binaryPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) viewModel.installTunnelBinary(uri, checksum, serverId)
@@ -89,145 +90,381 @@ fun ServerNetworkAccessScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(MineHostBackgroundTop, MineHostBackgroundBottom)))
-            .padding(horizontal = 16.dp),
+            .background(colors.background),
     ) {
-        MineHostBrandHeader(showBack = true, onBack = onBack, compact = true)
+        AnvilTopBar(
+            title = profile?.name ?: NetworkPresentation.TITLE,
+            subtitle = NetworkPresentation.SUBTITLE,
+            onBack = onBack,
+        )
         Column(
-            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 28.dp),
         ) {
-            MineHostPageTitle("Network & Friends", "Configure the exact server UUID. Nothing is simulated.")
-
-            GlassCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("FRP UDP tunnel", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text("Status: ${tunnelStatus.toUiStatus().name}")
-                    tunnelHealth?.publicAddress?.takeIf(String::isNotBlank)?.let { Text("Public address: $it") }
-                    tunnelHealth?.latencyMs?.let { Text("Relay latency: ${it} ms") }
-                    tunnelHealth?.lastError?.let { Text("Error: $it", color = MaterialTheme.colorScheme.error) }
-
-                    OutlinedTextField(frpsHost, { frpsHost = it }, label = { Text("FRPS host") }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(frpsPort, { frpsPort = it.filter(Char::isDigit) }, label = { Text("FRPS port") }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(remotePort, { remotePort = it.filter(Char::isDigit) }, label = { Text("Public UDP port") }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(token, { token = it }, label = { Text("FRPS token") }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(checksum, { checksum = it.trim() }, label = { Text("FRPC publisher SHA-256") }, modifier = Modifier.fillMaxWidth())
-
-                    MineHostButton(
-                        text = "Install verified FRPC binary",
-                        icon = Icons.Outlined.CloudUpload,
-                        onClick = { binaryPicker.launch(arrayOf("application/octet-stream", "application/x-executable")) },
-                        enabled = checksum.matches(Regex("[a-fA-F0-9]{64}")),
-                        modifier = Modifier.fillMaxWidth(),
-                        outlined = true,
+            // FRP UDP tunnel card
+            AnvilCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                contentPadding = PaddingValues(16.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AnvilIconContainer(
+                        iconRes = R.drawable.anvil_ic_network,
+                        size = 40.dp,
+                        corner = 10.dp,
+                        iconSize = 20.dp,
+                        containerColor = colors.setupBlueTint,
+                        tint = colors.setupBlue,
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MineHostButton(
-                            text = "Start tunnel",
-                            icon = Icons.Outlined.Link,
-                            onClick = {
-                                viewModel.startTunnel(
-                                    frpsHost = frpsHost,
-                                    frpsPort = frpsPort.toIntOrNull() ?: 0,
-                                    remoteUdpPort = remotePort.toIntOrNull() ?: 0,
-                                    token = token,
-                                    serverId = serverId,
-                                )
-                            },
-                            enabled = tunnelStatus == TunnelStatus.STOPPED || tunnelStatus == TunnelStatus.ERROR,
-                            modifier = Modifier.weight(1f),
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        text = NetworkPresentation.TUNNEL_TITLE,
+                        style = AnvilTextStyles.CardTitle.copy(fontSize = 16.sp, lineHeight = 21.sp),
+                        color = colors.primaryText,
+                        modifier = Modifier.weight(1f),
+                    )
+                    val isFailed = tunnelStatus == TunnelStatus.ERROR
+                    val isConnected = tunnelStatus == TunnelStatus.RUNNING
+                    AnvilChip(
+                        text = NetworkPresentation.tunnelStateLabel(tunnelStatus),
+                        selected = isConnected,
+                        containerColor = if (isFailed) colors.card else colors.button,
+                        borderColor = if (isFailed) colors.danger else colors.border,
+                        textColor = if (isFailed) colors.danger else colors.primaryText,
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = "Public address",
+                    style = AnvilTextStyles.BodySmall.copy(fontSize = 11.sp, lineHeight = 14.sp),
+                    color = colors.secondaryText,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = NetworkPresentation.publicAddressLabel(tunnelHealth?.publicAddress),
+                    style = AnvilTextStyles.CardTitle.copy(fontSize = 14.sp, lineHeight = 19.sp),
+                    color = colors.primaryText,
+                )
+                NetworkPresentation.latencyLabel(tunnelHealth?.latencyMs)?.let { latency ->
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = latency,
+                        style = AnvilTextStyles.BodySmall,
+                        color = colors.secondaryText,
+                    )
+                }
+                tunnelHealth?.lastError?.takeIf { it.isNotBlank() }?.let { error ->
+                    Spacer(Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.Top) {
+                        Icon(
+                            painter = painterResource(R.drawable.anvil_ic_warning),
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp).padding(top = 2.dp),
+                            tint = colors.danger,
                         )
-                        MineHostButton(
-                            text = "Stop",
-                            icon = Icons.Outlined.StopCircle,
-                            onClick = { viewModel.stopTunnel(serverId) },
-                            enabled = tunnelStatus != TunnelStatus.STOPPED && tunnelStatus != TunnelStatus.STOPPING && tunnelStatus != TunnelStatus.CONNECTING,
-                            modifier = Modifier.weight(1f),
-                            outlined = true,
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = error,
+                            style = AnvilTextStyles.BodySmall,
+                            color = colors.danger,
                         )
                     }
                 }
+                Spacer(Modifier.height(14.dp))
+                AnvilTextInput(
+                    value = frpsHost,
+                    onValueChange = { frpsHost = it },
+                    label = "FRPS host",
+                )
+                Spacer(Modifier.height(10.dp))
+                AnvilTextInput(
+                    value = frpsPort,
+                    onValueChange = { frpsPort = it.filter(Char::isDigit) },
+                    label = "FRPS port",
+                )
+                Spacer(Modifier.height(10.dp))
+                AnvilTextInput(
+                    value = remotePort,
+                    onValueChange = { remotePort = it.filter(Char::isDigit) },
+                    label = "Public UDP port",
+                )
+                Spacer(Modifier.height(10.dp))
+                AnvilTextInput(
+                    value = token,
+                    onValueChange = { token = it },
+                    label = "FRPS token",
+                )
+                Spacer(Modifier.height(10.dp))
+                AnvilTextInput(
+                    value = checksum,
+                    onValueChange = { checksum = it.trim() },
+                    label = "FRPC publisher SHA-256",
+                    isError = checksum.isNotEmpty() && !NetworkPresentation.checksumValid(checksum),
+                )
+                Spacer(Modifier.height(12.dp))
+                AnvilSecondaryButton(
+                    text = "Install verified FRPC binary",
+                    onClick = {
+                        binaryPicker.launch(arrayOf("application/octet-stream", "application/x-executable"))
+                    },
+                    enabled = NetworkPresentation.checksumValid(checksum),
+                    leadingIconRes = R.drawable.anvil_ic_cloud_upload,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    AnvilPrimaryButton(
+                        text = "Start tunnel",
+                        onClick = {
+                            viewModel.startTunnel(
+                                frpsHost = frpsHost,
+                                frpsPort = frpsPort.toIntOrNull() ?: 0,
+                                remoteUdpPort = remotePort.toIntOrNull() ?: 0,
+                                token = token,
+                                serverId = serverId,
+                            )
+                        },
+                        enabled = NetworkPresentation.canStartTunnel(tunnelStatus),
+                        modifier = Modifier.weight(1f),
+                    )
+                    AnvilSecondaryButton(
+                        text = "Stop",
+                        onClick = { viewModel.stopTunnel(serverId) },
+                        enabled = NetworkPresentation.canStopTunnel(tunnelStatus),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
 
-            GlassCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Friend access", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    when (authState) {
-                        is AuthState.SignedIn -> {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Column(Modifier.weight(1f)) {
-                                    Text("Remote access")
-                                    Text("Every action is checked by UUID, role and RLS.", color = MineHostTextSecondary)
-                                }
-                                Switch(
-                                    checked = remoteAccessEnabled,
-                                    onCheckedChange = {
-                                        remoteAccessEnabled = it
-                                        viewModel.setRemoteAccessEnabled(serverId, it)
-                                    },
+            Spacer(Modifier.height(12.dp))
+
+            // Friend access card
+            AnvilCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                contentPadding = PaddingValues(16.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AnvilIconContainer(
+                        iconRes = R.drawable.anvil_ic_shield,
+                        size = 40.dp,
+                        corner = 10.dp,
+                        iconSize = 20.dp,
+                        containerColor = colors.highlightTint,
+                        tint = colors.highlight,
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        text = NetworkPresentation.FRIEND_TITLE,
+                        style = AnvilTextStyles.CardTitle.copy(fontSize = 16.sp, lineHeight = 21.sp),
+                        color = colors.primaryText,
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                when (authState) {
+                    is AuthState.SignedIn -> {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = "Remote access",
+                                    style = AnvilTextStyles.CardTitle,
+                                    color = colors.primaryText,
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = "Every action is checked by UUID, role and RLS.",
+                                    style = AnvilTextStyles.BodySmall,
+                                    color = colors.secondaryText,
                                 )
                             }
-                            OutlinedTextField(inviteEmail, { inviteEmail = it }, label = { Text("Friend Google email") }, modifier = Modifier.fillMaxWidth())
-                            Column {
-                                MineHostButton(
-                                    text = "Role: ${inviteRole.name}",
-                                    onClick = { roleMenu = true },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    outlined = true,
+                            Spacer(Modifier.width(8.dp))
+                            AnvilSwitch(
+                                checked = remoteAccessEnabled,
+                                onCheckedChange = {
+                                    remoteAccessEnabled = it
+                                    viewModel.setRemoteAccessEnabled(serverId, it)
+                                },
+                            )
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        AnvilTextInput(
+                            value = inviteEmail,
+                            onValueChange = { inviteEmail = it },
+                            label = "Friend Google email",
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            text = "Role",
+                            style = AnvilTextStyles.BodySmall.copy(fontSize = 11.sp, lineHeight = 14.sp),
+                            color = colors.secondaryText,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            NetworkPresentation.INVITABLE_ROLES.forEach { role ->
+                                AnvilChip(
+                                    text = NetworkPresentation.roleLabel(role),
+                                    selected = inviteRole == role,
+                                    onClick = { inviteRole = role },
                                 )
-                                DropdownMenu(expanded = roleMenu, onDismissRequest = { roleMenu = false }) {
-                                    listOf(ServerRole.ADMIN, ServerRole.OPERATOR, ServerRole.VIEWER).forEach { role ->
-                                        DropdownMenuItem(text = { Text(role.name) }, onClick = { inviteRole = role; roleMenu = false })
-                                    }
-                                }
                             }
-                            MineHostButton(
-                                text = "Invite friend",
-                                icon = Icons.Outlined.GroupAdd,
-                                onClick = { viewModel.inviteFriend(serverId, inviteEmail, inviteRole) },
-                                enabled = remoteAccessEnabled && inviteEmail.isNotBlank(),
-                                modifier = Modifier.fillMaxWidth(),
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        AnvilPrimaryButton(
+                            text = "Invite friend",
+                            onClick = { viewModel.inviteFriend(serverId, inviteEmail, inviteRole) },
+                            enabled = NetworkPresentation.inviteEnabled(remoteAccessEnabled, inviteEmail),
+                            leadingIconRes = R.drawable.anvil_ic_add,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        AnvilSecondaryButton(
+                            text = "Refresh members",
+                            onClick = { viewModel.refreshFriendAccess(serverId) },
+                            leadingIconRes = R.drawable.anvil_ic_refresh,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        Text(
+                            text = "Members (${members.size})",
+                            style = AnvilTextStyles.SectionLabel.copy(fontSize = 12.sp),
+                            color = colors.secondaryText,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        if (members.isEmpty()) {
+                            Text(
+                                text = NetworkPresentation.EMPTY_MEMBERS,
+                                style = AnvilTextStyles.BodySmall,
+                                color = colors.secondaryText,
                             )
-                            MineHostButton(
-                                text = "Refresh members",
-                                icon = Icons.Outlined.Refresh,
-                                onClick = { viewModel.refreshFriendAccess(serverId) },
-                                modifier = Modifier.fillMaxWidth(),
-                                outlined = true,
-                            )
-                            Text("Members (${members.size})", fontWeight = FontWeight.Bold)
+                        } else {
                             members.forEach { member ->
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("${member.userId.take(8)} • ${member.role.name}", modifier = Modifier.weight(1f))
-                                    if (member.role != ServerRole.OWNER) {
-                                        MineHostButton(
-                                            text = "Remove",
-                                            onClick = { viewModel.removeFriendAccess(serverId, member.userId) },
-                                            outlined = true,
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(32.dp)
+                                            .clip(RoundedCornerShape(50))
+                                            .background(colors.cardTinted),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.anvil_ic_person),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                            tint = colors.secondaryText,
                                         )
                                     }
-                                }
-                            }
-                            Text("Invitations (${invitations.size})", fontWeight = FontWeight.Bold)
-                            invitations.forEach { invitation ->
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("${invitation.invitedEmail} • ${invitation.role.name} • ${invitation.status}", modifier = Modifier.weight(1f))
-                                    if (invitation.status == "pending") {
-                                        MineHostButton(
-                                            text = "Revoke",
-                                            onClick = { viewModel.revokeInvitation(serverId, invitation.id) },
-                                            outlined = true,
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(
+                                        text = NetworkPresentation.memberLabel(member.userId, member.role),
+                                        style = AnvilTextStyles.Body,
+                                        color = colors.primaryText,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    if (member.role != ServerRole.OWNER) {
+                                        AnvilChip(
+                                            text = "Remove",
+                                            onClick = { viewModel.removeFriendAccess(serverId, member.userId) },
+                                            containerColor = colors.card,
+                                            borderColor = colors.border,
+                                            textColor = colors.danger,
                                         )
                                     }
                                 }
                             }
                         }
-                        is AuthState.NotConfigured -> Text("Supabase/Google login is not configured. Friend access remains disabled.", color = MineHostTextSecondary)
-                        else -> Text("Sign in from Account before enabling friend access.", color = MineHostTextSecondary)
+                        Spacer(Modifier.height(16.dp))
+                        Text(
+                            text = "Invitations (${invitations.size})",
+                            style = AnvilTextStyles.SectionLabel.copy(fontSize = 12.sp),
+                            color = colors.secondaryText,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        if (invitations.isEmpty()) {
+                            Text(
+                                text = NetworkPresentation.EMPTY_INVITATIONS,
+                                style = AnvilTextStyles.BodySmall,
+                                color = colors.secondaryText,
+                            )
+                        } else {
+                            invitations.forEach { invitation ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = NetworkPresentation.invitationLabel(
+                                            invitation.invitedEmail,
+                                            invitation.role,
+                                            invitation.status,
+                                        ),
+                                        style = AnvilTextStyles.Body,
+                                        color = colors.primaryText,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    if (invitation.status == "pending") {
+                                        AnvilChip(
+                                            text = "Revoke",
+                                            onClick = { viewModel.revokeInvitation(serverId, invitation.id) },
+                                            containerColor = colors.card,
+                                            borderColor = colors.border,
+                                            textColor = colors.danger,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    is AuthState.NotConfigured -> {
+                        Row(verticalAlignment = Alignment.Top) {
+                            Icon(
+                                painter = painterResource(R.drawable.anvil_ic_info),
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp).padding(top = 2.dp),
+                                tint = colors.secondaryText,
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = NetworkPresentation.NOT_CONFIGURED,
+                                style = AnvilTextStyles.Body,
+                                color = colors.secondaryText,
+                                textAlign = TextAlign.Start,
+                            )
+                        }
+                    }
+                    else -> {
+                        Row(verticalAlignment = Alignment.Top) {
+                            Icon(
+                                painter = painterResource(R.drawable.anvil_ic_info),
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp).padding(top = 2.dp),
+                                tint = colors.secondaryText,
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = NetworkPresentation.SIGN_IN_REQUIRED,
+                                style = AnvilTextStyles.Body,
+                                color = colors.secondaryText,
+                            )
+                        }
                     }
                 }
             }
-            Spacer(Modifier.height(24.dp))
         }
     }
 }

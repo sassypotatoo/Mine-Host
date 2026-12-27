@@ -272,6 +272,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val metrics: StateFlow<RuntimeMetrics> = _metrics.asStateFlow()
     private val _metricsByServer = MutableStateFlow<Map<String, RuntimeMetrics>>(emptyMap())
     val metricsByServer: StateFlow<Map<String, RuntimeMetrics>> = _metricsByServer.asStateFlow()
+    private val _metricsHistoryByServer = MutableStateFlow<Map<String, List<MetricSample>>>(emptyMap())
+    val metricsHistoryByServer: StateFlow<Map<String, List<MetricSample>>> = _metricsHistoryByServer.asStateFlow()
 
     private val _dashboardUiState = MutableStateFlow(
         DashboardUiState(
@@ -4232,6 +4234,9 @@ private fun startRuntimeReconciliationLoop() {
                 playerRefreshTick++
                 val now = System.currentTimeMillis()
                 val snapshots = LinkedHashMap<String, RuntimeMetrics>()
+                val historySamples = LinkedHashMap<String, List<MetricSample>>()
+                val historyCutoff = now - METRICS_HISTORY_WINDOW_MILLIS
+                val existingHistory = _metricsHistoryByServer.value
                 profiles.value.forEach { profile ->
                     val serverId = profile.id
                     val status = serverManager.getStatus(serverId)
@@ -4249,7 +4254,7 @@ private fun startRuntimeReconciliationLoop() {
                     } else {
                         clearPlayerRoster(serverId)
                     }
-                    snapshots[serverId] = old.copy(
+                    val updated = old.copy(
                         cpuPercent = if (processAlive) cpu?.toDouble() else null,
                         ramBytes = if (processAlive) ram else null,
                         serverDataBytes = service.directorySize(root),
@@ -4259,6 +4264,17 @@ private fun startRuntimeReconciliationLoop() {
                         processId = pid,
                         isPlayerTrackingAvailable = isOnline && serverManager.isPlayerTrackingAvailable(serverId),
                     )
+                    snapshots[serverId] = updated
+                    val sample = MetricSample(
+                        timestampMillis = now,
+                        cpuPercent = updated.cpuPercent,
+                        ramBytes = updated.ramBytes,
+                        tps = if (isOnline) updated.tps else null,
+                        playersOnline = if (isOnline) updated.playersOnline else null,
+                    )
+                    historySamples[serverId] = existingHistory[serverId].orEmpty()
+                        .filter { it.timestampMillis >= historyCutoff }
+                        .takeLast(METRICS_HISTORY_MAX_SAMPLES - 1) + sample
                 }
                 metricsReaders.keys.filter { id -> profiles.value.none { it.id == id } }.forEach(metricsReaders::remove)
                 playerRosterLocks.keys.filter { id -> profiles.value.none { it.id == id } }.forEach(playerRosterLocks::remove)
@@ -4268,6 +4284,7 @@ private fun startRuntimeReconciliationLoop() {
                 withContext(Dispatchers.Main) {
                     _deviceHealth.value = selectedDeviceHealth
                     _metricsByServer.value = snapshots
+                    _metricsHistoryByServer.value = historySamples
                     val selected = _selectedServerId.value
                     _metrics.value = selected?.let(snapshots::get) ?: RuntimeMetrics()
                     _players.value = selected?.let { _playersByServer.value[it] }.orEmpty()
@@ -4478,5 +4495,7 @@ private fun startRuntimeReconciliationLoop() {
 
     private companion object {
         const val JOIN_NOTIFICATION_BATCH_DELAY_MS = 4_000L
+        const val METRICS_HISTORY_WINDOW_MILLIS = 2L * 60L * 60L * 1000L
+        const val METRICS_HISTORY_MAX_SAMPLES = 4800
     }
 }
