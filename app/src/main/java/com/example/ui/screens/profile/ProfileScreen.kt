@@ -65,6 +65,8 @@ fun ProfileScreen(
     onNavigateToSignUp: () -> Unit = {},
     onNavigateToLinkAccount: () -> Unit = {},
     onNavigateToSubscription: () -> Unit = {},
+    onNavigateToChangeSubdomain: () -> Unit = {},
+    onNavigateToClaimAddress: () -> Unit = {},
 ) {
     val colors = AnvilThemeTokens.colors
     val context = LocalContext.current
@@ -229,6 +231,20 @@ fun ProfileScreen(
                     title = "Upgrade to Premium",
                     subtitle = "Subscription plans and referral code (backend pending)",
                     onClick = onNavigateToSubscription,
+                )
+                CardDivider()
+                ProfileRow(
+                    iconRes = R.drawable.anvil_ic_globe,
+                    title = context.getString(R.string.profile_custom_subdomain),
+                    subtitle = context.getString(R.string.profile_subdomain_address) + " (backend pending)",
+                    onClick = onNavigateToChangeSubdomain,
+                )
+                CardDivider()
+                ProfileRow(
+                    iconRes = R.drawable.anvil_ic_location_pin,
+                    title = context.getString(R.string.claim_address_title),
+                    subtitle = "Permanent custom server IP (backend pending)",
+                    onClick = onNavigateToClaimAddress,
                 )
                 CardDivider()
                 ProfileRow(

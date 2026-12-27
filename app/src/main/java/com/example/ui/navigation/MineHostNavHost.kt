@@ -150,6 +150,12 @@ fun MineHostNavHost(appState: MineHostAppState, viewModel: MainViewModel, modifi
                     },
                     onNavigateToSubscription = {
                         appState.navController.navigate(MineHostDestination.Subscription.route)
+                    },
+                    onNavigateToChangeSubdomain = {
+                        appState.navController.navigate(MineHostDestination.ChangeSubdomain.route)
+                    },
+                    onNavigateToClaimAddress = {
+                        appState.navController.navigate(MineHostDestination.ClaimAddress.route)
                     }
                 )
             }
@@ -272,6 +278,21 @@ fun MineHostNavHost(appState: MineHostAppState, viewModel: MainViewModel, modifi
                 SubscriptionScreen(
                     viewModel = viewModel,
                     onBack = { appState.navController.popBackStack() },
+                )
+            }
+            composable(MineHostDestination.ChangeSubdomain.route) {
+                ChangeSubdomainScreen(
+                    viewModel = viewModel,
+                    onBack = { appState.navController.popBackStack() },
+                )
+            }
+            composable(MineHostDestination.ClaimAddress.route) {
+                ClaimAddressScreen(
+                    viewModel = viewModel,
+                    onBack = { appState.navController.popBackStack() },
+                    onCreateServer = {
+                        appState.navController.navigate(MineHostDestination.SetupType.route)
+                    },
                 )
             }
             composable(MineHostDestination.Notifications.route) { NotificationsScreen(viewModel) { appState.navController.popBackStack() } }

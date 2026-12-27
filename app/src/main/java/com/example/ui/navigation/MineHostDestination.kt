@@ -61,6 +61,8 @@ sealed class MineHostDestination(val route: String) {
 
     data object Benchmark : MineHostDestination("benchmark")
     data object Subscription : MineHostDestination("subscription")
+    data object ChangeSubdomain : MineHostDestination("change_subdomain")
+    data object ClaimAddress : MineHostDestination("claim_address")
 
     // Network Discovery (Phase 3 port from Anvil MC)
     data object NetworkDiscovery : MineHostDestination("network_discovery")
