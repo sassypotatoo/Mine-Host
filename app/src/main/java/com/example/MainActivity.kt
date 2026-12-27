@@ -13,8 +13,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import com.example.deeplink.DeepLinkRoute
 import com.example.deeplink.deepLinkConfig
 import com.example.deeplink.toDeepLinkRoute
@@ -22,6 +24,7 @@ import com.example.referral.ReferralCode
 import com.example.ui.navigation.MineHostDestination
 import com.example.ui.navigation.MineHostNavHost
 import com.example.ui.navigation.rememberMineHostAppState
+import com.example.ui.onboarding.OnboardingScreen
 import com.example.ui.theme.MyApplicationTheme
 import com.example.widget.ServerWidgetProvider
 import com.example.referral.ReferralStore
@@ -56,39 +59,64 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val appSettings by viewModel.appSettings.collectAsState()
+            val authState by viewModel.authState.collectAsState()
+            val context = LocalContext.current
             MyApplicationTheme(darkTheme = appSettings.darkMode) {
-                val appState = rememberMineHostAppState()
-                val entry by pendingEntry
-                LaunchedEffect(entry) {
-                    val target = entry ?: return@LaunchedEffect
-                    when (target) {
-                        is PendingEntry.Server -> {
-                            viewModel.selectServer(target.serverId)
-                            if (target.openBackups) {
-                                appState.navController.navigate(
-                                    MineHostDestination.ServerBackupManager.createRoute(target.serverId)
-                                )
-                            } else {
-                                appState.navController.navigate(
-                                    MineHostDestination.ServerOverview.createRoute(target.serverId)
-                                )
+                var onboardingCompleted by remember {
+                    mutableStateOf(mineHostApplication.onboardingStore.isCompleted())
+                }
+                if (!onboardingCompleted) {
+                    OnboardingScreen(
+                        authState = authState,
+                        onGoogleSignIn = {
+                            viewModel.createGoogleLoginIntent().fold(
+                                onSuccess = { context.startActivity(it) },
+                                onFailure = {
+                                    viewModel.showMessage(
+                                        it.message ?: "Unable to start Google sign-in"
+                                    )
+                                },
+                            )
+                        },
+                        onComplete = {
+                            mineHostApplication.onboardingStore.markCompleted()
+                            onboardingCompleted = true
+                        },
+                    )
+                } else {
+                    val appState = rememberMineHostAppState()
+                    val entry by pendingEntry
+                    LaunchedEffect(entry) {
+                        val target = entry ?: return@LaunchedEffect
+                        when (target) {
+                            is PendingEntry.Server -> {
+                                viewModel.selectServer(target.serverId)
+                                if (target.openBackups) {
+                                    appState.navController.navigate(
+                                        MineHostDestination.ServerBackupManager.createRoute(target.serverId)
+                                    )
+                                } else {
+                                    appState.navController.navigate(
+                                        MineHostDestination.ServerOverview.createRoute(target.serverId)
+                                    )
+                                }
+                            }
+                            is PendingEntry.Referral -> {
+                                mineHostApplication.referralStore.capture(target.code)
+                                appState.navController.navigate(MineHostDestination.Account.route)
                             }
                         }
-                        is PendingEntry.Referral -> {
-                            mineHostApplication.referralStore.capture(target.code)
-                            appState.navController.navigate(MineHostDestination.Account.route)
-                        }
+                        pendingEntry.value = null
                     }
-                    pendingEntry.value = null
-                }
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background,
-                ) {
-                    MineHostNavHost(
-                        appState = appState,
-                        viewModel = viewModel,
-                    )
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background,
+                    ) {
+                        MineHostNavHost(
+                            appState = appState,
+                            viewModel = viewModel,
+                        )
+                    }
                 }
             }
         }

@@ -20,6 +20,7 @@ import com.example.referral.ReferralStore
 import com.example.marketplace.MarketplaceCatalogRepository
 import com.example.marketplace.MarketplaceInstaller
 import com.example.tutorial.TutorialStore
+import com.example.onboarding.OnboardingStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -96,6 +97,9 @@ class MineHostApplication : Application(), Configuration.Provider {
 
     /** Guided-tour state: whether it has been shown, and replay requests. */
     val tutorialStore: TutorialStore by lazy { TutorialStore(this) }
+
+    /** First-run onboarding completion flag (recovered preference names). */
+    val onboardingStore: OnboardingStore by lazy { OnboardingStore(this) }
 
     val aiAssistantService: AiAssistantService by lazy {
         AiAssistantService(aiCredentialStore, authManager)

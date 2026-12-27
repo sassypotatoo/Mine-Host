@@ -108,6 +108,7 @@ fun AnvilPrimaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     leadingIconRes: Int? = null,
+    trailingIconRes: Int? = null,
 ) {
     val colors = AnvilThemeTokens.colors
     Button(
@@ -133,6 +134,15 @@ fun AnvilPrimaryButton(
             Spacer(Modifier.width(10.dp))
         }
         Text(text = text, style = AnvilTextStyles.Button, textAlign = TextAlign.Center)
+        if (trailingIconRes != null) {
+            Spacer(Modifier.width(10.dp))
+            Icon(
+                painter = painterResource(trailingIconRes),
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+                tint = colors.background,
+            )
+        }
     }
 }
 
