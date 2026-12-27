@@ -149,9 +149,10 @@ class PhoneTransferPresentationTest {
     @Test
     fun progressAndStatLabelsUseRecoveredPlaceholders() {
         assertEquals("Getting ready…", PhoneTransferPresentation.progressText(0L, 0L) { "x" })
+        val labels = mapOf(1_000_000L to "1.0 MB", 2_500_000L to "2.5 MB")
         assertEquals(
             "1.0 MB of 2.5 MB",
-            PhoneTransferPresentation.progressText(1_000_000L, 2_500_000L) { "1.0 MB" },
+            PhoneTransferPresentation.progressText(1_000_000L, 2_500_000L) { bytes -> labels.getValue(bytes) },
         )
         assertEquals("–", PhoneTransferPresentation.percentText(null))
         assertEquals("42%", PhoneTransferPresentation.percentText(42))
