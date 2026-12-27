@@ -70,7 +70,11 @@ fun ServerDetailScreen(
             when (selectedTab) {
                 ServerTab.Overview -> ServerOverviewScreen(viewModel, serverId, onOpenLegacyControls)
                 ServerTab.Console -> ServerConsoleScreen(viewModel, serverId)
-                ServerTab.Players -> ServerPlayersScreen(viewModel, serverId)
+                ServerTab.Players -> ServerPlayersScreen(
+                    viewModel = viewModel,
+                    serverId = serverId,
+                    onClose = { selectedTab = ServerTab.Overview },
+                )
                 ServerTab.Settings -> ServerSettingsScreen(viewModel, serverId)
                 ServerTab.More -> ServerMoreScreen(
                     viewModel, serverId, onNavigateToActivity, onNavigateToAiAssistant,

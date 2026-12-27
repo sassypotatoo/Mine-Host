@@ -41,8 +41,11 @@ import com.example.server.setup.ServerSetupController
 import com.example.server.template.ServerTemplate
 import com.example.server.template.TemplateRegistry
 import com.example.server.players.EnginePlayerListParser
+import com.example.server.players.PlayerManagerState
+import com.example.server.players.PlayerWorldStats
 import com.example.server.players.ServerAccessListRepository
 import com.example.server.players.ServerAccessListState
+import com.example.server.players.ServerPlayerRepository
 import com.example.server.whitelist.WhitelistFileStore
 import com.example.server.version.EngineCompatibilityValidator
 import com.example.server.version.EngineVersionTransactionManager
@@ -124,6 +127,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val metricsReaders = ConcurrentHashMap<String, ProcessMetricsReader>()
     private val playerRosterLocks = ConcurrentHashMap<String, Any>()
     private val playerAccessListRefreshGeneration = ConcurrentHashMap<String, AtomicInteger>()
+    private val playerManagerRefreshGeneration = ConcurrentHashMap<String, AtomicInteger>()
     private val notificationManager = MineHostNotificationManager(appContext)
     private val mineHostApplication = application as MineHostApplication
     private val catalogRepository = mineHostApplication.catalogRepository
@@ -267,6 +271,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _playerAccessListsByServer = MutableStateFlow<Map<String, ServerAccessListState>>(emptyMap())
     val playerAccessListsByServer: StateFlow<Map<String, ServerAccessListState>> =
         _playerAccessListsByServer.asStateFlow()
+    private val _playerManagers = MutableStateFlow<Map<String, PlayerManagerState>>(emptyMap())
+    val playerManagers: StateFlow<Map<String, PlayerManagerState>> = _playerManagers.asStateFlow()
 
     private val _metrics = MutableStateFlow(RuntimeMetrics())
     val metrics: StateFlow<RuntimeMetrics> = _metrics.asStateFlow()
@@ -3226,6 +3232,95 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun refreshPlayerAccessListsAfterCommand(serverId: String) {
         refreshPlayerAccessLists(serverId, pollCount = 5)
+    }
+
+    fun refreshPlayerManager(serverId: String, pollCount: Int = 0) {
+        val generation = playerManagerRefreshGeneration
+            .getOrPut(serverId) { AtomicInteger(0) }
+            .incrementAndGet()
+        val current = _playerManagers.value[serverId] ?: PlayerManagerState()
+        _playerManagers.update { it + (serverId to current.copy(loading = true, error = null)) }
+        val edition = profiles.value.firstOrNull { it.id == serverId }?.edition ?: ServerEdition.BEDROCK
+        viewModelScope.launch(Dispatchers.IO) {
+            val serverDir = serverManager.getServerDir(serverId)
+            val initialResult = runCatching { ServerPlayerRepository.readDirectory(serverDir, edition) }
+            if (playerManagerRefreshGeneration[serverId]?.get() != generation) return@launch
+            val initial = initialResult.getOrNull()
+            if (initial == null) {
+                val error = initialResult.exceptionOrNull()?.message ?: "Unable to read server player data"
+                withContext(Dispatchers.Main) {
+                    _playerManagers.update {
+                        it + (serverId to current.copy(loading = false, error = error))
+                    }
+                }
+                return@launch
+            }
+            var latest = initial
+            if (pollCount > 0) {
+                var previous = initial
+                for (attempt in 0 until pollCount) {
+                    delay(1000)
+                    if (playerManagerRefreshGeneration[serverId]?.get() != generation) return@launch
+                    val next = runCatching { ServerPlayerRepository.readDirectory(serverDir, edition) }
+                        .getOrNull() ?: continue
+                    latest = next
+                    if (next != previous) break
+                    previous = next
+                }
+            }
+            if (playerManagerRefreshGeneration[serverId]?.get() != generation) return@launch
+            withContext(Dispatchers.Main) {
+                _playerManagers.update {
+                    it + (serverId to PlayerManagerState(
+                        directory = latest,
+                        loading = false,
+                        loaded = true,
+                        error = null,
+                    ))
+                }
+            }
+        }
+    }
+
+    fun executePlayerCommand(serverId: String, command: String?): Boolean {
+        val cleanCommand = command?.takeIf {
+            it.isNotBlank() && !it.contains('\n') && !it.contains('\r') && !it.contains('\u0000')
+        }
+        if (cleanCommand == null) {
+            showMessage("Unable to send player command")
+            return false
+        }
+        if (serverManager.getStatus(serverId) != ServerStatus.ONLINE) {
+            showMessage("Start this exact server before sending commands")
+            return false
+        }
+        if (!serverManager.sendCommandResult(serverId, cleanCommand)) {
+            showMessage("Unable to send command to the server")
+            return false
+        }
+        addActivity("Console command sent", "/$cleanCommand", ActivityType.INFO, serverId)
+        refreshPlayerAccessListsAfterCommand(serverId)
+        refreshPlayerManager(serverId, pollCount = 5)
+        return true
+    }
+
+    suspend fun loadPlayerWorldStats(
+        serverId: String,
+        playerName: String,
+        uuid: String?,
+    ): PlayerWorldStats? {
+        val profile = profiles.value.firstOrNull { it.id == serverId } ?: return null
+        if (serverManager.getStatus(serverId) != ServerStatus.ONLINE) return null
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                ServerPlayerRepository.readWorldStats(
+                    serverManager.getServerDir(serverId),
+                    profile.edition,
+                    playerName,
+                    uuid,
+                )
+            }.getOrNull()
+        }
     }
 
     fun askAssistant(prompt: String, serverId: String? = _selectedServerId.value) {
