@@ -57,9 +57,12 @@ class MotdBuilderLogicTest {
 
     @Test
     fun serializeRoundTripsAndResetsOnNewline() {
-        val raw = "§a§lGreen\nPlain"
-        val chars = MotdBuilderLogic.parse(raw)
-        assertEquals("§a§lGreen\nPlain", MotdBuilderLogic.serialize(chars))
+        // F1.m resets its current style after emitting a newline, so following styled chars re-emit codes.
+        val chars = MotdBuilderLogic.parse("§a§lGreen\nPlain")
+        assertEquals("§a§lGreen\n§a§lPlain", MotdBuilderLogic.serialize(chars))
+        // A reset before the newline makes the following text default, so no codes are re-emitted.
+        val reset = MotdBuilderLogic.parse("§a§lGreen§r\nPlain")
+        assertEquals("§a§lGreen\nPlain", MotdBuilderLogic.serialize(reset))
     }
 
     @Test
@@ -68,7 +71,7 @@ class MotdBuilderLogicTest {
             MotdChar('A', MotdStyle(color = 'a', bold = true)),
             MotdChar('B', MotdStyle(color = 'a', bold = true, italic = true)),
         )
-        assertEquals("§a§lAB", MotdBuilderLogic.serialize(chars))
+        assertEquals("§a§lA§oB", MotdBuilderLogic.serialize(chars))
         val chars2 = listOf(
             MotdChar('A', MotdStyle(color = 'a', bold = true)),
             MotdChar('B', MotdStyle(color = 'a', italic = true)),
