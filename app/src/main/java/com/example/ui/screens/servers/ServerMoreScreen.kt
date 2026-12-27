@@ -10,6 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.MainViewModel
+import com.example.ui.components.AnvilHoldDeleteDialog
 import com.example.ui.components.ToolCard
 import com.example.ui.components.SectionTitle
 import com.example.ui.navigation.MineHostDestination
@@ -37,7 +38,27 @@ fun ServerMoreScreen(
 ) {
     val preparePlan by viewModel.preparePlan.collectAsState()
     val operationInProgress by viewModel.operationInProgress.collectAsState()
+    val profiles by viewModel.profiles.collectAsState()
+    val serverName = profiles.firstOrNull { it.id == serverId }?.name
+    var showDeleteConfirm by remember { mutableStateOf(false) }
     val visiblePlan = preparePlan?.takeIf { it.serverUuid == serverId }
+
+    if (showDeleteConfirm) {
+        AnvilHoldDeleteDialog(
+            title = "Delete Server?",
+            description = if (serverName != null) {
+                "This will permanently delete \"${serverName}\" and all of its files."
+            } else {
+                "This will permanently delete this server and all of its files."
+            },
+            confirmLabel = "Delete server",
+            onConfirm = {
+                showDeleteConfirm = false
+                onDeleteServer()
+            },
+            onDismiss = { showDeleteConfirm = false },
+        )
+    }
 
     if (visiblePlan != null) {
         AlertDialog(
@@ -77,7 +98,7 @@ fun ServerMoreScreen(
     ) {
         SectionTitle("Management")
         ToolCard("Edit Profile", "Change server name, engine, and resources", Icons.Outlined.Edit, MineHostBlue, BlueSoft, onNavigateToEdit)
-        ToolCard("Delete Server", "Permanently remove this isolated profile", Icons.Outlined.Delete, MineHostRed, RedSoft, onDeleteServer)
+        ToolCard("Delete Server", "Permanently remove this isolated profile", Icons.Outlined.Delete, MineHostRed, RedSoft, { showDeleteConfirm = true })
 
         SectionTitle("Server Tools")
         ToolCard(
