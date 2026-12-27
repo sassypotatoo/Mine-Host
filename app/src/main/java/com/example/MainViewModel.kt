@@ -3255,9 +3255,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 return@launch
             }
-            var latest = initial
+            val firstData = initial ?: return@launch
+            var latest = firstData
             if (pollCount > 0) {
-                var previous = initial
+                var previous = firstData
                 for (attempt in 0 until pollCount) {
                     delay(1000)
                     if (playerManagerRefreshGeneration[serverId]?.get() != generation) return@launch
