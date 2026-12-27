@@ -243,6 +243,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _backups = MutableStateFlow<List<BackupEntry>>(emptyList())
     val backups: StateFlow<List<BackupEntry>> = _backups.asStateFlow()
+    private val _backupsLoading = MutableStateFlow(false)
+    val backupsLoading: StateFlow<Boolean> = _backupsLoading.asStateFlow()
 
     private val _worlds = MutableStateFlow<List<WorldEntry>>(emptyList())
     val worlds: StateFlow<List<WorldEntry>> = _worlds.asStateFlow()
@@ -2468,10 +2470,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refreshBackups(serverId: String? = _selectedServerId.value) {
         val id = serverId ?: return
+        _backupsLoading.value = true
         viewModelScope.launch(Dispatchers.IO) {
             val value = dataServiceFor(id).listBackups()
             withContext(Dispatchers.Main) {
-                if (_selectedServerId.value == id) _backups.value = value
+                if (_selectedServerId.value == id) {
+                    _backups.value = value
+                    _backupsLoading.value = false
+                }
             }
         }
     }
@@ -2522,6 +2528,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val id = serverId ?: return
         val service = dataServiceFor(id)
         runOperation({ service.deleteBackup(backup.fileName) }) { refreshBackups(id) }
+    }
+
+    fun renameBackup(backup: BackupEntry, newName: String, serverId: String? = _selectedServerId.value) {
+        val id = serverId ?: return
+        val service = dataServiceFor(id)
+        runOperation({ service.renameBackup(backup.fileName, newName) }) { refreshBackups(id) }
     }
 
     fun refreshWorlds(serverId: String? = _selectedServerId.value) {

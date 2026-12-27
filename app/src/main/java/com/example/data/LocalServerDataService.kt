@@ -1095,8 +1095,9 @@ class LocalServerDataService(
         return dir.listFiles()?.filter { it.isFile && it.extension.equals("zip", true) }
             ?.sortedByDescending { it.lastModified() }
             ?.map { file ->
-                val displayName = BackupMetadataSupport.readSidecar(file)?.driveName ?: file.name
-                BackupEntry(file.name, file.length(), file.lastModified(), file.absolutePath, displayName)
+                val sidecar = BackupMetadataSupport.readSidecar(file)
+                val displayName = sidecar?.driveName ?: file.name
+                BackupEntry(file.name, file.length(), file.lastModified(), file.absolutePath, displayName, sidecar?.trigger)
             }
             ?: emptyList()
     }
@@ -1113,6 +1114,9 @@ class LocalServerDataService(
     }
 
     fun deleteBackup(fileName: String): OperationResult = BackupManagerV2(root).delete(fileName)
+
+    fun renameBackup(fileName: String, newName: String): OperationResult =
+        BackupManagerV2(root).rename(fileName, newName)
 
     private fun backupMetadata(): BackupManagerV2.Metadata {
         val profile = profileProvider?.invoke()

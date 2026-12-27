@@ -460,6 +460,63 @@ class BackupManagerV2(
         return OperationResult(removed, if (removed) "Backup deleted" else "Unable to delete backup")
     }
 
+    fun rename(fileName: String, newName: String): OperationResult = withOperationLock(
+        busy = { OperationResult(false, BUSY_MESSAGE) },
+    ) {
+        recoverInterruptedRestoreLocked().takeIf { !it.success }?.let { return@withOperationLock it }
+        val archive = runCatching { File(backupsDir, fileName).canonicalFile }.getOrNull()
+            ?: return@withOperationLock OperationResult(false, "Backup not found")
+        if (!archive.isFile || archive.parentFile != backupsDir.canonicalFile) {
+            return@withOperationLock OperationResult(false, "Backup not found")
+        }
+        var base = BackupMetadataSupport.sanitizeCustomName(newName)?.trim()?.trimEnd('.')?.trim().orEmpty()
+        if (base.endsWith(".zip", ignoreCase = true)) base = base.dropLast(4).trimEnd('.', ' ').trim()
+        if (base.isBlank() || base == "." || base == "..") {
+            return@withOperationLock OperationResult(false, "Enter a backup name")
+        }
+        val newFileName = "$base.zip"
+        if (newFileName == archive.name) return@withOperationLock OperationResult(true, "Backup renamed")
+        val target = runCatching { File(backupsDir, newFileName).canonicalFile }.getOrNull()
+            ?: return@withOperationLock OperationResult(false, "Enter a backup name")
+        if (target.parentFile != backupsDir.canonicalFile) {
+            return@withOperationLock OperationResult(false, "Enter a backup name")
+        }
+        val oldChecksum = File(backupsDir, "${archive.name}.sha256")
+        val newChecksum = File(backupsDir, "$newFileName.sha256")
+        val oldSidecar = BackupMetadataSupport.sidecarFile(archive)
+        val newSidecar = File(backupsDir, "$newFileName${BackupMetadataSupport.SIDECAR_SUFFIX}")
+        if (target.exists() || newChecksum.exists() || newSidecar.exists()) {
+            return@withOperationLock OperationResult(false, "A backup with that name already exists")
+        }
+        val oldChecksumText = if (oldChecksum.isFile) oldChecksum.readText() else null
+        val oldSidecarText = if (oldSidecar.isFile) oldSidecar.readText() else null
+        var archiveMoved = false
+        try {
+            if (!archive.renameTo(target)) error("Unable to rename backup archive")
+            archiveMoved = true
+            if (oldChecksumText != null) {
+                val hash = oldChecksumText.trim().substringBefore(' ')
+                newChecksum.writeText("$hash  $newFileName\n")
+                if (!oldChecksum.delete()) error("Unable to remove old backup checksum")
+            }
+            if (oldSidecarText != null) {
+                val updated = runCatching {
+                    JSONObject(oldSidecarText).put("driveName", newFileName).toString(2)
+                }.getOrElse { oldSidecarText }
+                newSidecar.writeText(updated)
+                if (!oldSidecar.delete()) error("Unable to remove old backup metadata")
+            }
+            OperationResult(true, "Backup renamed")
+        } catch (error: Throwable) {
+            if (oldSidecarText != null) newSidecar.delete()
+            if (oldChecksumText != null) newChecksum.delete()
+            if (archiveMoved) target.renameTo(archive)
+            if (oldChecksumText != null && !oldChecksum.exists()) oldChecksum.writeText(oldChecksumText)
+            if (oldSidecarText != null && !oldSidecar.exists()) oldSidecar.writeText(oldSidecarText)
+            OperationResult(false, error.message ?: "Unable to rename backup")
+        }
+    }
+
     private data class SnapshotFile(
         val relativePath: String,
         val file: File,

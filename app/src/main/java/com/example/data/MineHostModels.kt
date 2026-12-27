@@ -114,7 +114,8 @@ data class BackupEntry(
     val sizeBytes: Long,
     val createdAt: Long,
     val path: String = "",
-    val displayName: String = fileName
+    val displayName: String = fileName,
+    val trigger: com.example.backup.BackupTrigger? = null
 )
 
 data class WorldEntry(
