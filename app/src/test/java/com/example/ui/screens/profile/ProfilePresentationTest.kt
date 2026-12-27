@@ -16,7 +16,9 @@ class ProfilePresentationTest {
         assertEquals(listOf("light", "dark"), available.map { it.id })
         assertEquals(false, available.first { it.id == "light" }.darkMode)
         assertEquals(true, available.first { it.id == "dark" }.darkMode)
-        assertTrue(ProfilePresentation.themeChoices.filterNot { it.available }.all { it.premium })
+        val unavailable = ProfilePresentation.themeChoices.filterNot { it.available }
+        assertTrue(unavailable.any { it.id == "autumn" && !it.premium })
+        assertTrue(unavailable.filter { it.id != "autumn" }.all { it.premium })
     }
 
     @Test
