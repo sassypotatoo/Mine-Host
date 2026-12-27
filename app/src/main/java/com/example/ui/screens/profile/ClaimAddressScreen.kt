@@ -86,7 +86,7 @@ fun ClaimAddressScreen(
 
     var input by rememberSaveable { mutableStateOf("") }
     var selectedRegionId by rememberSaveable { mutableStateOf(DomainPresentation.RegionOption.US.id) }
-    var availability by remember { mutableStateOf(ClaimAvailability.Unknown) }
+    var availability by remember { mutableStateOf<ClaimAvailability>(ClaimAvailability.Unknown) }
     var checking by remember { mutableStateOf(false) }
     var confirming by remember { mutableStateOf(false) }
     var claiming by remember { mutableStateOf(false) }
@@ -332,24 +332,25 @@ fun ClaimAddressScreen(
 
                     val availabilityText: String
                     val availabilityColor: Color
+                    val currentAvailability = availability
                     when {
                         checking -> {
                             availabilityText = stringResource(R.string.claim_address_checking)
                             availabilityColor = colors.secondaryText
                         }
-                        availability is ClaimAvailability.Available -> {
+                        currentAvailability is ClaimAvailability.Available -> {
                             availabilityText = stringResource(
                                 R.string.claim_address_available,
                                 DomainPresentation.normalizeInput(input),
                             )
                             availabilityColor = colors.highlight
                         }
-                        availability is ClaimAvailability.Unavailable -> {
-                            availabilityText = availability.reason
+                        currentAvailability is ClaimAvailability.Unavailable -> {
+                            availabilityText = currentAvailability.reason
                             availabilityColor = colors.danger
                         }
-                        availability is ClaimAvailability.Error -> {
-                            availabilityText = availability.message
+                        currentAvailability is ClaimAvailability.Error -> {
+                            availabilityText = currentAvailability.message
                             availabilityColor = colors.danger
                         }
                         validation is DomainPresentation.SubdomainValidation.Invalid &&

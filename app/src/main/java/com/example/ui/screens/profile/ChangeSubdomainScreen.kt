@@ -285,13 +285,14 @@ fun ChangeSubdomainScreen(
             val statusText: String?
             val statusColor: Color
             val statusIcon: Int?
+            val currentAvailability = availability
             when {
                 checking -> {
                     statusText = null
                     statusColor = colors.secondaryText
                     statusIcon = null
                 }
-                availability is DomainAvailabilityState.Available -> {
+                currentAvailability is DomainAvailabilityState.Available -> {
                     statusText = stringResource(
                         R.string.claim_subdomain_available,
                         DomainPresentation.normalizeInput(input),
@@ -299,13 +300,13 @@ fun ChangeSubdomainScreen(
                     statusColor = colors.highlight
                     statusIcon = R.drawable.anvil_ic_check_circle
                 }
-                availability is DomainAvailabilityState.Unavailable -> {
-                    statusText = availability.reason
+                currentAvailability is DomainAvailabilityState.Unavailable -> {
+                    statusText = currentAvailability.reason
                     statusColor = colors.danger
                     statusIcon = R.drawable.anvil_ic_warning
                 }
-                availability is DomainAvailabilityState.Error -> {
-                    statusText = availability.message
+                currentAvailability is DomainAvailabilityState.Error -> {
+                    statusText = currentAvailability.message
                     statusColor = colors.secondaryText
                     statusIcon = R.drawable.anvil_ic_info
                 }
