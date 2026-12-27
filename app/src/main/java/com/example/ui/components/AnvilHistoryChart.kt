@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.res.ResourcesCompat
 import com.example.R
 import com.example.ui.screens.performance.PerformanceChartPoint
@@ -50,35 +51,38 @@ fun AnvilHistoryChart(
     gapThresholdMillis: Long = 30_000L,
 ) {
     val colors = AnvilThemeTokens.colors
-    val density = LocalDensity.current
+    val localDensity = LocalDensity.current
     val context = LocalContext.current
+    val labelTextSizePx = with(localDensity) { 10.sp.toPx() }
+    val emptyTextSizePx = with(localDensity) { 12.sp.toPx() }
+    val tooltipTextSizePx = with(localDensity) { 12.sp.toPx() }
     val gridPaint = remember(colors.secondaryText) {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 1f * density.density
+            strokeWidth = 1f * localDensity.density
             color = colors.secondaryText.copy(alpha = 0.25f).toArgb()
         }
     }
     val axisPaint = remember(colors.secondaryText) {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 1f * density.density
+            strokeWidth = 1f * localDensity.density
             color = colors.secondaryText.copy(alpha = 0.4f).toArgb()
         }
     }
-    val labelPaint = remember(colors.secondaryText) {
+    val labelPaint = remember(colors.secondaryText, labelTextSizePx) {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = colors.secondaryText.toArgb()
-            textSize = 10f * density.scaledDensity
+            textSize = labelTextSizePx
             typeface = runCatching {
                 ResourcesCompat.getFont(context, R.font.space_grotesk_regular)
             }.getOrNull() ?: Typeface.DEFAULT
         }
     }
-    val emptyPaint = remember(colors.secondaryText) {
+    val emptyPaint = remember(colors.secondaryText, emptyTextSizePx) {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = colors.secondaryText.toArgb()
-            textSize = 12f * density.scaledDensity
+            textSize = emptyTextSizePx
             textAlign = Paint.Align.CENTER
             typeface = runCatching {
                 ResourcesCompat.getFont(context, R.font.space_grotesk_regular)
@@ -88,7 +92,7 @@ fun AnvilHistoryChart(
     val cursorPaint = remember(colors.accent) {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 1f * density.density
+            strokeWidth = 1f * localDensity.density
             color = colors.accent.copy(alpha = 0.4f).toArgb()
         }
     }
@@ -101,14 +105,14 @@ fun AnvilHistoryChart(
     val tooltipBorderPaint = remember(colors.border) {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 1f * density.density
+            strokeWidth = 1f * localDensity.density
             color = colors.border.toArgb()
         }
     }
-    val tooltipTextPaint = remember(colors.contrast) {
+    val tooltipTextPaint = remember(colors.contrast, tooltipTextSizePx) {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = colors.contrast.toArgb()
-            textSize = 12f * density.scaledDensity
+            textSize = tooltipTextSizePx
             typeface = runCatching {
                 ResourcesCompat.getFont(context, R.font.space_grotesk_bold)
             }.getOrNull() ?: Typeface.DEFAULT_BOLD
@@ -118,9 +122,9 @@ fun AnvilHistoryChart(
     var size by remember { mutableStateOf(IntSize.Zero) }
     var selectedIndex by remember(points) { mutableStateOf<Int?>(null) }
     val timeFormat = remember { SimpleDateFormat("HH:mm", Locale.US) }
-    val rightPadPx = with(density) { 26.dp.toPx() }
-    val topPadPx = with(density) { 8.dp.toPx() }
-    val axisRoomPx = labelPaint.textSize + with(density) { 8.dp.toPx() }
+    val rightPadPx = with(localDensity) { 26.dp.toPx() }
+    val topPadPx = with(localDensity) { 8.dp.toPx() }
+    val axisRoomPx = labelPaint.textSize + with(localDensity) { 8.dp.toPx() }
 
     fun selectAtX(x: Float) {
         if (points.isEmpty() || size.width <= 0) return
