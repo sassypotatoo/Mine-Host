@@ -50,10 +50,12 @@ import com.example.server.updates.ReleaseVerificationStatus
 import com.example.server.version.EngineVersion
 import com.example.ui.components.AnvilBannerCard
 import com.example.ui.components.AnvilCard
+import com.example.ui.components.AnvilChangeJarWarningSheet
 import com.example.ui.components.AnvilConfirmDialog
 import com.example.ui.components.AnvilDialog
 import com.example.ui.components.AnvilIconButton
 import com.example.ui.components.AnvilIconContainer
+import com.example.ui.components.AnvilServerJarUpdateSheet
 import com.example.ui.components.AnvilSkeleton
 import com.example.ui.components.AnvilTextInput
 import com.example.ui.components.AnvilTopBar
@@ -94,6 +96,8 @@ fun VersionManagerScreen(
     val versionCatalog = (context.applicationContext as? MineHostApplication)?.catalogRepository
 
     var showDowngradeWarning by remember { mutableStateOf<EngineVersion?>(null) }
+    var pendingChangeJarVersion by remember { mutableStateOf<EngineVersion?>(null) }
+    var pendingUpdateVersion by remember { mutableStateOf<EngineVersion?>(null) }
     var manualVerificationVersion by remember { mutableStateOf<EngineVersion?>(null) }
     var manualChecksum by remember { mutableStateOf("") }
 
@@ -111,9 +115,19 @@ fun VersionManagerScreen(
         manualChecksum = ""
     }
 
-    val beginVersionInstall: (EngineVersion) -> Unit = { version ->
+    val beginVersionInstall: (EngineVersion, Boolean) -> Unit = { version, confirmUpdate ->
         if (!VersionPresentation.requiresManualSha(version.sha256)) {
-            viewModel.setEngineVersion(version, ownerId)
+            if (
+                confirmUpdate &&
+                ownerId != null &&
+                !VersionPresentation.isDowngrade(activeVersion, version)
+            ) {
+                pendingUpdateVersion = version
+            } else {
+                viewModel.setEngineVersion(version, ownerId)
+            }
+        } else if (ownerId != null) {
+            pendingChangeJarVersion = version
         } else {
             manualChecksum = ""
             manualVerificationVersion = version
@@ -126,7 +140,7 @@ fun VersionManagerScreen(
         } else if (VersionPresentation.isDowngrade(activeVersion, version)) {
             showDowngradeWarning = version
         } else {
-            beginVersionInstall(version)
+            beginVersionInstall(version, true)
         }
     }
 
@@ -149,11 +163,34 @@ fun VersionManagerScreen(
             confirmLabel = VersionPresentation.DOWNGRADE_CONFIRM,
             onConfirm = {
                 showDowngradeWarning = null
-                beginVersionInstall(version)
+                beginVersionInstall(version, false)
             },
             onDismiss = { showDowngradeWarning = null },
             iconRes = R.drawable.anvil_ic_warning,
             danger = true,
+        )
+    }
+
+    pendingChangeJarVersion?.let { version ->
+        AnvilChangeJarWarningSheet(
+            onSelectJar = {
+                pendingChangeJarVersion = null
+                manualChecksum = ""
+                manualVerificationVersion = version
+            },
+            onDismissRequest = { pendingChangeJarVersion = null },
+        )
+    }
+
+    pendingUpdateVersion?.let { version ->
+        AnvilServerJarUpdateSheet(
+            versionName = version.versionName,
+            riskBody = JarDialogPresentation.updateRiskBody(version.engineId),
+            onConfirm = {
+                pendingUpdateVersion = null
+                viewModel.setEngineVersion(version, ownerId)
+            },
+            onDismissRequest = { pendingUpdateVersion = null },
         )
     }
 

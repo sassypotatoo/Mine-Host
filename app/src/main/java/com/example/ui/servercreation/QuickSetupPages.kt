@@ -63,6 +63,7 @@ import com.example.server.version.BedrockVersionOption
 import com.example.server.version.EngineInstallability
 import com.example.ui.components.AnvilCard
 import com.example.ui.components.AnvilChip
+import com.example.ui.components.AnvilCustomJarInfoSheet
 import com.example.ui.components.AnvilDialog
 import com.example.ui.components.AnvilSecondaryButton
 import com.example.ui.components.AnvilSkeleton
@@ -836,6 +837,8 @@ internal fun QuickSetupVersionPage(
     val engine = draft.engine
     val isPaper = engine?.id == "java_paper"
     val manualRequired = installability == EngineInstallability.MANUAL_VERIFICATION_REQUIRED
+    var customJarInfoSeen by rememberSaveable { mutableStateOf(false) }
+    var showCustomJarInfo by rememberSaveable { mutableStateOf(false) }
 
     val manualLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
@@ -857,6 +860,26 @@ internal fun QuickSetupVersionPage(
                 }
             }
         }
+    }
+    val launchManualJarPicker = {
+        manualLauncher.launch(
+            arrayOf(
+                "application/java-archive",
+                "application/octet-stream",
+                "application/zip",
+            ),
+        )
+    }
+
+    if (showCustomJarInfo) {
+        AnvilCustomJarInfoSheet(
+            onGotIt = {
+                showCustomJarInfo = false
+                customJarInfoSeen = true
+                launchManualJarPicker()
+            },
+            onDismissRequest = { showCustomJarInfo = false },
+        )
     }
 
     QuickPageScroll(modifier) {
@@ -1011,13 +1034,11 @@ internal fun QuickSetupVersionPage(
                 AnvilSecondaryButton(
                     text = if (draft.manualEngineJarUri == null) "Select exact engine JAR" else "Replace selected JAR",
                     onClick = {
-                        manualLauncher.launch(
-                            arrayOf(
-                                "application/java-archive",
-                                "application/octet-stream",
-                                "application/zip",
-                            ),
-                        )
+                        if (customJarInfoSeen) {
+                            launchManualJarPicker()
+                        } else {
+                            showCustomJarInfo = true
+                        }
                     },
                     modifier = Modifier.fillMaxWidth(),
                 )
