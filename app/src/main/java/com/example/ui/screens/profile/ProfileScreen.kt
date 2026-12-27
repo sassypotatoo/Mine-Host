@@ -27,6 +27,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,10 +44,16 @@ import com.example.BuildConfig
 import com.example.MainViewModel
 import com.example.MineHostApplication
 import com.example.R
+import com.example.backend.BackendRegistry
+import com.example.server.isBlocking
 import com.example.ui.components.AnvilCard
 import com.example.ui.components.AnvilChip
 import com.example.ui.theme.AnvilTextStyles
 import com.example.ui.theme.AnvilThemeTokens
+import com.example.updates.AppUpdateInfo
+import com.example.updates.AppUpdateRequiredScreen
+import com.example.updates.AppUpdateSheet
+import kotlinx.coroutines.launch
 
 /**
  * Recreated Anvil profile screen (fragment_profile.xml) backed by real MineHost state.
@@ -73,8 +80,12 @@ fun ProfileScreen(
     val authState by viewModel.authState.collectAsState()
     val settings by viewModel.appSettings.collectAsState()
     val identity = ProfilePresentation.identity(authState)
+    val serverStatus by viewModel.status.collectAsState()
+    val scope = rememberCoroutineScope()
     var showThemeSheet by remember { mutableStateOf(false) }
     var showLanguageSheet by remember { mutableStateOf(false) }
+    var pendingUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
+    var checkingUpdate by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -296,6 +307,42 @@ fun ProfileScreen(
                 )
                 CardDivider()
                 ProfileRow(
+                    iconRes = R.drawable.anvil_ic_update,
+                    title = context.getString(R.string.profile_check_for_updates),
+                    subtitle = ProfilePresentation.versionLabel(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
+                    onClick = {
+                        if (!checkingUpdate) {
+                            checkingUpdate = true
+                            scope.launch {
+                                val result = BackendRegistry.appUpdates.checkForUpdate()
+                                checkingUpdate = false
+                                result.fold(
+                                    onSuccess = { info ->
+                                        val latest = info.latestVersionName?.trim().orEmpty()
+                                        if (latest.isEmpty() || latest == BuildConfig.VERSION_NAME) {
+                                            viewModel.showMessage(
+                                                context.getString(
+                                                    R.string.profile_latest_version,
+                                                    BuildConfig.VERSION_NAME,
+                                                ),
+                                            )
+                                        } else {
+                                            pendingUpdate = info
+                                        }
+                                    },
+                                    onFailure = { failure ->
+                                        viewModel.showMessage(
+                                            failure.message?.takeIf { it.isNotBlank() }
+                                                ?: context.getString(R.string.profile_update_check_failed),
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                    },
+                )
+                CardDivider()
+                ProfileRow(
                     iconRes = R.drawable.anvil_ic_play_solid,
                     title = "Guided tour",
                     subtitle = "Walk through setting up a server",
@@ -373,6 +420,23 @@ fun ProfileScreen(
             },
             onDismiss = { showLanguageSheet = false },
         )
+    }
+    val update = pendingUpdate
+    if (update != null) {
+        if (update.required) {
+            AppUpdateRequiredScreen(
+                update = update,
+                currentVersionName = BuildConfig.VERSION_NAME,
+                serverRunning = serverStatus.isBlocking(),
+            )
+        } else {
+            AppUpdateSheet(
+                update = update,
+                currentVersionName = BuildConfig.VERSION_NAME,
+                serverRunning = serverStatus.isBlocking(),
+                onDismiss = { pendingUpdate = null },
+            )
+        }
     }
 }
 

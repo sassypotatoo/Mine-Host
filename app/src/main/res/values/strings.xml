@@ -579,4 +579,70 @@ No tiers, no confusing limits."</string>
     <!-- Authored honest feedback labels for backend-unavailable domain actions -->
     <string name="domain_unavailable_suffix_note">Address service unavailable</string>
     <string name="claim_address_copied">Address copied</string>
+
+    <!-- Batch 24: recovered app update / offline ads / anonymous logout / referral dialog strings -->
+    <string name="app_update_banner_blocked_subtitle">"Bedrock players can't join until you update"</string>
+    <string name="app_update_banner_blocked_title">Update for Bedrock players</string>
+    <string name="app_update_banner_held_subtitle">Geyser updates wait for the new Anvil-MC</string>
+    <string name="app_update_banner_held_title">Update to keep Geyser current</string>
+    <string name="app_update_banner_subtitle_new">A new version of Anvil-MC</string>
+    <string name="app_update_banner_title">Update available</string>
+    <string name="app_update_blocked_message">"%1$s needs the new Anvil-MC for Bedrock. Until you update, players on the latest Bedrock can't join. Java players can."</string>
+    <string name="app_update_blocked_title">"Bedrock players can't join"</string>
+    <string name="app_update_downloading">Downloading… %1$d%%</string>
+    <string name="app_update_failed">The update could not be downloaded. Check your connection and try again.</string>
+    <string name="app_update_held_message">A new Geyser for %1$s needs the new Anvil-MC. The server keeps the old one for now, but Bedrock players get locked out once Minecraft updates.</string>
+    <string name="app_update_held_title">"Geyser can't update"</string>
+    <string name="app_update_later">Later</string>
+    <string name="app_update_message">A new Anvil-MC is ready. It keeps your servers working with the latest Minecraft, Geyser and Bedrock.</string>
+    <string name="app_update_now">Update now</string>
+    <string name="app_update_open_browser">Download in browser</string>
+    <string name="app_update_open_play">Open Google Play</string>
+    <string name="app_update_opening_installer">Opening the installer…</string>
+    <string name="app_update_required_hero">Update </string>
+    <string name="app_update_required_message">This version of Anvil-MC no longer works with the latest Minecraft and Geyser. Update to keep your servers running.</string>
+    <string name="app_update_required_server_running">Your server is running. Updating stops it first, so let your players know.</string>
+    <string name="app_update_stopping_server">Stopping your server…</string>
+    <string name="app_update_title">Update available</string>
+    <string name="app_update_try_again">Try again</string>
+    <string name="app_update_version_change">v%1$s → v%2$s</string>
+    <string name="offline_dialog_image_description">Icon</string>
+    <string name="offline_dialog_text">"Thanks for your interest.
+We will share more once you're back online."</string>
+    <string name="profile_address_copy">Copy address</string>
+    <string name="profile_check_for_updates">Check for updates</string>
+    <string name="profile_latest_version">"You're on the latest version (v%s)"</string>
+    <string name="profile_lose_preferences_desc">"Signing out without linking an account means your preferences and settings won't be saved."</string>
+    <string name="profile_lose_preferences_title">Lose your preferences?</string>
+    <string name="profile_lose_subscription_desc">Signing out without linking an account will permanently lose access to your subscription and all guest account data.</string>
+    <string name="profile_lose_subscription_title">Lose your subscription?</string>
+    <string name="profile_manage_subscription">Manage subscription</string>
+    <string name="profile_update_check_failed">Could not check for updates</string>
+    <string name="referral_create_code">Create my code</string>
+    <string name="referral_error_already_referred">A referral code is already applied to this account.</string>
+    <string name="referral_error_already_subscribed">Referral codes only work before your first Premium payment.</string>
+    <string name="referral_error_load">"Couldn't load your referral info. Check your connection and try again."</string>
+    <string name="referral_error_own_code">"You can't use your own code."</string>
+    <string name="referral_hide_qr">Hide QR code</string>
+    <string name="referral_how_it_works">HOW IT WORKS</string>
+    <string name="referral_lifetime_desc">10 friends subscribed with your code. Premium is now free for you forever. If you still have a subscription, you can cancel it and keep Premium.</string>
+    <string name="referral_lifetime_title">Lifetime Premium unlocked</string>
+    <string name="referral_progress_count">%1$d / %2$d</string>
+    <string name="referral_progress_label">LIFETIME PREMIUM PROGRESS</string>
+    <string name="referral_sheet_subtitle">Every friend who subscribes to Premium with your code gets 1 month free, and so do you.</string>
+    <string name="referral_sheet_title">Invite friends</string>
+    <string name="referral_show_qr">Show QR code</string>
+    <string name="referral_step1_desc">Your friend enters it when they subscribe to Premium.</string>
+    <string name="referral_step1_title">Share your code</string>
+    <string name="referral_step2_desc">Added automatically once their first payment goes through.</string>
+    <string name="referral_step2_title">You both get 1 month free</string>
+    <string name="referral_step3_desc">Once 10 friends have subscribed with your code, you never pay for Premium again.</string>
+    <string name="referral_step3_title">10 friends = lifetime Premium</string>
+    <string name="referral_terms">"Free trials count once they turn into a paid subscription. Refunded purchases don't count. If you already have a subscription, your free month is added by skipping your next payment."</string>
+    <string name="referral_your_code">YOUR CODE</string>
+    <string name="share_copy">Copy</string>
+    <string name="share_send">Share</string>
+    <string name="app_update_downloading_indeterminate">Downloading…</string>
+    <string name="referral_share_text_minehost">Join me on MineHost with my referral code %1$s: %2$s</string>
+    <string name="referral_code_copied">Referral code copied</string>
 </resources>

@@ -30,7 +30,10 @@ interface AppUpdateProvider {
     suspend fun checkForUpdate(): Result<AppUpdateInfo>
 
     /** Downloads and installs [update] using the platform package installer. */
-    suspend fun downloadAndInstall(update: AppUpdateInfo): Result<Unit>
+    suspend fun downloadAndInstall(
+        update: AppUpdateInfo,
+        onProgress: (Int) -> Unit = {},
+    ): Result<Unit>
 }
 
 /**
@@ -49,6 +52,8 @@ object UnavailableAppUpdateProvider : AppUpdateProvider {
 
     override suspend fun checkForUpdate(): Result<AppUpdateInfo> = Result.failure(unavailable())
 
-    override suspend fun downloadAndInstall(update: AppUpdateInfo): Result<Unit> =
-        Result.failure(unavailable())
+    override suspend fun downloadAndInstall(
+        update: AppUpdateInfo,
+        onProgress: (Int) -> Unit,
+    ): Result<Unit> = Result.failure(unavailable())
 }

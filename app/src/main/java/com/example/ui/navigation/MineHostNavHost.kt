@@ -248,6 +248,7 @@ fun MineHostNavHost(appState: MineHostAppState, viewModel: MainViewModel, modifi
                     onBack = { appState.navController.popBackStack() },
                     onNavigateToSignUp = { appState.navController.navigate(MineHostDestination.SignUp.createRoute()) },
                     onNavigateToLinkAccount = { appState.navController.navigate(MineHostDestination.LinkAccount.route) },
+                    onNavigateToSubscription = { appState.navController.navigate(MineHostDestination.Subscription.route) },
                 )
             }
             composable(

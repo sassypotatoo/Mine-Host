@@ -70,6 +70,7 @@ fun AccountScreen(
     onBack: () -> Unit,
     onNavigateToSignUp: () -> Unit = {},
     onNavigateToLinkAccount: () -> Unit = {},
+    onNavigateToSubscription: () -> Unit = {},
 ) {
     val colors = AnvilThemeTokens.colors
     val context = LocalContext.current
@@ -83,6 +84,7 @@ fun AccountScreen(
     var passwordVisible by remember { mutableStateOf(false) }
     var formError by remember { mutableStateOf<String?>(null) }
     var submitting by remember { mutableStateOf(false) }
+    var showReferralDialog by remember { mutableStateOf(false) }
 
     fun launchGoogle() {
         viewModel.createGoogleLoginIntent().fold(
@@ -330,7 +332,25 @@ fun AccountScreen(
                 style = AnvilTextStyles.BodySmall,
                 color = colors.secondaryText,
             )
+            Spacer(Modifier.height(12.dp))
+            AnvilPrimaryButton(
+                text = "Invite friends",
+                leadingIconRes = R.drawable.anvil_ic_star,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { showReferralDialog = true },
+            )
         }
+    }
+
+    if (showReferralDialog) {
+        ReferralDialog(
+            viewModel = viewModel,
+            onDismiss = { showReferralDialog = false },
+            onManageSubscription = {
+                showReferralDialog = false
+                onNavigateToSubscription()
+            },
+        )
     }
 }
 
