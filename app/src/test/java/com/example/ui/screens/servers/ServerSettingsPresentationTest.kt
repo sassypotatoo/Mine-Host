@@ -35,7 +35,7 @@ class ServerSettingsPresentationTest {
     @Test
     fun memorySnapsTo64MbWithinBounds() {
         assertEquals(384, ServerSettingsPresentation.snapMemoryMb(100f))
-        assertEquals(600, ServerSettingsPresentation.snapMemoryMb(600f))
+        assertEquals(576, ServerSettingsPresentation.snapMemoryMb(600f))
         assertEquals(1024, ServerSettingsPresentation.snapMemoryMb(1040f))
         assertEquals(4096, ServerSettingsPresentation.snapMemoryMb(9000f))
     }
