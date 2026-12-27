@@ -20,6 +20,12 @@ data class ReferralSummary(
     val lifetimeReward: Boolean,
 )
 
+/** Result of applying another account's referral code. */
+data class ReferralApplyResult(
+    val code: String,
+    val bonusDays: Int,
+)
+
 interface ReferralRewardProvider {
 
     /** Whether this provider is configured and ready to operate. */
@@ -35,7 +41,7 @@ interface ReferralRewardProvider {
     suspend fun createCode(): Result<String>
 
     /** Applies another person's referral code to the current account. */
-    suspend fun applyCode(code: String): Result<Unit>
+    suspend fun applyCode(code: String): Result<ReferralApplyResult>
 }
 
 /**
@@ -56,5 +62,5 @@ object UnavailableReferralRewardProvider : ReferralRewardProvider {
 
     override suspend fun createCode(): Result<String> = Result.failure(unavailable())
 
-    override suspend fun applyCode(code: String): Result<Unit> = Result.failure(unavailable())
+    override suspend fun applyCode(code: String): Result<ReferralApplyResult> = Result.failure(unavailable())
 }

@@ -60,7 +60,7 @@ sealed class MineHostDestination(val route: String) {
     data object AutoOptimization : MineHostDestination("auto_optimization/{serverId}") { fun createRoute(serverId: String) = "auto_optimization/$serverId" }
 
     data object Benchmark : MineHostDestination("benchmark")
-    data object Billing : MineHostDestination("billing")
+    data object Subscription : MineHostDestination("subscription")
 
     // Network Discovery (Phase 3 port from Anvil MC)
     data object NetworkDiscovery : MineHostDestination("network_discovery")

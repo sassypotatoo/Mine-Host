@@ -147,6 +147,9 @@ fun MineHostNavHost(appState: MineHostAppState, viewModel: MainViewModel, modifi
                     },
                     onNavigateToLinkAccount = {
                         appState.navController.navigate(MineHostDestination.LinkAccount.route)
+                    },
+                    onNavigateToSubscription = {
+                        appState.navController.navigate(MineHostDestination.Subscription.route)
                     }
                 )
             }
@@ -263,6 +266,12 @@ fun MineHostNavHost(appState: MineHostAppState, viewModel: MainViewModel, modifi
                         appState.navController.navigate(MineHostDestination.SignUp.createRoute(linking = true))
                     },
                     onSkip = { appState.navController.popBackStack() },
+                )
+            }
+            composable(MineHostDestination.Subscription.route) {
+                SubscriptionScreen(
+                    viewModel = viewModel,
+                    onBack = { appState.navController.popBackStack() },
                 )
             }
             composable(MineHostDestination.Notifications.route) { NotificationsScreen(viewModel) { appState.navController.popBackStack() } }

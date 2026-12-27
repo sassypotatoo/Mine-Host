@@ -64,6 +64,7 @@ fun ProfileScreen(
     onNavigateToFaqLicenses: () -> Unit = {},
     onNavigateToSignUp: () -> Unit = {},
     onNavigateToLinkAccount: () -> Unit = {},
+    onNavigateToSubscription: () -> Unit = {},
 ) {
     val colors = AnvilThemeTokens.colors
     val context = LocalContext.current
@@ -221,6 +222,13 @@ fun ProfileScreen(
                     title = "Account",
                     subtitle = if (identity.signedIn) "Manage your signed-in account" else "Google sign-in and referral attribution",
                     onClick = onNavigateToAccount,
+                )
+                CardDivider()
+                ProfileRow(
+                    iconRes = R.drawable.anvil_ic_crown,
+                    title = "Upgrade to Premium",
+                    subtitle = "Subscription plans and referral code (backend pending)",
+                    onClick = onNavigateToSubscription,
                 )
                 CardDivider()
                 ProfileRow(

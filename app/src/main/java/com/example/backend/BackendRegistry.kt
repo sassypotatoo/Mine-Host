@@ -2,6 +2,8 @@ package com.example.backend
 
 import com.example.auth.EmailAccountProvider
 import com.example.auth.UnavailableEmailAccountProvider
+import com.example.billing.SubscriptionBillingProvider
+import com.example.billing.UnavailableSubscriptionBillingProvider
 import com.example.domain.DomainProvider
 import com.example.domain.UnavailableDomainProvider
 import com.example.referral.ReferralRewardProvider
@@ -30,4 +32,7 @@ object BackendRegistry {
 
     @Volatile
     var referralRewards: ReferralRewardProvider = UnavailableReferralRewardProvider
+
+    @Volatile
+    var subscriptionBilling: SubscriptionBillingProvider = UnavailableSubscriptionBillingProvider
 }
