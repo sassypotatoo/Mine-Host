@@ -223,7 +223,7 @@ fun FaqLicensesScreen(onBack: () -> Unit) {
                     contentPadding = PaddingValues(18.dp),
                 ) {
                     Text(
-                        text = "No help topics match "$query".",
+                        text = "No help topics match \"$query\".",
                         style = AnvilTextStyles.CardTitle,
                         color = colors.primaryText,
                     )
