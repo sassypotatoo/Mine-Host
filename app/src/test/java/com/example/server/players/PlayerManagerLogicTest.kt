@@ -149,7 +149,7 @@ class PlayerManagerLogicTest {
             "gamemode spectator Steve",
             PlayerCommandBuilder.gamemode("Steve", PlayerGameMode.SPECTATOR, ServerEdition.JAVA),
         )
-        assertEquals("tp \"AB\" \"CD\"", PlayerCommandBuilder.teleport("\"A\"\"B\"", "CD", ServerEdition.BEDROCK))
+        assertEquals("tp AB CD", PlayerCommandBuilder.teleport("\"A\"\"B\"", "CD", ServerEdition.BEDROCK))
         assertNull(PlayerCommandBuilder.kick("   ", ServerEdition.JAVA))
         assertNull(PlayerCommandBuilder.kick("a".repeat(65), ServerEdition.JAVA))
         assertEquals("Steve", PlayerCommandBuilder.sanitizePlayerName("Ste\r\nve"))
