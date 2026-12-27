@@ -109,7 +109,7 @@ class FilePresentationTest {
         assertEquals("12 files", FilePresentation.fileCountLabel(12))
         assertEquals(FileMeasure(4096L, 3), FileMeasure(4096L, 3))
 
-        assertEquals("sub/", FilePresentation.searchLocationPrefix("sub/deep/file.txt", ""))
+        assertEquals("sub/deep/", FilePresentation.searchLocationPrefix("sub/deep/file.txt", ""))
         assertEquals("sub/", FilePresentation.searchLocationPrefix("sub/file.txt", ""))
         assertEquals("", FilePresentation.searchLocationPrefix("root.txt", ""))
         assertEquals("", FilePresentation.searchLocationPrefix("base/root.txt", "base"))
