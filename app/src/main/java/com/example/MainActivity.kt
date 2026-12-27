@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.example.deeplink.DeepLinkRoute
 import com.example.deeplink.deepLinkConfig
 import com.example.deeplink.toDeepLinkRoute
@@ -52,6 +53,7 @@ class MainActivity : ComponentActivity() {
     private val pendingEntry = mutableStateOf<PendingEntry?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         pendingEntry.value = pendingEntryFrom(intent)
         // The OAuth callback is claimed by the auth manager, which consumes the intent itself.

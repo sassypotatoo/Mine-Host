@@ -7,4 +7,6 @@
     <color name="teal_700">#FF018786</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+    <!-- Recovered from Anvil colors.xml: splash window background. -->
+    <color name="splash_background">#141414</color>
 </resources>

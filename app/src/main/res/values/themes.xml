@@ -2,4 +2,16 @@
 <resources>
 
     <style name="Theme.MyApplication" parent="android:Theme.DeviceDefault.NoActionBar" />
+
+    <!--
+      Starting theme recreated from Anvil Theme.ArmMC.Starting: the platform window splash
+      uses the recovered #141414 background and a transparent animated icon (the recovered
+      splash_screen_view.xml only centres a transparent icon view), then hands off to the
+      existing app theme via postSplashScreenTheme.
+    -->
+    <style name="Theme.MyApplication.Starting" parent="Theme.SplashScreen">
+        <item name="postSplashScreenTheme">@style/Theme.MyApplication</item>
+        <item name="windowSplashScreenAnimatedIcon">@android:color/transparent</item>
+        <item name="windowSplashScreenBackground">@color/splash_background</item>
+    </style>
 </resources>
