@@ -373,7 +373,8 @@ class ScheduledTasksPresentationTest {
         val updated = ScheduledTasksPresentation.saveInto(listOf(first, second), replacement)
         assertEquals(listOf(first, replacement), updated)
         assertEquals(2, updated.size)
-        assertEquals(listOf(first, second, replacement), ScheduledTasksPresentation.saveInto(listOf(first, second), replacement.copy(id = "three")))
+        val appended = replacement.copy(id = "three")
+        assertEquals(listOf(first, second, appended), ScheduledTasksPresentation.saveInto(listOf(first, second), appended))
     }
 
     @Test
