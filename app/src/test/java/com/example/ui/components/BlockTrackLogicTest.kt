@@ -45,7 +45,7 @@ class BlockTrackLogicTest {
 
     @Test
     fun animationTimingUsesRecoveredSpeedAndStaticPhase() {
-        assertEquals(24, BlockTrackLogic.staticPhase(40))
+        assertEquals(24f, BlockTrackLogic.staticPhase(40), 0.0001f)
         assertEquals(1500L, BlockTrackLogic.cycleDurationMs(22))
         assertEquals(0f, BlockTrackLogic.phaseAt(0L, 22), 0.0001f)
         // 22 cells/sec after 500ms is 11 cells on a 33-cell cycle.
