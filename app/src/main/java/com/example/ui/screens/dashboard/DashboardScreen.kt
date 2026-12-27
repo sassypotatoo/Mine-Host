@@ -181,7 +181,7 @@ fun DashboardScreen(
                         DashboardServerCard(
                             server = server,
                             onStart = { serverId ->
-                                viewModel.startServer(serverId)
+                                viewModel.requestServerStart(serverId)
                             },
                             onStop = { serverId ->
                                 viewModel.stopServer(serverId)

@@ -105,7 +105,7 @@ fun LegacyServerScreen(viewModel: MainViewModel, modifier: Modifier = Modifier) 
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Button(
-                onClick = { viewModel.startServer() },
+                onClick = { viewModel.requestServerStart() },
                 enabled = status == ServerStatus.STOPPED || status == ServerStatus.FAILED || status == ServerStatus.CRASHED || status == ServerStatus.SLEEPING,
                 modifier = Modifier.weight(1f).height(56.dp),
                 shape = RoundedCornerShape(12.dp),

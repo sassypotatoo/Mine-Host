@@ -225,4 +225,25 @@ in your pocket</string>
     <string name="players_subtitle">%1$d of %2$d online · %3$s</string>
     <string name="players_title">Players</string>
     <string name="players_unavailable">"Player info isn't available yet. The server may still be starting."</string>
+    <string name="servers_starting">Starting %s</string>
+    <string name="setup_perm_battery_hint">Prevent Android from stopping your server.</string>
+    <string name="setup_perm_btn_battery">Disable battery opt.</string>
+    <string name="setup_perm_btn_continue">"Let's Go"</string>
+    <string name="setup_perm_btn_vpn">Got it</string>
+    <string name="setup_perm_label_battery">BATTERY OPTIMIZATION</string>
+    <string name="setup_perm_label_notifications">NOTIFICATIONS</string>
+    <string name="setup_perm_label_vpn">VPN ACTIVE</string>
+    <string name="setup_perm_notifications_hint">Show that your server is running in the background.</string>
+    <string name="setup_perm_step1_desc">You have set up your first Minecraft server! Before we begin, we need a couple of permissions to make sure everything runs smoothly.</string>
+    <string name="setup_perm_step1_title">Your first server!</string>
+    <string name="setup_perm_step2_desc">Anvil-MC uses a notification to show that your server is running. This lets you close the app while your server continues in the background.</string>
+    <string name="setup_perm_step2_title">Allow notifications</string>
+    <string name="setup_perm_step2_warning">"Without this permission, you won't see a notification when your server is running and Android may stop it when you leave the app."</string>
+    <string name="setup_perm_step3_desc">Android automatically optimizes battery usage by closing background apps. Your Minecraft server needs to stay running, so we need to exempt Anvil-MC from this.</string>
+    <string name="setup_perm_step3_title">Disable battery optimization</string>
+    <string name="setup_perm_step3_warning">Without this, Android may kill your server after a while to save battery. This is the most common reason for unexpected server shutdowns.</string>
+    <string name="setup_perm_step4_desc">A VPN is active on your device. VPNs can block or interfere with server connections and the tunneling service.</string>
+    <string name="setup_perm_step4_title">VPN detected</string>
+    <string name="setup_perm_step4_warning">Keep your VPN disabled while the server is running. An active VPN doubles your ping and disrupts the tunneling service.</string>
+    <string name="setup_perm_vpn_hint">VPNs can interfere with server hosting and tunneling.</string>
 </resources>

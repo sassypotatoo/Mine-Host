@@ -311,7 +311,7 @@ fun ServerOverviewScreen(
                         Icons.Filled.PlayArrow,
                         MineHostGreen,
                         status != ServerStatus.ONLINE && status != ServerStatus.STARTING && status != ServerStatus.PREPARING && status != ServerStatus.DOWNLOADING,
-                        viewModel::startServer,
+                        { viewModel.requestServerStart() },
                         Modifier.weight(1f)
                     )
                     CompactAction(

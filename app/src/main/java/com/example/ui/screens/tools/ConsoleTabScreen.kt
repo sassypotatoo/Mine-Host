@@ -108,7 +108,7 @@ fun ConsoleTabScreen(viewModel: MainViewModel, onNavigate: (String) -> Unit) {
                             playerCount = players.size,
                             playerNames = players.filter { it.online }.map { it.name },
                             uptimeMillis = runtimeState?.uptimeMillis,
-                            onStart = { viewModel.startServer(profile.id) },
+                            onStart = { viewModel.requestServerStart(profile.id) },
                             onStop = { viewModel.stopServer(profile.id) },
                             onRestart = { viewModel.restartServer(profile.id) },
                             onSendCommand = { cmd -> viewModel.sendCommand(cmd, profile.id) },

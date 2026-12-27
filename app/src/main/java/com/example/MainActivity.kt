@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -26,6 +27,7 @@ import com.example.ui.navigation.MineHostDestination
 import com.example.ui.navigation.MineHostNavHost
 import com.example.ui.navigation.rememberMineHostAppState
 import com.example.ui.onboarding.OnboardingScreen
+import com.example.ui.setup.AnvilSetupPermissionsSheet
 import com.example.ui.theme.MyApplicationTheme
 import com.example.widget.ServerWidgetProvider
 import com.example.referral.ReferralStore
@@ -62,6 +64,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val appSettings by viewModel.appSettings.collectAsState()
             val authState by viewModel.authState.collectAsState()
+            val pendingSetupPermissions by viewModel.pendingSetupPermissions.collectAsState()
             val context = LocalContext.current
             MyApplicationTheme(darkTheme = appSettings.darkMode) {
                 var onboardingCompleted by remember {
@@ -110,14 +113,22 @@ class MainActivity : ComponentActivity() {
                         }
                         pendingEntry.value = null
                     }
-                    Surface(
-                        modifier = Modifier.fillMaxSize(),
-                        color = MaterialTheme.colorScheme.background,
-                    ) {
-                        MineHostNavHost(
-                            appState = appState,
-                            viewModel = viewModel,
-                        )
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Surface(
+                            modifier = Modifier.fillMaxSize(),
+                            color = MaterialTheme.colorScheme.background,
+                        ) {
+                            MineHostNavHost(
+                                appState = appState,
+                                viewModel = viewModel,
+                            )
+                        }
+                        pendingSetupPermissions?.let { pending ->
+                            AnvilSetupPermissionsSheet(
+                                pending = pending,
+                                onComplete = { viewModel.onSetupPermissionsCompleted() },
+                            )
+                        }
                     }
                 }
             }

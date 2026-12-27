@@ -5,6 +5,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.widget.Toast
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.*
@@ -36,8 +37,15 @@ import com.example.server.setup.BentoboxSetupSupport
 import com.example.server.setup.ChunkyPregenOrchestrator
 import com.example.server.setup.ChunkyPregenResult
 import com.example.server.setup.ChunkyPregenSupport
+import com.example.server.setup.PendingSetupPermissions
 import com.example.server.setup.ServerManagerSetupController
 import com.example.server.setup.ServerSetupController
+import com.example.server.setup.ServerSetupPermissions
+import com.example.server.setup.SetupPermissionsDecision
+import com.example.server.setup.SetupPermissionsLogic
+import com.example.server.setup.isIgnoringBatteryOptimizations
+import com.example.server.setup.isNotificationPermissionGranted
+import com.example.server.setup.isVpnActive
 import com.example.server.template.ServerTemplate
 import com.example.server.template.TemplateRegistry
 import com.example.server.players.EnginePlayerListParser
@@ -124,6 +132,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val appContext = application.applicationContext
     private val prefs = application.getSharedPreferences("server_prefs", Context.MODE_PRIVATE)
     private val uiPrefs = application.getSharedPreferences("minehost_ui_prefs", Context.MODE_PRIVATE)
+    private val setupPermissionsStore = ServerSetupPermissions(appContext)
     private val metricsReaders = ConcurrentHashMap<String, ProcessMetricsReader>()
     private val playerRosterLocks = ConcurrentHashMap<String, Any>()
     private val playerAccessListRefreshGeneration = ConcurrentHashMap<String, AtomicInteger>()
@@ -157,6 +166,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _selectedServerId = MutableStateFlow(prefs.getString("selected_server_id", null))
     val selectedServerId: StateFlow<String?> = _selectedServerId.asStateFlow()
+
+    private val _pendingSetupPermissions = MutableStateFlow<PendingSetupPermissions?>(null)
+    val pendingSetupPermissions: StateFlow<PendingSetupPermissions?> =
+        _pendingSetupPermissions.asStateFlow()
 
     val profiles: StateFlow<List<ServerProfile>> = profileRepository.profiles
 
@@ -1251,6 +1264,53 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             )
         }
+    }
+
+    /**
+     * UI-initiated server start gated by the recovered Anvil setup-permissions flow
+     * (ServersFragment t1/A1 + dialog_setup_permissions). Non-UI starts (restart, scheduled,
+     * auto-restart) continue to call [startServer] directly.
+     */
+    fun requestServerStart(serverId: String? = null) {
+        val targetId = serverId ?: _selectedServerId.value
+        if (targetId == null) {
+            showMessage("No server profile selected.")
+            return
+        }
+        if (_pendingSetupPermissions.value != null) return
+        val decision = SetupPermissionsLogic.plan(
+            completed = setupPermissionsStore.isCompleted(),
+            notificationsGranted = isNotificationPermissionGranted(appContext),
+            ignoringBatteryOptimizations = isIgnoringBatteryOptimizations(appContext),
+            vpnActive = isVpnActive(appContext),
+        )
+        when (decision) {
+            SetupPermissionsDecision.Start -> {
+                _pendingSetupPermissions.value = null
+                startServer(targetId)
+            }
+            is SetupPermissionsDecision.ShowSheet -> {
+                _pendingSetupPermissions.value = PendingSetupPermissions(
+                    serverId = targetId,
+                    startStep = decision.startStep,
+                    flags = decision.flags,
+                )
+            }
+        }
+    }
+
+    /** Completion of dialog_setup_permissions (y0): persist, toast, then start the server. */
+    fun onSetupPermissionsCompleted() {
+        val pending = _pendingSetupPermissions.value ?: return
+        setupPermissionsStore.markCompleted()
+        _pendingSetupPermissions.value = null
+        val name = profiles.value.find { it.id == pending.serverId }?.name ?: pending.serverId
+        Toast.makeText(
+            appContext,
+            getApplication<Application>().getString(R.string.servers_starting, name),
+            Toast.LENGTH_SHORT,
+        ).show()
+        startServer(pending.serverId)
     }
 
     fun startServer(serverId: String? = null) {
