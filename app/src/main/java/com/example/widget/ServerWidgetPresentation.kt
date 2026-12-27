@@ -2,7 +2,6 @@ package com.example.widget
 
 import com.example.server.ServerStatus
 import com.example.server.canStart
-import com.example.server.isTransitioning
 
 /** What the widget's circular action button should do for the current runtime state. */
 internal enum class WidgetActionKind {
