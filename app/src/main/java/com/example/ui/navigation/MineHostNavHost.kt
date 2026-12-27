@@ -141,6 +141,12 @@ fun MineHostNavHost(appState: MineHostAppState, viewModel: MainViewModel, modifi
                     },
                     onNavigateToFaqLicenses = {
                         appState.navController.navigate(MineHostDestination.FaqLicenses.route)
+                    },
+                    onNavigateToSignUp = {
+                        appState.navController.navigate(MineHostDestination.SignUp.createRoute())
+                    },
+                    onNavigateToLinkAccount = {
+                        appState.navController.navigate(MineHostDestination.LinkAccount.route)
                     }
                 )
             }
@@ -227,7 +233,38 @@ fun MineHostNavHost(appState: MineHostAppState, viewModel: MainViewModel, modifi
 
             composable(MineHostDestination.AppSettings.route) { AppSettingsScreen(viewModel, { appState.navController.navigate(it) }) { appState.navController.popBackStack() } }
             composable(MineHostDestination.BatchDownload.route) { BatchDownloadScreen { appState.navController.popBackStack() } }
-            composable(MineHostDestination.Account.route) { AccountScreen(viewModel) { appState.navController.popBackStack() } }
+            composable(MineHostDestination.Account.route) {
+                AccountScreen(
+                    viewModel = viewModel,
+                    onBack = { appState.navController.popBackStack() },
+                    onNavigateToSignUp = { appState.navController.navigate(MineHostDestination.SignUp.createRoute()) },
+                    onNavigateToLinkAccount = { appState.navController.navigate(MineHostDestination.LinkAccount.route) },
+                )
+            }
+            composable(
+                MineHostDestination.SignUp.route,
+                arguments = listOf(navArgument("linking") { type = NavType.BoolType; defaultValue = false })
+            ) { entry ->
+                SignUpScreen(
+                    viewModel = viewModel,
+                    onBack = { appState.navController.popBackStack() },
+                    onNavigateToLogin = {
+                        appState.navController.navigate(MineHostDestination.Account.route) {
+                            launchSingleTop = true
+                        }
+                    },
+                    isLinking = entry.arguments?.getBoolean("linking") ?: false,
+                )
+            }
+            composable(MineHostDestination.LinkAccount.route) {
+                LinkAccountScreen(
+                    viewModel = viewModel,
+                    onContinueWithEmail = {
+                        appState.navController.navigate(MineHostDestination.SignUp.createRoute(linking = true))
+                    },
+                    onSkip = { appState.navController.popBackStack() },
+                )
+            }
             composable(MineHostDestination.Notifications.route) { NotificationsScreen(viewModel) { appState.navController.popBackStack() } }
             composable(MineHostDestination.LegacyServer.route) { LegacyServerScreen(viewModel) }
             composable(MineHostDestination.Benchmark.route) { BenchmarkResultScreen(onBack = { appState.navController.popBackStack() }) }

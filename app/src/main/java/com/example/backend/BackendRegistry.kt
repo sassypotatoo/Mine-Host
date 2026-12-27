@@ -1,0 +1,33 @@
+package com.example.backend
+
+import com.example.auth.EmailAccountProvider
+import com.example.auth.UnavailableEmailAccountProvider
+import com.example.domain.DomainProvider
+import com.example.domain.UnavailableDomainProvider
+import com.example.referral.ReferralRewardProvider
+import com.example.referral.UnavailableReferralRewardProvider
+import com.example.updates.AppUpdateProvider
+import com.example.updates.UnavailableAppUpdateProvider
+
+/**
+ * Registry of backend contracts used by the recovered Anvil screens.
+ *
+ * Every entry defaults to an honest unavailable implementation. The UI for these
+ * features is compiled into the app so it is ready before launch, but nothing here
+ * pretends to work: every pending action returns an explanatory failure. When the
+ * production backends are provisioned, bind real implementations once during app
+ * startup without touching the screens.
+ */
+object BackendRegistry {
+    @Volatile
+    var emailAccounts: EmailAccountProvider = UnavailableEmailAccountProvider
+
+    @Volatile
+    var domains: DomainProvider = UnavailableDomainProvider
+
+    @Volatile
+    var appUpdates: AppUpdateProvider = UnavailableAppUpdateProvider
+
+    @Volatile
+    var referralRewards: ReferralRewardProvider = UnavailableReferralRewardProvider
+}

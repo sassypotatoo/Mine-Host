@@ -44,6 +44,10 @@ sealed class MineHostDestination(val route: String) {
     data object FaqLicenses : MineHostDestination("faq_licenses")
     data object BatchDownload : MineHostDestination("batch_download")
     data object Account : MineHostDestination("account")
+    data object SignUp : MineHostDestination("sign_up?linking={linking}") {
+        fun createRoute(linking: Boolean = false) = "sign_up?linking=$linking"
+    }
+    data object LinkAccount : MineHostDestination("link_account")
     data object Notifications : MineHostDestination("notifications")
 
     data object Activity : MineHostDestination("activity/{serverId}") { fun createRoute(serverId: String) = "activity/$serverId" }
