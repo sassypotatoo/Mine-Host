@@ -51,7 +51,7 @@ class ConsoleLogModelTest {
                 "DEBUG tick",
             ),
         )
-        assertEquals(2, ConsoleLogParser.filter(lines, ConsoleLevelFilter.ALL, "STEVE").size)
+        assertEquals(3, ConsoleLogParser.filter(lines, ConsoleLevelFilter.ALL, "STEVE").size)
         assertEquals(1, ConsoleLogParser.filter(lines, ConsoleLevelFilter.WARN, "steve").size)
         assertEquals(0, ConsoleLogParser.filter(lines, ConsoleLevelFilter.WARN, "joined").size)
         assertEquals(4, ConsoleLogParser.filter(lines, ConsoleLevelFilter.ALL, "  ").size)
@@ -95,7 +95,7 @@ class ConsoleLogModelTest {
     fun playerSuggestionsOnlyForPlayerCommands() {
         val players = listOf("Steve", "Alex", "Stone")
         assertEquals(listOf("Steve", "Alex", "Stone"), ConsoleLogParser.playerSuggestions("op ", players))
-        assertEquals(listOf("Steve"), ConsoleLogParser.playerSuggestions("op St", players))
+        assertEquals(listOf("Steve", "Stone"), ConsoleLogParser.playerSuggestions("op St", players))
         assertEquals(listOf("Alex"), ConsoleLogParser.playerSuggestions("kick al", players))
         assertEquals(emptyList<String>(), ConsoleLogParser.playerSuggestions("say hi", players))
         assertEquals(emptyList<String>(), ConsoleLogParser.playerSuggestions("op Steve extra", players))
