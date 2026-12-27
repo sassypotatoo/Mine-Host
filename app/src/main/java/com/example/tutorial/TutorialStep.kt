@@ -27,6 +27,7 @@ object TutorialAnchor {
     const val WIZARD_CARD = "wizard_card"
     const val PROGRESS = "wizard_progress"
     const val PRIMARY_ACTION = "wizard_primary_action"
+    const val QUICK_SETUP_PAGE = "quick_setup_page"
 }
 
 /**

@@ -44,6 +44,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
@@ -52,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.MainViewModel
+import com.example.MineHostApplication
 import com.example.R
 import com.example.data.ServerEdition
 import com.example.server.addons.ServerAddonSupport
@@ -64,9 +68,18 @@ import com.example.ui.components.AnvilChip
 import com.example.ui.components.AnvilSwitch
 import com.example.ui.components.AnvilTopBar
 import com.example.ui.theme.AnvilTextStyles
+import com.example.tutorial.QuickSetupTutorialScript
+import com.example.tutorial.SpotlightTarget
+import com.example.tutorial.TutorialSpotlightOverlay
+import com.example.tutorial.TutorialStore
+import com.example.tutorial.nextTourStepId
+import com.example.tutorial.previousTourStepId
+import com.example.tutorial.resolveTourUiState
+import com.example.tutorial.toSpotlightTarget
 import com.example.ui.theme.AnvilThemeTokens
 import com.example.world.SeedParseResult
 import com.example.world.WorldSeedParser
+import kotlinx.coroutines.flow.MutableStateFlow
 
 // ---------------------------------------------------------------------------
 // Anvil Quick Setup shell (fragment_quick_setup.xml + QuickSetupFragment)
@@ -126,6 +139,42 @@ fun QuickSetupScreen(
     val engineId = draft.engine?.id
     val isJavaEngine = TemplateRegistry.isJavaEditionEngine(engineId)
     val isJava = isJavaEngine
+
+    // Guided tour: optional store fallback keeps the screen renderable outside MineHostApplication.
+    val tutorialStore: TutorialStore? = remember(context) {
+        (context.applicationContext as? MineHostApplication)?.tutorialStore
+    }
+    val hasSeenTutorialFlow = remember(tutorialStore) {
+        tutorialStore?.hasSeenTutorial ?: MutableStateFlow(true)
+    }
+    val replayRequestsFlow = remember(tutorialStore) {
+        tutorialStore?.replayRequests ?: MutableStateFlow(0)
+    }
+    val hasSeenTutorial by hasSeenTutorialFlow.collectAsState()
+    val replayRequests by replayRequestsFlow.collectAsState()
+    var tourActive by remember { mutableStateOf(false) }
+    var quickSetupPageBounds by remember { mutableStateOf<Rect?>(null) }
+
+    LaunchedEffect(hasSeenTutorial) {
+        if (!hasSeenTutorial) tourActive = true
+    }
+    LaunchedEffect(replayRequests) {
+        if (replayRequests > 0) {
+            tutorialStore?.consumeReplayRequest()
+            tourActive = true
+        }
+    }
+
+    val tourUiState = resolveTourUiState(
+        script = QuickSetupTutorialScript.steps,
+        currentStepId = page.name,
+        active = tourActive,
+    )
+
+    fun endTour() {
+        tourActive = false
+        tutorialStore?.markSeen()
+    }
 
     val installability = remember(draft.engineVersionId, engineId, manualVerificationEngineIds) {
         wizardViewModel.selectedInstallability()
@@ -338,8 +387,15 @@ fun QuickSetupScreen(
             installValid
     }
 
-    BackHandler(enabled = !operationInProgress) { goBack() }
+    BackHandler(enabled = !operationInProgress) {
+        if (tourUiState.hasStep) {
+            endTour()
+        } else {
+            goBack()
+        }
+    }
 
+    Box(Modifier.fillMaxSize()) {
     AnvilBackdrop(showGrid = false, showGlow = false) {
         Column(Modifier.fillMaxSize()) {
             AnvilTopBar(
@@ -383,7 +439,18 @@ fun QuickSetupScreen(
                             (slideOutHorizontally { width -> width / 5 } + fadeOut())
                     }
                 },
-                modifier = Modifier.fillMaxWidth().weight(1f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .onGloballyPositioned { coordinates ->
+                        val pos = coordinates.localToRoot(Offset.Zero)
+                        quickSetupPageBounds = Rect(
+                            left = pos.x,
+                            top = pos.y,
+                            right = pos.x + coordinates.size.width,
+                            bottom = pos.y + coordinates.size.height,
+                        )
+                    },
                 label = "quick_setup_page",
             ) { currentPage ->
                 Box(Modifier.fillMaxSize()) {
@@ -554,6 +621,38 @@ fun QuickSetupScreen(
                 }
             }
         }
+    }
+
+        val tourStep = tourUiState.step
+        TutorialSpotlightOverlay(
+            step = tourStep ?: QuickSetupTutorialScript.steps.first(),
+            stepIndex = tourUiState.stepIndex,
+            totalSteps = tourUiState.totalSteps,
+            target = quickSetupPageBounds?.toSpotlightTarget() ?: SpotlightTarget.None,
+            visible = tourUiState.hasStep,
+            isFirstStep = tourUiState.isFirstStep,
+            isLastStep = tourUiState.isLastStep,
+            onNext = {
+                val next = nextTourStepId(QuickSetupTutorialScript.steps, page.name)
+                val targetPage = QuickSetupPage.entries.firstOrNull { it.name == next }
+                if (next == null || targetPage == null) {
+                    endTour()
+                } else {
+                    goToPage(targetPage.ordinal)
+                }
+            },
+            onBack = {
+                val previous = previousTourStepId(QuickSetupTutorialScript.steps, page.name)
+                val targetPage = QuickSetupPage.entries.firstOrNull { it.name == previous }
+                if (previous == null || targetPage == null) {
+                    endTour()
+                } else {
+                    goToPage(targetPage.ordinal)
+                }
+            },
+            onSkip = { endTour() },
+            onFinish = { endTour() },
+        )
     }
 }
 
