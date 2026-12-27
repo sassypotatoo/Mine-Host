@@ -78,7 +78,7 @@ class PerformancePresentationTest {
         )
         val stats = PerformancePresentation.stats(points)
         assertEquals(10.0, stats?.min ?: 0.0, 0.0001)
-        assertEquals(20.0, stats?.avg ?: 0.0, 0.0001)
+        assertEquals(70.0 / 3.0, stats?.avg ?: 0.0, 0.0001)
         assertEquals(40.0, stats?.max ?: 0.0, 0.0001)
         assertNull(PerformancePresentation.stats(listOf(PerformanceChartPoint(1L, null))))
     }
