@@ -79,13 +79,24 @@ fun MineHostNavHost(appState: MineHostAppState, viewModel: MainViewModel, modifi
                 ConsoleTabScreen(viewModel) { appState.navController.navigate(it) }
             }
 
-            composable(MineHostDestination.Plugins.route) { PluginManagerScreen(viewModel, { appState.navController.navigate(MineHostDestination.Marketplace.route) }) }
+            composable(MineHostDestination.Plugins.route) {
+                PluginManagerScreen(
+                    viewModel = viewModel,
+                    onNavigateToMarketplace = { appState.navController.navigate(MineHostDestination.Marketplace.route) },
+                    onBack = { appState.navController.popBackStack() },
+                )
+            }
             composable(
                 MineHostDestination.ServerPlugins.route,
                 arguments = listOf(navArgument("serverId") { type = NavType.StringType }),
             ) { entry ->
                 val serverId = entry.arguments?.getString("serverId")
-                PluginManagerScreen(viewModel, { appState.navController.navigate(MineHostDestination.Marketplace.route) }, serverId)
+                PluginManagerScreen(
+                    viewModel = viewModel,
+                    onNavigateToMarketplace = { appState.navController.navigate(MineHostDestination.Marketplace.route) },
+                    serverId = serverId,
+                    onBack = { appState.navController.popBackStack() },
+                )
             }
             composable(MineHostDestination.AiAssistantTab.route) { 
                 AiAssistantTabScreen(viewModel) { appState.navController.popBackStack() }

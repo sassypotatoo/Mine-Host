@@ -240,6 +240,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _plugins = MutableStateFlow<List<PluginEntry>>(emptyList())
     val plugins: StateFlow<List<PluginEntry>> = _plugins.asStateFlow()
+    private val _pluginsLoading = MutableStateFlow(false)
+    val pluginsLoading: StateFlow<Boolean> = _pluginsLoading.asStateFlow()
 
     private val _backups = MutableStateFlow<List<BackupEntry>>(emptyList())
     val backups: StateFlow<List<BackupEntry>> = _backups.asStateFlow()
@@ -398,6 +400,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _marketplaceError = MutableStateFlow<String?>(null)
     val marketplaceError: StateFlow<String?> = _marketplaceError.asStateFlow()
+    private val _marketplaceLoading = MutableStateFlow(false)
+    val marketplaceLoading: StateFlow<Boolean> = _marketplaceLoading.asStateFlow()
 
     private val _membersByServer = MutableStateFlow<Map<String, List<ServerMember>>>(emptyMap())
     val membersByServer: StateFlow<Map<String, List<ServerMember>>> = _membersByServer.asStateFlow()
@@ -617,6 +621,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun engineVersionFor(versionId: String) = catalogRepository.findVersion(versionId)
 
     fun refreshMarketplaceCatalog() {
+        _marketplaceLoading.value = true
         viewModelScope.launch(Dispatchers.IO) {
             marketplaceCatalogRepository.load()
                 .onSuccess { catalog ->
@@ -640,6 +645,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 .onFailure { error ->
                     _marketplaceError.value = error.message ?: "Marketplace catalog could not be loaded"
                 }
+            _marketplaceLoading.value = false
         }
     }
 
@@ -2381,10 +2387,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refreshPlugins(serverId: String? = _selectedServerId.value) {
         val id = serverId ?: return
+        _pluginsLoading.value = true
         viewModelScope.launch(Dispatchers.IO) {
-            val value = dataServiceFor(id).listPlugins()
+            val value = runCatching { dataServiceFor(id).listPlugins() }.getOrNull()
             withContext(Dispatchers.Main) {
-                if (_selectedServerId.value == id) _plugins.value = value
+                if (value != null && _selectedServerId.value == id) _plugins.value = value
+                _pluginsLoading.value = false
             }
         }
     }
