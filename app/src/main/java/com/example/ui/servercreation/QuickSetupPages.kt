@@ -62,11 +62,13 @@ import com.example.server.template.TemplateRegistry
 import com.example.server.version.BedrockVersionOption
 import com.example.server.version.EngineInstallability
 import com.example.ui.components.AnvilCard
+import com.example.ui.components.AnvilChoiceTagStyle
 import com.example.ui.components.AnvilChip
 import com.example.ui.components.AnvilCustomJarInfoSheet
 import com.example.ui.components.AnvilDialog
 import com.example.ui.components.AnvilSecondaryButton
 import com.example.ui.components.AnvilSkeleton
+import com.example.ui.components.AnvilSoftwareChoiceRow
 import com.example.ui.components.AnvilSwitch
 import com.example.ui.components.AnvilTextInput
 import com.example.ui.motd.AnvilMotdBuilderSheet
@@ -555,7 +557,8 @@ private data class SoftwareOption(
     val name: String,
     val description: String,
     @DrawableRes val iconRes: Int,
-    val tags: List<String>,
+    val tag: String,
+    val tagStyle: AnvilChoiceTagStyle = AnvilChoiceTagStyle.Neutral,
     val supportedInBuild: Boolean,
     val optimized: Boolean = false,
     val unavailableMessage: String? = null,
@@ -584,7 +587,7 @@ internal fun QuickSetupSoftwarePage(
                 name = "Paper",
                 description = "High performance, best for survival and plugins",
                 iconRes = R.drawable.anvil_ic_software_paper,
-                tags = listOf("Plugins", "Recommended"),
+                tag = "Plugins",
                 supportedInBuild = true,
             ),
         )
@@ -595,7 +598,8 @@ internal fun QuickSetupSoftwarePage(
                 name = "PowerNukkitX",
                 description = "Bedrock Edition only, for phones, tablets and consoles",
                 iconRes = R.drawable.anvil_ic_software_powernukkitx,
-                tags = listOf("Experimental"),
+                tag = "Experimental",
+                tagStyle = AnvilChoiceTagStyle.Warning,
                 supportedInBuild = true,
             ),
         )
@@ -606,7 +610,7 @@ internal fun QuickSetupSoftwarePage(
                 name = "Paper",
                 description = "High performance, best for survival and plugins",
                 iconRes = R.drawable.anvil_ic_software_paper,
-                tags = listOf("Plugins", "Recommended"),
+                tag = "Plugins",
                 supportedInBuild = true,
             ),
             SoftwareOption(
@@ -615,7 +619,7 @@ internal fun QuickSetupSoftwarePage(
                 name = "Vanilla",
                 description = "Pure Minecraft, exactly as Mojang ships it, no mods or plugins",
                 iconRes = R.drawable.anvil_ic_software_vanilla,
-                tags = listOf("No mods"),
+                tag = "No mods",
                 supportedInBuild = true,
             ),
             SoftwareOption(
@@ -624,7 +628,7 @@ internal fun QuickSetupSoftwarePage(
                 name = "Fabric",
                 description = "Plain mod loader, setup your own modpack or pick one from Modrinth",
                 iconRes = R.drawable.anvil_ic_software_fabric,
-                tags = listOf("Mods"),
+                tag = "Mods",
                 supportedInBuild = true,
             ),
             SoftwareOption(
@@ -633,7 +637,7 @@ internal fun QuickSetupSoftwarePage(
                 name = "NeoForge",
                 description = "Modern Forge fork, for NeoForge mods and newer modpacks",
                 iconRes = R.drawable.anvil_ic_software_neoforge,
-                tags = listOf("Mods"),
+                tag = "Modded",
                 supportedInBuild = false,
                 unavailableMessage = "NeoForge is not available in this build",
             ),
@@ -643,7 +647,7 @@ internal fun QuickSetupSoftwarePage(
                 name = "Forge",
                 description = "The original mod loader, for Forge mods and most 1.20.1 modpacks",
                 iconRes = R.drawable.anvil_ic_software_forge,
-                tags = listOf("Mods"),
+                tag = "Modded",
                 supportedInBuild = false,
                 unavailableMessage = "Forge is not available in this build",
             ),
@@ -653,7 +657,7 @@ internal fun QuickSetupSoftwarePage(
                 name = "Purpur",
                 description = "Paper with extra gameplay settings, same plugins",
                 iconRes = R.drawable.anvil_ic_software_purpur,
-                tags = listOf("Plugins"),
+                tag = "Plugins",
                 supportedInBuild = false,
                 unavailableMessage = "Purpur is not available in this build",
             ),
@@ -693,57 +697,47 @@ internal fun QuickSetupSoftwarePage(
         if (javaEdition && !gamemodeMode) {
             val optimizedEnabled = optimizedAvailable && !optimizedBlocked
             AnvilCard(
-                onClick = {
-                    if (optimizedEnabled) {
-                        onSelectEngine("java_fabric", true)
-                    } else {
-                        onUnavailable(
-                            if (optimizedBlocked) {
-                                "Bedrock players can't join Fabric servers without Geyser support"
-                            } else {
-                                "Optimized Fabric is not available right now"
-                            },
-                        )
-                    }
-                },
-                modifier = Modifier.alpha(if (optimizedEnabled) 1f else 0.55f).padding(bottom = 20.dp),
+                modifier = Modifier.padding(bottom = 20.dp),
+                shape = RoundedCornerShape(14.dp),
                 borderColor = if (optimizedSelected) colors.accent else colors.border,
-                borderWidth = if (optimizedSelected) 2.dp else 1.dp,
-                contentPadding = PaddingValues(16.dp),
+                borderWidth = 1.dp,
+                contentPadding = PaddingValues(0.dp),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Image(
-                        painter = painterResource(R.drawable.anvil_ic_software_fabric),
-                        contentDescription = null,
-                        modifier = Modifier.size(40.dp),
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "Optimized Fabric",
-                                style = AnvilTextStyles.CardTitle.copy(fontWeight = FontWeight.Bold),
-                                color = colors.primaryText,
+                AnvilSoftwareChoiceRow(
+                    title = "Optimized Fabric",
+                    description = "Fabric with optimized server config tuning. No performance mods or plugins are installed automatically.",
+                    iconRes = R.drawable.anvil_ic_software_fabric,
+                    selected = optimizedSelected,
+                    onClick = {
+                        if (optimizedEnabled) {
+                            onSelectEngine("java_fabric", true)
+                        } else {
+                            onUnavailable(
+                                if (optimizedBlocked) {
+                                    "Bedrock players can't join Fabric servers without Geyser support"
+                                } else {
+                                    "Optimized Fabric is not available right now"
+                                },
                             )
-                            Spacer(Modifier.width(8.dp))
-                            AnvilChip(text = "Mods")
                         }
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            text = "Fabric with optimized server config tuning. No performance mods or plugins are installed automatically.",
-                            style = AnvilTextStyles.BodySmall,
-                            color = colors.secondaryText,
-                        )
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    QuickSelectionIndicator(selected = optimizedSelected)
-                }
+                    },
+                    modifier = Modifier.alpha(if (optimizedEnabled) 1f else 0.55f),
+                    tag = "Recommended",
+                    tagStyle = AnvilChoiceTagStyle.Accent,
+                    badgeIconRes = R.drawable.anvil_ic_bolt,
+                    rowPadding = PaddingValues(10.dp),
+                    iconMarginEnd = 10.dp,
+                    descriptionMinLines = 2,
+                )
             }
             QuickSmallLabel("Or pick the software yourself")
             Spacer(Modifier.height(10.dp))
         }
 
-        AnvilCard(contentPadding = PaddingValues(0.dp)) {
+        AnvilCard(
+            shape = RoundedCornerShape(14.dp),
+            contentPadding = PaddingValues(0.dp),
+        ) {
             options.forEachIndexed { index, option ->
                 val available = option.engineId != null && availableEngineIds.contains(option.engineId)
                 val geyserBlocked = crossPlay && javaEdition && option.engineId != null &&
@@ -763,50 +757,25 @@ internal fun QuickSetupSoftwarePage(
                 val selected = option.engineId != null && draft.engine?.id == option.engineId &&
                     !(option.engineId == "java_fabric" && draft.optimizedConfig)
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .alpha(if (enabled) 1f else 0.5f)
-                        .clickable {
-                            if (enabled && option.engineId != null) {
-                                onSelectEngine(option.engineId, option.optimized)
-                            } else {
-                                onUnavailable(reason ?: "${option.name} is not available")
-                            }
+                AnvilSoftwareChoiceRow(
+                    title = option.name,
+                    description = description,
+                    iconRes = option.iconRes,
+                    selected = selected,
+                    onClick = {
+                        if (enabled && option.engineId != null) {
+                            onSelectEngine(option.engineId, option.optimized)
+                        } else {
+                            onUnavailable(reason ?: "${option.name} is not available")
                         }
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Image(
-                        painter = painterResource(option.iconRes),
-                        contentDescription = null,
-                        modifier = Modifier.size(36.dp),
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = option.name,
-                                style = AnvilTextStyles.CardTitle,
-                                color = colors.primaryText,
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                option.tags.forEach { tag ->
-                                    AnvilChip(text = tag)
-                                }
-                            }
-                        }
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            text = description,
-                            style = AnvilTextStyles.BodySmall,
-                            color = colors.secondaryText,
-                        )
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    QuickSelectionIndicator(selected = selected)
-                }
+                    },
+                    modifier = Modifier.alpha(if (enabled) 1f else 0.5f),
+                    tag = option.tag,
+                    tagStyle = option.tagStyle,
+                    rowPadding = PaddingValues(10.dp),
+                    iconMarginEnd = 10.dp,
+                    descriptionMinLines = 2,
+                )
                 if (index != options.lastIndex) {
                     HorizontalDivider(thickness = 1.dp, color = colors.border)
                 }

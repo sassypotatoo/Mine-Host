@@ -1,12 +1,15 @@
 package com.example.ui.screens.servers
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -21,6 +24,8 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Landscape
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -37,7 +42,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.MainViewModel
 import com.example.data.ScheduledTask
 import com.example.data.ServerCreationDraft
@@ -48,6 +56,8 @@ import com.example.server.engine.EngineCatalog
 import com.example.server.template.TemplateRegistry
 import com.example.ui.components.AnvilScheduledTaskSheet
 import com.example.ui.components.AnvilScheduledTasksSection
+import com.example.ui.components.AnvilVersionChoice
+import com.example.ui.components.AnvilVersionPickerSheet
 import com.example.ui.components.GlassCard
 import com.example.ui.components.MineHostBrandHeader
 import com.example.ui.components.MineHostButton
@@ -63,7 +73,10 @@ import com.example.ui.servercreation.steps.GamemodeType
 import com.example.data.ServerEdition
 import com.example.server.version.EngineVersionCatalogRepository
 import com.example.server.version.EngineInstallability
+import com.example.server.version.EngineVersion
 import com.example.server.version.installability
+import com.example.ui.theme.AnvilTextStyles
+import com.example.ui.theme.AnvilThemeTokens
 import com.example.ui.theme.BlueSoft
 import com.example.ui.theme.MineHostBackgroundBottom
 import com.example.ui.theme.MineHostBackgroundTop
@@ -81,6 +94,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
+import com.example.R
+import kotlinx.coroutines.flow.MutableStateFlow
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ServerCreationScreen(
@@ -107,6 +123,7 @@ fun ServerCreationScreen(
     var port by remember(existingProfile) { mutableStateOf(existingProfile?.port ?: 19132) }
     var motdRaw by remember(existingProfile) { mutableStateOf(existingProfile?.motd) }
     var motdSheetOpen by remember { mutableStateOf(false) }
+    var showVersionPicker by remember { mutableStateOf(false) }
     var scheduledTasks by remember(existingProfile) {
         mutableStateOf(ScheduledTask.fromJson(existingProfile?.scheduledTasks))
     }
@@ -136,6 +153,19 @@ fun ServerCreationScreen(
 
     val context = androidx.compose.ui.platform.LocalContext.current
     val catalog = (context.applicationContext as? com.example.MineHostApplication)?.catalogRepository
+    val catalogVersions by remember(catalog) {
+        catalog?.versions ?: MutableStateFlow(emptyList<EngineVersion>())
+    }.collectAsState()
+    val versionOptions = remember(catalogVersions, engineId, isEditMode) {
+        if (isEditMode) {
+            emptyList()
+        } else {
+            ServerCreationVersionPresentation.selectableVersions(catalogVersions, engineId)
+        }
+    }
+    val selectedVersionLabel = remember(versionOptions, engineVersionId, bedrockVersion) {
+        ServerCreationVersionPresentation.selectedLabel(versionOptions, engineVersionId, bedrockVersion)
+    }
 
     androidx.compose.runtime.LaunchedEffect(saveResult) {
         if (saveResult is MainViewModel.SaveServerResult.Success) {
@@ -359,6 +389,67 @@ fun ServerCreationScreen(
                             }
                         )
                     }
+                    if (!isEditMode && versionOptions.isNotEmpty()) {
+                        val anvilColors = AnvilThemeTokens.colors
+                        Spacer(Modifier.size(15.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = ServerCreationVersionPresentation.FIELD_LABEL,
+                                    style = AnvilTextStyles.Body.copy(
+                                        fontSize = 15.sp,
+                                        lineHeight = 20.sp,
+                                        fontWeight = FontWeight.Normal,
+                                    ),
+                                    color = anvilColors.contrast,
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = selectedVersionLabel
+                                        ?: ServerCreationVersionPresentation.FIELD_HINT,
+                                    style = AnvilTextStyles.BodySmall.copy(
+                                        fontSize = 12.sp,
+                                        lineHeight = 16.sp,
+                                        fontWeight = FontWeight.Normal,
+                                    ),
+                                    color = anvilColors.secondaryText,
+                                )
+                            }
+                            Spacer(Modifier.size(12.dp))
+                            Button(
+                                onClick = { showVersionPicker = true },
+                                modifier = Modifier.height(40.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = Color.Transparent,
+                                    contentColor = anvilColors.primaryText,
+                                ),
+                                border = BorderStroke(1.dp, anvilColors.border),
+                                contentPadding = PaddingValues(start = 14.dp, end = 10.dp),
+                            ) {
+                                Text(
+                                    text = ServerCreationVersionPresentation.CHOOSE_LABEL,
+                                    style = AnvilTextStyles.Body.copy(
+                                        fontSize = 14.sp,
+                                        lineHeight = 18.sp,
+                                        fontWeight = FontWeight.Normal,
+                                    ),
+                                )
+                                Spacer(Modifier.size(8.dp))
+                                Icon(
+                                    painter = painterResource(R.drawable.anvil_ic_arrow_down),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                    tint = anvilColors.secondaryText,
+                                )
+                            }
+                        }
+                    }
                     if (isJavaEdition) {
                         Spacer(Modifier.size(15.dp))
                         Text("BentoBox gamemode", style = MaterialTheme.typography.titleMedium)
@@ -530,6 +621,22 @@ fun ServerCreationScreen(
             )
             Spacer(Modifier.size(22.dp))
         }
+    }
+    if (showVersionPicker && !isEditMode && versionOptions.isNotEmpty()) {
+        AnvilVersionPickerSheet(
+            choices = versionOptions.map { AnvilVersionChoice(it.version.id, it.label) },
+            selectedKey = engineVersionId,
+            title = ServerCreationVersionPresentation.PICKER_TITLE,
+            subtitle = ServerCreationVersionPresentation.PICKER_SUBTITLE,
+            onSelect = { key ->
+                versionOptions.firstOrNull { it.version.id == key }?.let { option ->
+                    val selection = ServerCreationVersionPresentation.selectionFor(option.version)
+                    engineVersionId = selection.engineVersionId
+                    bedrockVersion = selection.bedrockVersion
+                }
+            },
+            onDismissRequest = { showVersionPicker = false },
+        )
     }
     if (motdSheetOpen) {
         AnvilMotdBuilderSheet(
