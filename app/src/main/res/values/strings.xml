@@ -4,26 +4,45 @@
 
     <!-- Home-screen server widget -->
     <string name="widget_title">MineHost Server</string>
-    <string name="widget_description">Shows a server\'s live status and lets you start or stop it from the home screen.</string>
-    <string name="widget_no_server">No server selected</string>
+    <string name="widget_description">Your server\'s status, with one-tap start</string>
+    <string name="widget_label">Server</string>
+    <string name="widget_choose_title">Which server?</string>
+    <string name="widget_choose_subtitle">The widget shows it and starts it with one tap.</string>
+    <string name="widget_choose_done">Add widget</string>
+    <string name="widget_choose_auto">Automatic</string>
+    <string name="widget_choose_auto_desc">The one running, else the one you used last</string>
+    <string name="widget_no_server">Create a server</string>
     <string name="widget_content_server_icon">Server icon</string>
     <string name="widget_detail_placeholder">Tap refresh to load</string>
+    <string name="widget_preview_name">My server</string>
     <string name="widget_status_online">Online</string>
     <string name="widget_status_starting">Starting</string>
-    <string name="widget_status_sleeping">Sleeping</string>
+    <string name="widget_status_sleeping">Asleep</string>
     <string name="widget_status_stopping">Stopping</string>
     <string name="widget_status_stopped">Offline</string>
     <string name="widget_status_error">Error</string>
-    <string name="widget_action_start">Start</string>
-    <string name="widget_action_stop">Stop</string>
+    <string name="widget_action_start">Start %1$s</string>
+    <string name="widget_action_stop">Stop %1$s</string>
     <string name="widget_action_refresh">Refresh</string>
     <string name="widget_action_copy">Copy IP</string>
     <string name="widget_players_count" translatable="false">%1$d/%2$d players</string>
+    <string name="widget_players_label">Players</string>
+    <string name="widget_uptime">Uptime</string>
+    <string name="widget_never_started">Not started yet</string>
+    <string name="widget_offline_no_address">Not running</string>
+    <string name="widget_address_unavailable">Address unavailable</string>
+    <string name="widget_players_value" translatable="false">%1$d / %2$d</string>
+    <string name="widget_start_hint">Start it with the button above</string>
+    <string name="widget_tap_to_copy">Tap to copy the address</string>
+    <string name="widget_players_online_toast">Players are online. Open the app to stop the server.</string>
     <string name="widget_address_copied">Copied %1$s</string>
     <string name="widget_address_label">Server address</string>
+    <string name="server_ip_label_java">JAVA IP</string>
+    <string name="server_ip_label_bedrock">BEDROCK IP</string>
 
     <!-- Quick Settings tile -->
-    <string name="tile_no_server">No server yet</string>
+    <string name="tile_label">Server</string>
+    <string name="tile_no_server">Create a server</string>
 
     <!-- Self-hosted update manager -->
     <string name="update_settings_title">App Updates</string>

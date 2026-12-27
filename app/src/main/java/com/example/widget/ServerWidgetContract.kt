@@ -6,7 +6,6 @@ import android.content.SharedPreferences
 import android.appwidget.AppWidgetManager
 import com.example.R
 import com.example.server.ServerStatus
-import com.example.server.isBlocking
 import com.example.server.isTransitioning
 import com.example.server.canStart
 
@@ -58,14 +57,14 @@ internal object ServerWidgetContract {
     }
 }
 
-/** Visual styling attached to a status, chosen so the pill and text read at a glance. */
-internal enum class WidgetStatusStyle(val labelRes: Int, val pillRes: Int, val textColor: Int) {
-    ONLINE(R.string.widget_status_online, R.drawable.widget_status_online, 0xFF6EE7A0.toInt()),
-    SLEEPING(R.string.widget_status_sleeping, R.drawable.widget_status_starting, 0xFF93C5FD.toInt()),
-    STARTING(R.string.widget_status_starting, R.drawable.widget_status_starting, 0xFFFFD27A.toInt()),
-    STOPPING(R.string.widget_status_stopping, R.drawable.widget_status_starting, 0xFFFFD27A.toInt()),
-    STOPPED(R.string.widget_status_stopped, R.drawable.widget_status_stopped, 0xFFB3FFFFFF.toInt()),
-    ERROR(R.string.widget_status_error, R.drawable.widget_status_error, 0xFFFF9A9A.toInt());
+/** Visual styling attached to a status: label resource, status-dot colour and text colour. */
+internal enum class WidgetStatusStyle(val labelRes: Int, val dotColor: Int, val textColor: Int) {
+    ONLINE(R.string.widget_status_online, 0xFF43CC6D.toInt(), 0xFFB3FFFFFF.toInt()),
+    SLEEPING(R.string.widget_status_sleeping, 0xFF60A5FA.toInt(), 0xFFB3FFFFFF.toInt()),
+    STARTING(R.string.widget_status_starting, 0xFFFFBD2E.toInt(), 0xFFB3FFFFFF.toInt()),
+    STOPPING(R.string.widget_status_stopping, 0xFFFFBD2E.toInt(), 0xFFB3FFFFFF.toInt()),
+    STOPPED(R.string.widget_status_stopped, 0xFF94A3B8.toInt(), 0xFFB3FFFFFF.toInt()),
+    ERROR(R.string.widget_status_error, 0xFFFF5252.toInt(), 0xFFB3FFFFFF.toInt());
 }
 
 /** How a status should be presented on the widget. Pure function; trivial to unit test. */
@@ -84,10 +83,11 @@ internal fun ServerStatus.widgetStyle(): WidgetStatusStyle = when (this) {
 }
 
 /**
- * True while the widget's toggle button may be pressed. A blocking runtime (any transition or
- * ONLINE) is already owned by the app process, so the widget must not race it.
+ * True while the widget's action button may be pressed: startable states and ONLINE (stop).
+ * Transitional states are owned by the app process, so the widget hides its action until the
+ * runtime settles instead of racing it.
  */
-internal fun ServerStatus.widgetToggleEnabled(): Boolean = !isBlocking() || canStart()
+internal fun ServerStatus.widgetToggleEnabled(): Boolean = !isTransitioning()
 
 /** True when the widget's toggle button should offer a start (stopped / failed / crashed). */
 internal fun ServerStatus.widgetToggleWantsStart(): Boolean = canStart()

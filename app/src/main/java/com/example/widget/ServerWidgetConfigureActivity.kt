@@ -1,13 +1,13 @@
 package com.example.widget
 
 import android.appwidget.AppWidgetManager
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,91 +16,112 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.MineHostApplication
+import com.example.R
 import com.example.data.ServerProfile
-import com.example.ui.components.EmptyState
+import com.example.server.ServerStatus
+import com.example.ui.components.AnvilCard
+import com.example.ui.components.AnvilPrimaryButton
+import com.example.ui.components.ServerWorldArtwork
+import com.example.ui.theme.AnvilTheme
+import com.example.ui.theme.AnvilTextStyles
+import com.example.ui.theme.AnvilThemeTokens
 
 /**
  * Picker shown by the launcher when a MineHost widget is placed on the home screen.
  *
- * Mirrors Anvil MC's `ServerWidgetConfigureActivity`: it stores the chosen server under
- * `w_<appWidgetId>` and always returns `RESULT_OK` with the widget id (an Android requirement —
- * returning anything else cancels the placement). A widget can be re-picked afterwards because
- * the provider info declares `reconfigurable` + `configuration_optional`.
+ * Matches Anvil MC's `activity_widget_configure.xml`: a hero "Which server?" title, an
+ * "Automatic" row plus one row per real MineHost profile (procedural server icon, name and live
+ * status), and a full-width primary "Add widget" button. Choosing a server stores the profile id
+ * for this widget; choosing Automatic removes it so the widget resolves the running / selected /
+ * recently started / first profile at render time. The activity always returns [RESULT_OK] with
+ * the widget id (an Android requirement — returning anything else cancels placement); an
+ * unconfigured widget defaults to Automatic.
  */
 class ServerWidgetConfigureActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        var appWidgetId = intent?.extras?.getInt(
+        val appWidgetId = intent?.extras?.getInt(
             AppWidgetManager.EXTRA_APPWIDGET_ID,
             AppWidgetManager.INVALID_APPWIDGET_ID
         ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
         if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
-            // Launched without a widget id (e.g. re-configure with no extras): nothing to bind to.
             finish()
             return
         }
 
         setResult(RESULT_CANCELED)
+        val app = application as MineHostApplication
+        val darkMode = getSharedPreferences(UI_PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_DARK_MODE, false)
+        enableEdgeToEdge()
 
         setContent {
-            MaterialTheme {
-                val app = application as MineHostApplication
+            AnvilTheme(darkTheme = darkMode) {
                 val profiles by app.profileRepository.profiles.collectAsState()
-                var selectedId by remember {
-                    mutableStateOf(
-                        ServerWidgetContract.serverIdFor(this, appWidgetId)
-                            ?: profiles.firstOrNull()?.id
-                    )
+                // Empty string is the saveable sentinel for Automatic; ids are never blank.
+                var selectedKey by rememberSaveable {
+                    mutableStateOf(ServerWidgetContract.serverIdFor(this, appWidgetId).orEmpty())
                 }
 
-                // Profiles load asynchronously in MineHostApplication.onCreate; once they
-                // arrive, default to (or repair a moved/deleted selection to) the first profile
-                // so "Place widget" is enabled without an extra tap.
-                LaunchedEffect(profiles) {
-                    if (profiles.isNotEmpty() && profiles.none { it.id == selectedId }) {
-                        selectedId = profiles.first().id
-                    }
+                LaunchedEffect(Unit) {
+                    app.profileRepository.loadProfiles()
+                }
+
+                // A selection that no longer resolves behaves as Automatic until the user picks
+                // another row, so the widget never points at a deleted profile.
+                val effectiveSelectedId = selectedKey.takeIf { key ->
+                    key.isNotBlank() && profiles.any { it.id == key }
                 }
 
                 ServerWidgetConfigureScreen(
                     profiles = profiles,
-                    selectedId = selectedId,
-                    onSelect = { selectedId = it },
+                    selectedId = effectiveSelectedId,
+                    statusFor = { app.serverManager.getStatus(it) },
+                    onSelect = { selectedKey = it.orEmpty() },
                     onConfirm = {
-                        ServerWidgetContract.setServerIdFor(this, appWidgetId, selectedId)
-                        val result = intent.apply {
-                            putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
-                        }
-                        setResult(RESULT_OK, result)
+                        ServerWidgetContract.setServerIdFor(this, appWidgetId, effectiveSelectedId)
+                        setResult(
+                            RESULT_OK,
+                            intent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+                        )
                         ServerWidgetProvider.refreshAll(this)
                         finish()
                     },
-                    onCancel = { finish() }
                 )
             }
         }
+    }
+
+    private companion object {
+        const val UI_PREFS_NAME = "minehost_ui_prefs"
+        const val KEY_DARK_MODE = "dark_mode"
     }
 }
 
@@ -108,93 +129,133 @@ class ServerWidgetConfigureActivity : ComponentActivity() {
 private fun ServerWidgetConfigureScreen(
     profiles: List<ServerProfile>,
     selectedId: String?,
-    onSelect: (String) -> Unit,
+    statusFor: (String) -> ServerStatus,
+    onSelect: (String?) -> Unit,
     onConfirm: () -> Unit,
-    onCancel: () -> Unit,
 ) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color(0xFF0D0F14))
-    ) {
-        Column(modifier = Modifier.padding(20.dp)) {
-            Text(
-                text = "Choose a server",
-                fontSize = 22.sp,
-                color = Color.White,
-                style = MaterialTheme.typography.titleLarge
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = "This widget will show that server's status and let you start it or stop it.",
-                fontSize = 13.sp,
-                color = Color(0xB3FFFFFF),
-                style = MaterialTheme.typography.bodySmall
-            )
-            Spacer(Modifier.height(16.dp))
-
-            if (profiles.isEmpty()) {
-                EmptyState(
-                    title = "No servers yet",
-                    message = "Create a server in MineHost first, then place the widget again.",
-                    modifier = Modifier.fillMaxWidth()
+    val colors = AnvilThemeTokens.colors
+    val context = LocalContext.current
+    Surface(modifier = Modifier.fillMaxSize(), color = colors.background) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(colors.background)
+                .systemBarsPadding(),
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 24.dp, end = 24.dp, top = 32.dp, bottom = 16.dp),
+            ) {
+                Text(
+                    text = context.getString(R.string.widget_choose_title),
+                    style = AnvilTextStyles.Hero,
+                    color = colors.primaryText,
                 )
-            } else {
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(vertical = 4.dp)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = context.getString(R.string.widget_choose_subtitle),
+                    style = AnvilTextStyles.HeroSubtitle,
+                    color = colors.secondaryText,
+                )
+                Spacer(Modifier.height(24.dp))
+
+                AnvilCard(
+                    shape = RoundedCornerShape(16.dp),
+                    contentPadding = PaddingValues(vertical = 4.dp),
                 ) {
-                    items(profiles, key = { it.id }) { profile ->
-                        ServerRow(
-                            profile = profile,
+                    ConfigureChoiceRow(
+                        title = context.getString(R.string.widget_choose_auto),
+                        description = context.getString(R.string.widget_choose_auto_desc),
+                        selected = selectedId == null,
+                        onClick = { onSelect(null) },
+                        icon = {
+                            Icon(
+                                painter = painterResource(R.drawable.anvil_ic_server),
+                                contentDescription = null,
+                                modifier = Modifier.size(24.dp),
+                                tint = colors.secondaryText,
+                            )
+                        },
+                    )
+                    profiles.forEach { profile ->
+                        ConfigureChoiceRow(
+                            title = profile.name,
+                            description = context.getString(
+                                statusFor(profile.id).widgetStyle().labelRes
+                            ),
                             selected = profile.id == selectedId,
-                            onClick = { onSelect(profile.id) }
+                            onClick = { onSelect(profile.id) },
+                            icon = {
+                                ServerWorldArtwork(
+                                    customIconPath = profile.iconPath,
+                                    activeWorldPath = null,
+                                    modifier = Modifier.size(24.dp),
+                                    corner = 5.dp,
+                                    iconStyle = profile.iconStyle,
+                                    serverName = profile.name,
+                                    iconSeed = profile.iconSeed,
+                                    serverId = profile.id,
+                                )
+                            },
                         )
                     }
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = "Cancel",
-                    color = Color(0xB3FFFFFF),
-                    modifier = Modifier
-                        .clickable { onCancel() }
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
-                )
-                Spacer(Modifier.width(8.dp))
-                Button(onClick = onConfirm, enabled = selectedId != null) {
-                    Text("Place widget")
-                }
-            }
+            AnvilPrimaryButton(
+                text = context.getString(R.string.widget_choose_done),
+                onClick = onConfirm,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 24.dp, end = 24.dp, bottom = 20.dp),
+            )
         }
     }
 }
 
 @Composable
-private fun ServerRow(profile: ServerProfile, selected: Boolean, onClick: () -> Unit) {
+private fun ConfigureChoiceRow(
+    title: String,
+    description: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    icon: @Composable () -> Unit,
+) {
+    val colors = AnvilThemeTokens.colors
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color(0x1AFFFFFF), androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
-            .clickable { onClick() }
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .clickable(onClick = onClick)
+            .padding(start = 12.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        RadioButton(selected = selected, onClick = onClick)
-        Spacer(Modifier.width(8.dp))
+        RadioButton(
+            selected = selected,
+            onClick = null,
+            colors = RadioButtonDefaults.colors(
+                selectedColor = colors.accent,
+                unselectedColor = colors.secondaryText,
+            ),
+        )
+        Spacer(Modifier.size(10.dp))
+        icon()
+        Spacer(Modifier.size(12.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(profile.name, color = Color.White, fontSize = 15.sp)
             Text(
-                text = "Port ${profile.port} • ${profile.memoryMb} MB",
-                color = Color(0x99FFFFFF),
-                fontSize = 12.sp
+                text = title,
+                style = AnvilTextStyles.CardTitle.copy(fontSize = 15.sp),
+                color = colors.primaryText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
-        }
-        if (profile.autoRestart) {
-            Text("Auto-restart", color = Color(0x664CD964), fontSize = 11.sp)
+            Spacer(Modifier.height(3.dp))
+            Text(
+                text = description,
+                style = AnvilTextStyles.BodySmall.copy(fontSize = 12.sp),
+                color = colors.secondaryText,
+            )
         }
     }
 }

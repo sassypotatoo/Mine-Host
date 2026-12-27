@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.drawable.Icon
 import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
@@ -22,13 +23,13 @@ import kotlinx.coroutines.launch
  * MineHost Quick Settings tile.
  *
  * Parity with Anvil MC's `ServerTileService`: one tile bound to the app's active server whose
- * label is the server name and whose subtitle is the live status; tapping toggles the runtime,
- * and with no server to act on it simply opens the app. Unlike the Anvil original, the active
- * server is resolved from MineHost's own state (`selected_server_id`, falling back to the first
- * profile) rather than a dedicated tile target, so the tile needs no separate configuration flow.
- *
- * State mapping is deliberately blunt — ACTIVE when the runtime is ONLINE, INACTIVE otherwise —
- * so the tint the platform draws for the tile matches what a tap is about to do (stop vs start).
+ * label is the server name, subtitle is the live status, and state is ACTIVE while online or
+ * starting / UNAVAILABLE while stopping / INACTIVE otherwise. With no server to act on the tile
+ * shows the app name and an honest "Create a server" subtitle and opens the app. Tapping toggles
+ * the runtime (respecting the lock screen via [unlockAndRun]) and opens the app when no runtime
+ * can be toggled. Unlike the Anvil original, the active server is resolved from MineHost's own
+ * state (`selected_server_id`, falling back to the first profile) rather than a dedicated tile
+ * target.
  */
 class ServerTileService : TileService() {
 
@@ -75,27 +76,58 @@ class ServerTileService : TileService() {
 
     private fun render(app: MineHostApplication) {
         val tile = qsTile ?: return
+        tile.icon = Icon.createWithResource(this, R.drawable.app_icon_symbol)
         val profile = profileFor(app, currentServerId)
         if (profile == null) {
-            tile.state = Tile.STATE_UNAVAILABLE
-            tile.label = getString(R.string.widget_title)
+            val label = getString(R.string.app_name)
+            val subtitleText = getString(R.string.widget_no_server)
+            tile.state = Tile.STATE_INACTIVE
+            tile.label = label
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                tile.subtitle = getString(R.string.tile_no_server)
+                tile.subtitle = subtitleText
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                tile.contentDescription = label + ", " + subtitleText
             }
             tile.updateTile()
             return
         }
 
         val status = app.serverManager.getStatus(profile.id)
+        val statusText = getString(status.widgetStyle().labelRes)
         tile.label = profile.name
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            tile.subtitle = getString(status.widgetStyle().labelRes)
+            tile.subtitle = statusText
         }
-        tile.state = if (status == ServerStatus.ONLINE) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+        tile.state = when (status) {
+            ServerStatus.ONLINE,
+            ServerStatus.WORLD_VERIFIED,
+            ServerStatus.PREPARING,
+            ServerStatus.DOWNLOADING,
+            ServerStatus.STARTING,
+            ServerStatus.PROCESS_STARTED,
+            ServerStatus.NETWORK_READY,
+            ServerStatus.ENGINE_READY,
+            ServerStatus.WORLD_PROVISIONALLY_LOADED -> Tile.STATE_ACTIVE
+            ServerStatus.STOPPING -> Tile.STATE_UNAVAILABLE
+            else -> Tile.STATE_INACTIVE
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            tile.contentDescription = profile.name + ", " + statusText
+        }
         tile.updateTile()
     }
 
     override fun onClick() {
+        super.onClick()
+        if (isLocked) {
+            unlockAndRun { handleClick() }
+        } else {
+            handleClick()
+        }
+    }
+
+    private fun handleClick() {
         val app = applicationContext as? MineHostApplication ?: return
         val profile = profileFor(app, currentServerId)
         if (profile == null) {
