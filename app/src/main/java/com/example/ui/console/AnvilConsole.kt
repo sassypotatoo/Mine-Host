@@ -115,7 +115,7 @@ private val filterPillSpecs = listOf(
 )
 
 /**
- * Recovered Anvil Logs screen (fragment_logs.xml + LogsFragment.smali + LV1/*):
+ * Recovered Anvil Logs screen (fragment_logs.xml + LogsFragment.smali + LV1 helpers):
  * - centered "— LIVE OUTPUT —" header with search/share actions,
  * - expandable find bar (match count + level filter pills with counts),
  * - quick command chips (hidden while search is open),
