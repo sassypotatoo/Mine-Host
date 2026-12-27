@@ -118,6 +118,7 @@ class ServerProfileRepository(
                 onlineMode = draft.onlineMode,
                 autoRestart = draft.autoRestart,
                 autoBackup = draft.autoBackup,
+                scheduledTasks = ScheduledTask.toJson(draft.scheduledTasks),
                 edition = if (TemplateRegistry.isJavaEditionEngine(draft.engineId)) ServerEdition.JAVA else draft.edition,
                 networkType = storedNetworkType,
                 minecraftVersion = draft.minecraftVersion ?: draft.bedrockVersion,
@@ -348,7 +349,11 @@ class ServerProfileRepository(
                     hardcore = changes.hardcore ?: current.hardcore,
                     whitelistEnabled = changes.whitelistEnabled ?: current.whitelistEnabled,
                     whitelistEntries = changes.whitelistEntries ?: current.whitelistEntries,
-                    scheduledTasks = changes.scheduledTasks ?: current.scheduledTasks,
+                    scheduledTasks = if (changes.clearScheduledTasks) {
+                        null
+                    } else {
+                        changes.scheduledTasks ?: current.scheduledTasks
+                    },
                     javaStartFlags = changes.javaStartFlags ?: current.javaStartFlags,
                     javaProgramArgs = changes.javaProgramArgs ?: current.javaProgramArgs,
                     customJarPath = changes.customJarPath ?: current.customJarPath,

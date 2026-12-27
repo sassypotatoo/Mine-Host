@@ -39,12 +39,15 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.example.MainViewModel
+import com.example.data.ScheduledTask
 import com.example.data.ServerCreationDraft
 import com.example.data.ServerProfileChanges
 import com.example.server.Downloader
 import com.example.server.ServerStatus
 import com.example.server.engine.EngineCatalog
 import com.example.server.template.TemplateRegistry
+import com.example.ui.components.AnvilScheduledTaskSheet
+import com.example.ui.components.AnvilScheduledTasksSection
 import com.example.ui.components.GlassCard
 import com.example.ui.components.MineHostBrandHeader
 import com.example.ui.components.MineHostButton
@@ -104,6 +107,11 @@ fun ServerCreationScreen(
     var port by remember(existingProfile) { mutableStateOf(existingProfile?.port ?: 19132) }
     var motdRaw by remember(existingProfile) { mutableStateOf(existingProfile?.motd) }
     var motdSheetOpen by remember { mutableStateOf(false) }
+    var scheduledTasks by remember(existingProfile) {
+        mutableStateOf(ScheduledTask.fromJson(existingProfile?.scheduledTasks))
+    }
+    var scheduledSheetOpen by remember { mutableStateOf(false) }
+    var scheduledSheetTask by remember { mutableStateOf<ScheduledTask?>(null) }
     var iconStyle by remember(existingProfile) {
         mutableStateOf(
             existingProfile?.iconStyle
@@ -417,6 +425,21 @@ fun ServerCreationScreen(
                 }
             }
 
+            AnvilScheduledTasksSection(
+                tasks = scheduledTasks,
+                onAdd = {
+                    scheduledSheetTask = null
+                    scheduledSheetOpen = true
+                },
+                onEdit = { task ->
+                    scheduledSheetTask = task
+                    scheduledSheetOpen = true
+                },
+                onRemove = { task ->
+                    scheduledTasks = ScheduledTasksPresentation.remove(scheduledTasks, task.id)
+                }
+            )
+
             GlassCard(Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(15.dp)) {
                     PastelIcon(
@@ -465,7 +488,9 @@ fun ServerCreationScreen(
                                 motd = composedMotd,
                                 iconStyle = composedIconStyle,
                                 iconSeed = iconSeed.takeIf { iconStyle == ServerIconPresets.STYLE_PRESET },
-                                gamemodeType = if (edition == ServerEdition.JAVA) gamemodeType else null
+                                gamemodeType = if (edition == ServerEdition.JAVA) gamemodeType else null,
+                                scheduledTasks = ScheduledTask.toJson(scheduledTasks),
+                                clearScheduledTasks = scheduledTasks.isEmpty()
                             ),
                             selectedIconUri.takeIf { iconStyle == ServerIconPresets.STYLE_YOUR_IMAGE }
                         )
@@ -491,7 +516,8 @@ fun ServerCreationScreen(
                                 motd = composedMotd,
                                 iconStyle = composedIconStyle,
                                 iconSeed = iconSeed.takeIf { iconStyle == ServerIconPresets.STYLE_PRESET },
-                                gamemodeType = if (edition == ServerEdition.JAVA) gamemodeType else null
+                                gamemodeType = if (edition == ServerEdition.JAVA) gamemodeType else null,
+                                scheduledTasks = scheduledTasks
                             ),
                             selectedIconUri.takeIf { iconStyle == ServerIconPresets.STYLE_YOUR_IMAGE }
                         )
@@ -510,6 +536,20 @@ fun ServerCreationScreen(
             initialMotd = motdRaw,
             onDismissRequest = { motdSheetOpen = false },
             onApply = { motdRaw = it },
+        )
+    }
+    if (scheduledSheetOpen) {
+        AnvilScheduledTaskSheet(
+            existing = scheduledSheetTask,
+            onDismissRequest = {
+                scheduledSheetOpen = false
+                scheduledSheetTask = null
+            },
+            onSave = { saved ->
+                scheduledTasks = ScheduledTasksPresentation.saveInto(scheduledTasks, saved)
+                scheduledSheetOpen = false
+                scheduledSheetTask = null
+            },
         )
     }
 }

@@ -282,6 +282,8 @@ data class ServerProfileChanges(
     val whitelistEnabled: Boolean? = null,
     val whitelistEntries: String? = null,
     val scheduledTasks: String? = null,
+    /** Explicitly persists an empty task list (empty JSON serializes to null). */
+    val clearScheduledTasks: Boolean = false,
     val javaStartFlags: String? = null,
     val javaProgramArgs: String? = null,
     val customJarPath: String? = null,

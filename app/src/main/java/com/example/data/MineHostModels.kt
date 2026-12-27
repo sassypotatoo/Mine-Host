@@ -63,6 +63,8 @@ data class ServerCreationDraft(
     val pregenRadius: Int? = null,
     /** Anvil quick setup: idle sleep timeout in minutes (0 disables). */
     val idleSleepMinutes: Int = 0,
+    /** Anvil scheduled tasks persisted with the new profile. */
+    val scheduledTasks: List<ScheduledTask> = emptyList(),
 )
 
 data class ServerRuntimeEvent(
