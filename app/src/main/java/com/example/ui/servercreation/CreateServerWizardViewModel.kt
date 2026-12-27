@@ -90,6 +90,31 @@ class CreateServerWizardViewModel(application: Application) : AndroidViewModel(a
         _draft.value = newDraft
     }
 
+    private var quickSetupInitKey: String? = null
+
+    /**
+     * Prepares a clean Anvil Quick Setup draft once per flow entry. Returning to the same
+     * flow (e.g. rotation) keeps user input; switching gamemode resets the draft.
+     */
+    fun initializeQuickSetup(isGamemodeMode: Boolean, gamemodeType: String?) {
+        val key = "$isGamemodeMode:$gamemodeType"
+        if (quickSetupInitKey == key) return
+        quickSetupInitKey = key
+        setDraft(
+            CreateServerDraft(
+                edition = ServerEdition.JAVA,
+                memoryMb = 1024,
+                maxPlayers = 10,
+                idleSleepMinutes = 30,
+                onlineMode = true,
+                pregenRadius = 500,
+                geyserEnabled = !isGamemodeMode,
+                gamemodeType = if (isGamemodeMode) gamemodeType else null,
+            )
+        )
+        selectEngine(TemplateRegistry.JAVA_PAPER)
+    }
+
     fun selectEngine(template: ServerTemplate) {
         val currentEdition = _draft.value.edition ?: ServerEdition.BEDROCK
         // Only allow engines that match the selected edition
@@ -718,6 +743,7 @@ class CreateServerWizardViewModel(application: Application) : AndroidViewModel(a
             networkType = if (isJava) com.example.data.ServerNetworkType.JAVA_TCP else com.example.data.ServerNetworkType.BEDROCK_RAKNET_UDP,
             minecraftVersion = bedrockVersion,
             minecraftEulaAccepted = currentDraft.minecraftEulaAccepted,
+            onlineMode = currentDraft.onlineMode,
             motd = buildMOTD(currentDraft),
             installWelcomePack = currentDraft.installWelcomePack,
             // BentoBox gamemode markers are a Java-edition concept; never persist them on Bedrock profiles.
@@ -735,6 +761,11 @@ class CreateServerWizardViewModel(application: Application) : AndroidViewModel(a
             iconSeed = currentDraft.iconSeed.takeIf {
                 currentDraft.iconStyle == com.example.data.ServerIconPresets.STYLE_PRESET
             },
+            whitelistEnabled = currentDraft.whitelistEnabled,
+            whitelistEntries = currentDraft.whitelistEntries?.takeIf { currentDraft.whitelistEnabled && it.isNotBlank() },
+            pregenEnabled = currentDraft.pregenEnabled && isJava,
+            pregenRadius = currentDraft.pregenRadius,
+            idleSleepMinutes = currentDraft.idleSleepMinutes,
         )
         mainViewModel.createServer(
             draft = creationDraft,

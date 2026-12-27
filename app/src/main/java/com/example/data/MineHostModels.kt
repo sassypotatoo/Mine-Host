@@ -55,6 +55,14 @@ data class ServerCreationDraft(
     val geyserEnabled: Boolean = false,
     /** Anvil F38 explicit procedural icon seed (null falls back to the server id). */
     val iconSeed: Int? = null,
+    /** Anvil quick setup: whitelist allow-list persisted on the new profile. */
+    val whitelistEnabled: Boolean = false,
+    val whitelistEntries: String? = null,
+    /** Anvil quick setup: Chunky world pre-generation. */
+    val pregenEnabled: Boolean = false,
+    val pregenRadius: Int = 500,
+    /** Anvil quick setup: idle sleep timeout in minutes (0 disables). */
+    val idleSleepMinutes: Int = 0,
 )
 
 data class ServerRuntimeEvent(

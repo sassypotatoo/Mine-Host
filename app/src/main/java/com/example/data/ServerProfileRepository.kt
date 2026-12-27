@@ -131,6 +131,11 @@ class ServerProfileRepository(
                 skinsRestorerEnabled = draft.skinsRestorerEnabled,
                 geyserEnabled = draft.geyserEnabled,
                 iconSeed = draft.iconSeed,
+                whitelistEnabled = draft.whitelistEnabled,
+                whitelistEntries = draft.whitelistEntries?.takeIf { draft.whitelistEnabled && it.isNotBlank() },
+                pregenEnabled = draft.pregenEnabled,
+                pregenRadius = draft.pregenRadius,
+                idleSleepMinutes = draft.idleSleepMinutes,
             )
 
             val metadataResult = saveProfileMetadataLocked(profile)

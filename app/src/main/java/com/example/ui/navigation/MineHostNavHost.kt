@@ -5,6 +5,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -31,8 +32,10 @@ import com.example.ui.screens.plugins.PluginManagerScreen
 import com.example.ui.screens.profile.*
 import com.example.ui.screens.servers.*
 import com.example.ui.screens.datapacks.ServerDatapacksScreen
-import com.example.ui.servercreation.CreateServerWizardScreen
+import com.example.ui.servercreation.GamemodeSelectionScreen
+import com.example.ui.servercreation.QuickSetupScreen
 import com.example.ui.servercreation.SetupTypeScreen
+import com.example.ui.servercreation.gamemodeDisplayName
 import com.example.ui.screens.tools.*
 import com.example.ui.screens.transfer.PhoneTransferScreen
 import com.example.ui.screens.versions.VersionManagerScreen
@@ -146,15 +149,30 @@ fun MineHostNavHost(appState: MineHostAppState, viewModel: MainViewModel, modifi
                 )
             }
             composable(MineHostDestination.ServerCreation.route) {
-                CreateServerWizardScreen(viewModel, onBack = { appState.navController.popBackStack() }, onDone = { appState.navController.popBackStack() })
-            }
-            composable(MineHostDestination.ServerGamemodeCreation.route) {
-                CreateServerWizardScreen(
+                QuickSetupScreen(
                     mainViewModel = viewModel,
                     onBack = { appState.navController.popBackStack() },
                     onDone = { appState.navController.popBackStack() },
-                    initialStep = "GAMEMODE",
                 )
+            }
+            composable(MineHostDestination.ServerGamemodeCreation.route) {
+                var gamemodeType by rememberSaveable { mutableStateOf<String?>(null) }
+                val selectedGamemode = gamemodeType
+                if (selectedGamemode == null) {
+                    GamemodeSelectionScreen(
+                        onBack = { appState.navController.popBackStack() },
+                        onSelect = { gamemodeType = it },
+                    )
+                } else {
+                    QuickSetupScreen(
+                        mainViewModel = viewModel,
+                        onBack = { gamemodeType = null },
+                        onDone = { appState.navController.popBackStack() },
+                        isGamemodeMode = true,
+                        gamemodeType = selectedGamemode,
+                        gamemodeName = gamemodeDisplayName(selectedGamemode),
+                    )
+                }
             }
             composable(MineHostDestination.ServerFullCreation.route) {
                 ServerCreationScreen(viewModel, serverId = null, onBack = { appState.navController.popBackStack() }, onDone = { appState.navController.popBackStack() })

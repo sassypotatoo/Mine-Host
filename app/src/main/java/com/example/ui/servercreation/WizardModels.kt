@@ -115,4 +115,14 @@ data class CreateServerDraft(
      * can turn it off on the Datapacks step.
      */
     val installWelcomePack: Boolean = true,
+    /** Anvil quick setup: verify players with Mojang (online mode). */
+    val onlineMode: Boolean = true,
+    /** Anvil quick setup: whitelist allow-list. */
+    val whitelistEnabled: Boolean = false,
+    val whitelistEntries: String? = null,
+    /** Anvil quick setup: Chunky world pre-generation. */
+    val pregenEnabled: Boolean = false,
+    val pregenRadius: Int = 500,
+    /** Anvil quick setup: idle sleep timeout in minutes (0 disables). */
+    val idleSleepMinutes: Int = 30,
 )
