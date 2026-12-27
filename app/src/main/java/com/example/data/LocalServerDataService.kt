@@ -119,6 +119,7 @@ class LocalServerDataService(
         relativePath: String,
         maxTextBytes: Int = DEFAULT_PREVIEW_TEXT_BYTES,
         maxBinaryBytes: Int = DEFAULT_PREVIEW_BINARY_BYTES,
+        maxLogGzipBytes: Int = LOG_TAIL_PREVIEW_BYTES,
     ): FilePreviewOutcome {
         val resolved = resolve(relativePath) ?: return FilePreviewOutcome.Failure("Unsafe file path")
         if (!resolved.isFile) {
@@ -128,6 +129,19 @@ class LocalServerDataService(
         val extension = file.extension.lowercase(Locale.ROOT)
         return runCatching {
             when {
+                isGzipLogFile(file.name) -> {
+                    val (content, truncated) = readGzipTail(file, maxLogGzipBytes)
+                    FilePreviewOutcome.Success(
+                        FilePreview.Text(
+                            relativePath = relativePath,
+                            name = file.name,
+                            size = file.length(),
+                            lastModified = file.lastModified(),
+                            content = content,
+                            truncated = truncated,
+                        )
+                    )
+                }
                 extension in TEXT_PREVIEW_EXTENSIONS -> {
                     val (bytes, truncated) = readLeadingBytes(file, maxTextBytes)
                     FilePreviewOutcome.Success(
@@ -171,6 +185,56 @@ class LocalServerDataService(
                 }
             }
         }.getOrElse { FilePreviewOutcome.Failure(it.message ?: "Unable to preview file") }
+    }
+
+    private fun isGzipLogFile(name: String): Boolean =
+        name.lowercase(Locale.ROOT).endsWith(".log.gz")
+
+    /**
+     * Streams a gzipped log and keeps its newest bytes up to [limit]. Gzip cannot be read from
+     * the end, so the whole stream is decompressed but only the bounded tail is retained. When
+     * the log exceeds the limit the partial first line is dropped so the preview starts on a
+     * real line boundary.
+     */
+    private fun readGzipTail(file: File, limit: Int): Pair<String, Boolean> {
+        require(limit > 0) { "Preview limit must be positive" }
+        val ring = ByteArray(limit)
+        var write = 0
+        var size = 0
+        var total = 0L
+        java.util.zip.GZIPInputStream(file.inputStream().buffered()).use { input ->
+            val chunk = ByteArray(8192)
+            while (true) {
+                val read = input.read(chunk)
+                if (read < 0) break
+                total += read
+                var source = 0
+                var remaining = read
+                while (remaining > 0) {
+                    val first = minOf(remaining, limit - write)
+                    System.arraycopy(chunk, source, ring, write, first)
+                    write = (write + first) % limit
+                    source += first
+                    remaining -= first
+                    size = minOf(limit, size + first)
+                }
+            }
+        }
+        val truncated = total > limit
+        val bytes = ByteArray(size)
+        if (size < limit || write == 0) {
+            System.arraycopy(ring, 0, bytes, 0, size)
+        } else {
+            val first = limit - write
+            System.arraycopy(ring, write, bytes, 0, first)
+            System.arraycopy(ring, 0, bytes, first, write)
+        }
+        var content = String(bytes, Charsets.UTF_8)
+        if (truncated) {
+            val newline = content.indexOf('\n')
+            if (newline >= 0 && newline + 1 < content.length) content = content.substring(newline + 1)
+        }
+        return content to truncated
     }
 
     private fun readLeadingBytes(file: File, limit: Int): Pair<ByteArray, Boolean> {
@@ -1391,7 +1455,8 @@ class LocalServerDataService(
         const val MAX_IMPORTED_FILE_BYTES = 512L * 1024 * 1024
         const val MAX_EXTRACTED_BYTES = 2L * 1024 * 1024 * 1024
         const val MAX_EXTRACT_ENTRIES = 10_000
-        const val DEFAULT_PREVIEW_TEXT_BYTES = 256 * 1024
+        const val DEFAULT_PREVIEW_TEXT_BYTES = 512 * 1024
+        const val LOG_TAIL_PREVIEW_BYTES = 512 * 1024
         const val DEFAULT_PREVIEW_BINARY_BYTES = 512
         const val MAX_PREVIEW_IMAGE_BYTES = 25L * 1024 * 1024
         val TEXT_PREVIEW_EXTENSIONS = setOf(

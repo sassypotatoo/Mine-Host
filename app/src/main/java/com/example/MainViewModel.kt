@@ -64,8 +64,10 @@ import com.example.files.FileClipboard
 import com.example.files.FileClipboardMode
 import com.example.files.FileConflictPolicy
 import com.example.files.FileDeleteOutcome
+import com.example.files.FileMeasure
 import com.example.files.PendingImportConflict
 import com.example.files.PendingPasteConflict
+import com.example.files.FilePreview
 import com.example.files.FilePreviewOutcome
 import com.example.files.FilePreviewState
 import com.example.files.FileSortMode
@@ -1726,6 +1728,59 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return service.resolveExistingFile(relativePath)
     }
 
+    /** Lists real subfolders under a server-root-relative path, sorted case-insensitively. */
+    suspend fun listSubfolders(
+        relativePath: String,
+        serverId: String? = _selectedServerId.value,
+    ): List<String> {
+        val id = serverId ?: return emptyList()
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                dataServiceFor(id).list(relativePath)
+                    .filter { it.isDirectory }
+                    .map { it.name }
+                    .sortedWith(String.CASE_INSENSITIVE_ORDER)
+            }.getOrDefault(emptyList())
+        }
+    }
+
+    /**
+     * Recursively measures a server file or folder (Anvil U1/O.l): total bytes of files and
+     * recursive file count. Returns null if the entry is missing or outside the server root.
+     */
+    suspend fun measureServerFile(
+        relativePath: String,
+        serverId: String? = _selectedServerId.value,
+    ): FileMeasure? {
+        val id = serverId ?: return null
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val profile = profileFor(id) ?: return@runCatching null
+                val root = File(profile.serverDirectory).canonicalFile
+                val target = File(root, relativePath).canonicalFile
+                if (target.path != root.path && !target.path.startsWith(root.path + File.separator)) {
+                    return@runCatching null
+                }
+                when {
+                    !target.exists() -> null
+                    target.isFile -> FileMeasure(totalSize = target.length(), fileCount = 1)
+                    target.isDirectory -> {
+                        var totalSize = 0L
+                        var fileCount = 0
+                        target.walkTopDown().forEach { entry ->
+                            if (entry.isFile) {
+                                totalSize += entry.length()
+                                fileCount += 1
+                            }
+                        }
+                        FileMeasure(totalSize = totalSize, fileCount = fileCount)
+                    }
+                    else -> null
+                }
+            }.getOrNull()
+        }
+    }
+
     fun setFileBrowserOptions(
         query: String,
         sort: FileSortMode,
@@ -1828,6 +1883,66 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val path = editorPathByServer[id] ?: return showMessage("The file editor no longer belongs to this server")
         val service = dataServiceFor(id)
         runOperation({ service.writeText(path, content) }) { refreshFiles(id) }
+    }
+
+    /**
+     * Saves the current previewed text file after an explicit preview edit. Refuses truncated
+     * previews so a partial read can never overwrite the full file. Returns success via
+     * [onComplete] on the main dispatcher.
+     */
+    fun savePreviewText(
+        relativePath: String,
+        content: String,
+        serverId: String,
+        onComplete: (Boolean) -> Unit = {},
+    ) {
+        if (requireMutableServer(serverId, "editing files") == null) {
+            onComplete(false)
+            return
+        }
+        val current = _filePreview.value
+        val preview = current?.preview
+        if (current == null || current.serverId != serverId || current.relativePath != relativePath || preview !is FilePreview.Text) {
+            showMessage("The preview no longer belongs to this file")
+            onComplete(false)
+            return
+        }
+        if (preview.truncated) {
+            showMessage("File is too large to save from the preview")
+            onComplete(false)
+            return
+        }
+        viewModelScope.launch {
+            beginOperation()
+            val result = try {
+                withContext(Dispatchers.IO) { dataServiceFor(serverId).writeText(relativePath, content) }
+            } catch (error: Throwable) {
+                OperationResult(false, error.message ?: "Unable to save file")
+            } finally {
+                endOperation()
+            }
+            if (result.success) {
+                val service = dataServiceFor(serverId)
+                val savedFile = service.resolveExistingFile(relativePath)
+                val updatedPreview = preview.copy(
+                    content = content,
+                    size = savedFile?.length() ?: content.toByteArray(Charsets.UTF_8).size.toLong(),
+                    lastModified = savedFile?.lastModified() ?: System.currentTimeMillis(),
+                )
+                val latest = _filePreview.value
+                if (latest?.serverId == serverId && latest.relativePath == relativePath) {
+                    _filePreview.value = FilePreviewState(
+                        serverId = serverId,
+                        relativePath = relativePath,
+                        loading = false,
+                        preview = updatedPreview,
+                    )
+                }
+                refreshFiles(serverId)
+            }
+            showMessage(if (result.success) "Saved" else "Couldn't save file")
+            onComplete(result.success)
+        }
     }
 
     fun createFolder(name: String, serverId: String? = _selectedServerId.value) {
@@ -2103,6 +2218,39 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (requireMutableServer(id, "extracting archives") == null) return
         val service = dataServiceFor(id)
         runOperation({ service.extract(zipRelativePath, destinationParent, overwrite) }) {
+            refreshFiles(id)
+            refreshPlugins(id)
+            refreshBackups(id)
+            refreshWorlds(id)
+        }
+    }
+
+    /**
+     * Anvil "Extract to &lt;name&gt;": creates (or reuses) a folder named after the archive in the
+     * current browser folder, then extracts into it without overwriting existing entries.
+     */
+    fun extractZipToNewFolder(
+        zipRelativePath: String,
+        folderName: String,
+        serverId: String? = _selectedServerId.value,
+    ) {
+        val id = serverId ?: return
+        if (requireMutableServer(id, "extracting archives") == null) return
+        val safeName = folderName.trim().replace('/', '_').replace('\\', '_')
+        if (safeName.isBlank()) {
+            showMessage("Enter a folder name")
+            return
+        }
+        val parent = filePathByServer[id].orEmpty()
+        val targetParent = if (parent.isBlank()) safeName else "$parent/$safeName"
+        val service = dataServiceFor(id)
+        runOperation({
+            val created = service.createFolder(parent, safeName)
+            if (!created.success && created.message != "Folder already exists") {
+                return@runOperation created
+            }
+            service.extract(zipRelativePath, targetParent, overwrite = false)
+        }) {
             refreshFiles(id)
             refreshPlugins(id)
             refreshBackups(id)

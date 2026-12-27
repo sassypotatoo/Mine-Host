@@ -24,13 +24,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -42,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -49,8 +49,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -248,39 +250,68 @@ fun AnvilTextInputDialog(
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
     @DrawableRes iconRes: Int = R.drawable.anvil_ic_message,
+    initialValue: String = "",
+    selectBaseName: Boolean = false,
+    confirmEnabled: (String) -> Boolean = { it.isNotBlank() },
 ) {
     val colors = AnvilThemeTokens.colors
-    var value by remember { mutableStateOf("") }
-    val submit = { if (value.isNotBlank()) onConfirm(value.trim()) }
+    var value by remember(initialValue, selectBaseName) {
+        val lastDot = initialValue.lastIndexOf('.')
+        val selectionEnd = when {
+            initialValue.startsWith(".") && !selectBaseName -> 0
+            selectBaseName && lastDot > 0 -> lastDot
+            else -> initialValue.length
+        }
+        mutableStateOf(
+            TextFieldValue(
+                text = initialValue,
+                selection = TextRange(0, selectionEnd),
+            )
+        )
+    }
+    val canSubmit = confirmEnabled(value.text)
+    val submit = { if (confirmEnabled(value.text)) onConfirm(value.text.trim()) }
     AnvilDialogSurface(onDismissRequest = onDismiss) {
         AnvilDialogIcon(iconRes = iconRes, tint = colors.accent)
         AnvilDialogTitle(title)
         Spacer(Modifier.height(20.dp))
-        OutlinedTextField(
-            value = value,
-            onValueChange = { value = it },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text(hint, style = AnvilTextStyles.Body.copy(fontSize = 15.sp), color = colors.secondaryText) },
-            textStyle = AnvilTextStyles.Body.copy(fontSize = 15.sp, color = colors.contrast),
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Send),
-            keyboardActions = KeyboardActions(onSend = { submit() }),
-            shape = RoundedCornerShape(14.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = colors.accent,
-                unfocusedBorderColor = colors.border,
-                focusedContainerColor = colors.card,
-                unfocusedContainerColor = colors.card,
-                cursorColor = colors.accent,
-            ),
-        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(colors.card)
+                .border(1.dp, colors.border, RoundedCornerShape(14.dp)),
+        ) {
+            BasicTextField(
+                value = value,
+                onValueChange = { value = it },
+                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                textStyle = AnvilTextStyles.Body.copy(fontSize = 15.sp, color = colors.contrast),
+                singleLine = true,
+                cursorBrush = SolidColor(colors.accent),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { submit() }),
+                decorationBox = { innerTextField ->
+                    Box {
+                        if (value.text.isEmpty()) {
+                            Text(
+                                text = hint,
+                                style = AnvilTextStyles.Body.copy(fontSize = 15.sp),
+                                color = colors.secondaryText,
+                            )
+                        }
+                        innerTextField()
+                    }
+                },
+            )
+        }
         Spacer(Modifier.height(24.dp))
         AnvilDialogActionButton(
             label = confirmLabel,
             onClick = submit,
             container = colors.accent,
             contentColor = colors.background,
-            enabled = value.isNotBlank(),
+            enabled = canSubmit,
         )
         AnvilDialogCancelButton(label = "Cancel", onClick = onDismiss)
     }

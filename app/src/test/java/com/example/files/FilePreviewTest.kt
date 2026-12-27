@@ -6,6 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.util.zip.GZIPOutputStream
 
 class FilePreviewTest {
 
@@ -61,6 +62,34 @@ class FilePreviewTest {
         assertTrue(partialPreview.hexDump.startsWith("00000000  00 41"))
         assertTrue(partialPreview.hexDump.endsWith(".A"))
         assertTrue(partialPreview.truncated)
+    }
+
+    @Test
+    fun previewsGzipLogTailAndDropsPartialFirstLine() = withRoot { root ->
+        val log = File(root, "latest.log.gz")
+        GZIPOutputStream(log.outputStream()).use { output ->
+            output.write("first line\nsecond line\n".toByteArray(Charsets.UTF_8))
+        }
+        val service = LocalServerDataService(rootProvider = { root })
+
+        val outcome = service.readPreview("latest.log.gz") as FilePreviewOutcome.Success
+        val preview = outcome.preview as FilePreview.Text
+        assertEquals("first line\nsecond line\n", preview.content)
+        assertFalse(preview.truncated)
+        assertEquals(log.length(), preview.size)
+
+        val truncatedOutcome = service.readPreview("latest.log.gz", maxLogGzipBytes = 16) as FilePreviewOutcome.Success
+        val truncatedPreview = truncatedOutcome.preview as FilePreview.Text
+        assertTrue(truncatedPreview.truncated)
+        assertEquals("second line\n", truncatedPreview.content)
+    }
+
+    @Test
+    fun rejectsDamagedGzipLogsAsFailure() = withRoot { root ->
+        File(root, "broken.log.gz").writeBytes(byteArrayOf(0x1F, 0x8B.toByte(), 0x00, 0x01))
+        val service = LocalServerDataService(rootProvider = { root })
+        val outcome = service.readPreview("broken.log.gz")
+        assertTrue(outcome is FilePreviewOutcome.Failure)
     }
 
     @Test
