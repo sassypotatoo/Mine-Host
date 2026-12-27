@@ -593,7 +593,7 @@ class CreateServerWizardViewModel(application: Application) : AndroidViewModel(a
     val canContinue = combine(_currentStep, _draft) { step, draft ->
         when (step) {
             WizardStep.BASICS -> draft.serverName.isNotBlank()
-            WizardStep.MOTD -> draft.motdLine1.isNotBlank()
+            WizardStep.MOTD -> !draft.motdRaw.isNullOrBlank() || draft.motdLine1.isNotBlank()
             WizardStep.GAMEMODE -> draft.gamemodeType != null
             WizardStep.EDITION -> draft.edition != null
             WizardStep.ENGINE -> draft.engine?.id?.let(::isEngineAvailable) == true
@@ -642,6 +642,7 @@ class CreateServerWizardViewModel(application: Application) : AndroidViewModel(a
      * Format: §<color><line1>\n<line2> (matching Anvil's MOTD format)
      */
     private fun buildMOTD(draft: CreateServerDraft): String {
+        draft.motdRaw?.takeIf { it.isNotBlank() }?.let { return it }
         val color = draft.motdColor
         val line1 = draft.motdLine1.takeIf { it.isNotBlank() } ?: "Welcome to my server!"
         val line2 = draft.motdLine2.takeIf { it.isNotBlank() }

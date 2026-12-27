@@ -125,4 +125,6 @@ data class CreateServerDraft(
     val pregenRadius: Int = 500,
     /** Anvil quick setup: idle sleep timeout in minutes (0 disables). */
     val idleSleepMinutes: Int = 30,
+    /** Anvil MOTD builder raw serialized MOTD (color/style codes). Preferred over legacy lines. */
+    val motdRaw: String? = null,
 )

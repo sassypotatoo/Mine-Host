@@ -130,4 +130,26 @@ in your pocket</string>
     <string name="onboarding_preview_dash_memory">Phone memory</string>
     <string name="onboarding_preview_dash_memory_value">3.5 GB</string>
     <string name="onboarding_preview_dash_memory_detail">of 8 GB in use</string>
+    <!-- Anvil MOTD builder (recovered dialog_motd_builder.xml / view_motd_editor.xml) -->
+    <string name="action_apply">Apply</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="motd_builder_advanced_hide">Hide color codes</string>
+    <string name="motd_builder_advanced_show">Edit color codes</string>
+    <string name="motd_builder_colors_label">COLORS</string>
+    <string name="motd_builder_default_text">A Minecraft Server</string>
+    <string name="motd_builder_editor_hint">Type your server description…</string>
+    <string name="motd_builder_hint">Enter your MOTD text…</string>
+    <string name="motd_builder_limit_hint">Up to 2 lines of about 45 characters. Longer lines get cut off in the server list.</string>
+    <string name="motd_builder_line_count">Line %1$d: %2$d/%3$d</string>
+    <string name="motd_builder_preview_label">PREVIEW</string>
+    <string name="motd_builder_select_hint">Select text, then tap a color or style.</string>
+    <string name="motd_builder_styles_label">STYLES</string>
+    <string name="motd_builder_subtitle">Create a styled server description</string>
+    <string name="motd_builder_title">MOTD builder</string>
+    <string name="motd_style_bold">Bold</string>
+    <string name="motd_style_italic">Italic</string>
+    <string name="motd_style_obfuscated">Obfuscated</string>
+    <string name="motd_style_reset">Reset</string>
+    <string name="motd_style_strikethrough">Strikethrough</string>
+    <string name="motd_style_underline">Underline</string>
 </resources>

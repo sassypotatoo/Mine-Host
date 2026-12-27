@@ -71,6 +71,8 @@ import com.example.ui.components.GlassCard
 import com.example.ui.components.MineHostButton
 import com.example.ui.components.PastelIcon
 import com.example.ui.components.SettingsRow
+import com.example.ui.motd.AnvilMotdBuilderSheet
+import com.example.ui.motd.MotdBuilderLogic
 import com.example.ui.theme.BlueSoft
 import com.example.ui.theme.GreenSoft
 import com.example.ui.theme.MineHostBlue
@@ -95,6 +97,7 @@ fun ServerSettingsScreen(viewModel: MainViewModel, serverId: String) {
     val canEdit = status == ServerStatus.STOPPED || status == ServerStatus.FAILED || status == ServerStatus.CRASHED
     LaunchedEffect(serverId) { viewModel.selectServer(serverId) }
     var draft by remember(saved) { mutableStateOf(saved) }
+    var sleepMotdSheetOpen by remember { mutableStateOf(false) }
     var mapInstalled by remember(profile?.serverDirectory) { mutableStateOf(false) }
     var skinsInstalled by remember(profile?.serverDirectory) { mutableStateOf(false) }
     var geyserInstalled by remember(profile?.serverDirectory) { mutableStateOf(false) }
@@ -468,12 +471,12 @@ fun ServerSettingsScreen(viewModel: MainViewModel, serverId: String) {
                         }
                     )
                     HorizontalDivider(color = MineHostDivider)
-                    EditableTextRow(
+                    SettingsRow(
                         title = "Sleeping MOTD",
-                        subtitle = "Shown while sleeping (blank uses the default)",
+                        subtitle = MotdBuilderLogic.displayTextFromMotd(draft.sleepMotd)
+                            .ifBlank { "Shown while sleeping (blank uses the default)" },
                         icon = Icons.Outlined.Bedtime,
-                        value = draft.sleepMotd,
-                        onValue = { draft = draft.copy(sleepMotd = it) }
+                        onClick = { sleepMotdSheetOpen = true }
                     )
                     HorizontalDivider(color = MineHostDivider)
                     EditableTextRow(
@@ -512,6 +515,14 @@ fun ServerSettingsScreen(viewModel: MainViewModel, serverId: String) {
                 enabled = canEdit && !operationInProgress && draft.serverName.isNotBlank()
             )
         }
+    }
+    if (sleepMotdSheetOpen) {
+        AnvilMotdBuilderSheet(
+            initialMotd = draft.sleepMotd,
+            isSleepMode = true,
+            onDismissRequest = { sleepMotdSheetOpen = false },
+            onApply = { draft = draft.copy(sleepMotd = it) },
+        )
     }
 }
 

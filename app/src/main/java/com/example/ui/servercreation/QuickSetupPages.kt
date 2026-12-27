@@ -68,6 +68,8 @@ import com.example.ui.components.AnvilSecondaryButton
 import com.example.ui.components.AnvilSkeleton
 import com.example.ui.components.AnvilSwitch
 import com.example.ui.components.AnvilTextInput
+import com.example.ui.motd.AnvilMotdBuilderSheet
+import com.example.ui.motd.MotdBuilderLogic
 import com.example.ui.theme.AnvilTextStyles
 import com.example.ui.theme.AnvilThemeTokens
 import com.example.world.SeedParseResult
@@ -246,15 +248,26 @@ internal fun QuickSetupNamePage(
         Spacer(Modifier.height(24.dp))
         QuickSmallLabel("Description (optional)")
         Spacer(Modifier.height(8.dp))
+        val descriptionPreview = remember(draft.motdRaw, draft.motdLine1, draft.motdLine2) {
+            when {
+                !draft.motdRaw.isNullOrBlank() ->
+                    MotdBuilderLogic.displayTextFromMotd(draft.motdRaw)
+                draft.motdLine1.isNotBlank() || draft.motdLine2.isNotBlank() ->
+                    listOf(draft.motdLine1, draft.motdLine2)
+                        .filter { it.isNotBlank() }
+                        .joinToString("\n")
+                else -> ""
+            }
+        }
         AnvilCard(
             onClick = { motdEditorOpen = true },
             contentPadding = PaddingValues(14.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = draft.motdLine1.ifBlank { "Server description" },
+                    text = descriptionPreview.ifBlank { "Server description" },
                     style = AnvilTextStyles.Body.copy(fontSize = 15.sp),
-                    color = if (draft.motdLine1.isBlank()) colors.secondaryText else colors.primaryText,
+                    color = if (descriptionPreview.isBlank()) colors.secondaryText else colors.primaryText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
@@ -277,69 +290,24 @@ internal fun QuickSetupNamePage(
     }
 
     if (motdEditorOpen) {
-        var line1 by remember(draft.motdLine1) { mutableStateOf(draft.motdLine1) }
-        var line2 by remember(draft.motdLine2) { mutableStateOf(draft.motdLine2) }
-        var colorCode by remember(draft.motdColor) { mutableStateOf(draft.motdColor) }
-        val colorOptions = listOf(
-            "§f" to "White",
-            "§a" to "Green",
-            "§e" to "Yellow",
-            "§b" to "Aqua",
-            "§6" to "Gold",
-            "§c" to "Red",
-            "§d" to "Light purple",
-        )
-        AnvilDialog(
-            title = "Server description",
-            onDismissRequest = { motdEditorOpen = false },
-            confirmLabel = "Save",
-            onConfirm = {
-                wizardViewModel.updateDraft {
-                    it.copy(motdLine1 = line1.trim(), motdLine2 = line2.trim(), motdColor = colorCode)
-                }
-                motdEditorOpen = false
-            },
-            dismissLabel = "Cancel",
-            onDismiss = { motdEditorOpen = false },
-        ) {
-            Column {
-                AnvilTextInput(
-                    value = line1,
-                    onValueChange = { line1 = it.take(60) },
-                    label = "Line 1",
-                    placeholder = "Welcome to my server!",
-                )
-                Spacer(Modifier.height(10.dp))
-                AnvilTextInput(
-                    value = line2,
-                    onValueChange = { line2 = it.take(60) },
-                    label = "Line 2 (optional)",
-                    placeholder = "Shown below line 1",
-                )
-                Spacer(Modifier.height(14.dp))
-                QuickSmallLabel("TEXT COLOR")
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for (option in colorOptions.take(4)) {
-                        AnvilChip(
-                            text = option.second,
-                            selected = colorCode == option.first,
-                            onClick = { colorCode = option.first },
-                        )
-                    }
-                }
-                Spacer(Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for (option in colorOptions.drop(4)) {
-                        AnvilChip(
-                            text = option.second,
-                            selected = colorCode == option.first,
-                            onClick = { colorCode = option.first },
-                        )
-                    }
+        val initialMotd = remember(draft.motdRaw, draft.motdLine1, draft.motdLine2, draft.motdColor) {
+            draft.motdRaw?.takeIf { it.isNotBlank() } ?: buildString {
+                val color = draft.motdColor
+                val line1 = draft.motdLine1.trim()
+                val line2 = draft.motdLine2.trim()
+                if (line1.isNotBlank()) {
+                    append(color).append(line1)
+                    if (line2.isNotBlank()) append('\n').append(color).append(line2)
                 }
             }
         }
+        AnvilMotdBuilderSheet(
+            initialMotd = initialMotd,
+            onDismissRequest = { motdEditorOpen = false },
+            onApply = { motd ->
+                wizardViewModel.updateDraft { it.copy(motdRaw = motd) }
+            },
+        )
     }
 }
 
@@ -2259,11 +2227,15 @@ internal fun QuickSetupSummaryPage(
         isJava -> "Java"
         else -> "Bedrock"
     }
-    val motdPreview = buildString {
-        append(draft.motdLine1.ifBlank { "Welcome to my server!" })
-        if (draft.motdLine2.isNotBlank()) {
-            append('\n')
-            append(draft.motdLine2)
+    val motdPreview = if (!draft.motdRaw.isNullOrBlank()) {
+        MotdBuilderLogic.displayTextFromMotd(draft.motdRaw)
+    } else {
+        buildString {
+            append(draft.motdLine1.ifBlank { "Welcome to my server!" })
+            if (draft.motdLine2.isNotBlank()) {
+                append('\n')
+                append(draft.motdLine2)
+            }
         }
     }
 

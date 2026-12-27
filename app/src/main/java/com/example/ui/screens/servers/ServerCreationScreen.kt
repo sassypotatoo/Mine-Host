@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Landscape
 import androidx.compose.material.icons.outlined.Person
@@ -25,7 +26,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,12 +37,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.example.MainViewModel
 import com.example.data.ServerCreationDraft
@@ -59,6 +53,9 @@ import com.example.ui.components.PastelIcon
 import com.example.data.ServerIconPresets
 import com.example.ui.components.IconPickerPalette
 import com.example.ui.components.ServerIconPicker
+import com.example.ui.motd.AnvilMotdBuilderSheet
+import com.example.ui.motd.MotdBuilderLogic
+import com.example.ui.motd.buildMotdAnnotatedString
 import com.example.ui.servercreation.steps.GamemodeType
 import com.example.data.ServerEdition
 import com.example.server.version.EngineVersionCatalogRepository
@@ -105,12 +102,8 @@ fun ServerCreationScreen(
     var memoryMb by remember(existingProfile) { mutableStateOf(existingProfile?.memoryMb ?: 600) }
     var maxPlayers by remember(existingProfile) { mutableStateOf(existingProfile?.maxPlayers ?: 10) }
     var port by remember(existingProfile) { mutableStateOf(existingProfile?.port ?: 19132) }
-    var motdLine1 by remember(existingProfile) { mutableStateOf(motdLine(existingProfile?.motd, 0)) }
-    var motdLine2 by remember(existingProfile) { mutableStateOf(motdLine(existingProfile?.motd, 1)) }
-    var motdColor by remember(existingProfile) { mutableStateOf(parseMotdColor(existingProfile?.motd)) }
-    var motdBold by remember(existingProfile) { mutableStateOf(parseMotdStyle(existingProfile?.motd).bold) }
-    var motdItalic by remember(existingProfile) { mutableStateOf(parseMotdStyle(existingProfile?.motd).italic) }
-    var motdObfuscated by remember(existingProfile) { mutableStateOf(parseMotdStyle(existingProfile?.motd).obfuscated) }
+    var motdRaw by remember(existingProfile) { mutableStateOf(existingProfile?.motd) }
+    var motdSheetOpen by remember { mutableStateOf(false) }
     var iconStyle by remember(existingProfile) {
         mutableStateOf(
             existingProfile?.iconStyle
@@ -122,10 +115,7 @@ fun ServerCreationScreen(
         )
     }
     var iconSeed by remember(existingProfile) { mutableStateOf(existingProfile?.iconSeed) }
-    // MOTD is stored with § codes so engines render the same string the player sees here.
-    val composedMotd = remember(motdLine1, motdLine2, motdColor, motdBold, motdItalic, motdObfuscated) {
-        buildMotd(motdLine1, motdLine2, motdColor, motdBold, motdItalic, motdObfuscated).ifBlank { null }
-    }
+    val composedMotd = remember(motdRaw) { motdRaw?.takeIf { it.isNotBlank() } }
     val composedIconStyle = remember(iconStyle) { iconStyle.takeIf { it.isNotBlank() } }
     var selectedIconUri by remember { mutableStateOf<Uri?>(null) }
     var edition by remember(existingProfile) {
@@ -264,88 +254,46 @@ fun ServerCreationScreen(
                         shape = RoundedCornerShape(16.dp)
                     )
                     Spacer(Modifier.size(15.dp))
+                    val motdChars = remember(motdRaw) {
+                        MotdBuilderLogic.parseAndNormalize(motdRaw.orEmpty())
+                    }
                     Text("Server MOTD", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Two lines, up to 45 characters each. The color and style you pick apply to both lines.",
+                        "Two lines, up to 45 characters each. Tap the preview to open the MOTD builder.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MineHostTextSecondary
                     )
                     Spacer(Modifier.size(10.dp))
-                    OutlinedTextField(
-                        value = motdLine1,
-                        onValueChange = { if (it.length <= MOTD_MAX_LENGTH) motdLine1 = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        placeholder = { Text("A Minecraft Server") },
-                        label = { Text("Line 1") },
-                        shape = RoundedCornerShape(16.dp),
-                        supportingText = { Text("${motdLine1.length}/$MOTD_MAX_LENGTH") }
-                    )
-                    Spacer(Modifier.size(8.dp))
-                    OutlinedTextField(
-                        value = motdLine2,
-                        onValueChange = { if (it.length <= MOTD_MAX_LENGTH) motdLine2 = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        placeholder = { Text("Survival · Friendly · No griefing") },
-                        label = { Text("Line 2") },
-                        shape = RoundedCornerShape(16.dp),
-                        supportingText = { Text("${motdLine2.length}/$MOTD_MAX_LENGTH") }
-                    )
-                    Spacer(Modifier.size(10.dp))
-                    Text("MOTD color", style = MaterialTheme.typography.bodyMedium, color = MineHostTextSecondary)
-                    Spacer(Modifier.size(6.dp))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MOTD_COLORS.forEach { (code, label, argb) ->
-                            FilterChip(
-                                selected = motdColor == code,
-                                onClick = { motdColor = code },
-                                label = { Text(label) },
-                                leadingIcon = {
-                                    Box(
-                                        Modifier
-                                            .size(14.dp)
-                                            .clip(RoundedCornerShape(4.dp))
-                                            .background(Color(argb))
-                                    ) }
-                            )
-                        }
-                    }
-                    Spacer(Modifier.size(10.dp))
-                    Text("MOTD style", style = MaterialTheme.typography.bodyMedium, color = MineHostTextSecondary)
-                    MotdStyleToggle("Bold (§l)", motdBold) { motdBold = it }
-                    MotdStyleToggle("Italic (§o)", motdItalic) { motdItalic = it }
-                    MotdStyleToggle("Obfuscated (§k)", motdObfuscated) { motdObfuscated = it }
-                    Spacer(Modifier.size(10.dp))
-                    Text("Preview", style = MaterialTheme.typography.bodyMedium, color = MineHostTextSecondary)
-                    Spacer(Modifier.size(6.dp))
-                    Box(
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(16.dp))
                             .background(Color(0xFF1B1E24))
-                            .padding(14.dp)
+                            .clickable { motdSheetOpen = true }
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (motdLine1.isBlank() && motdLine2.isBlank()) {
+                        if (motdChars.isEmpty()) {
                             Text(
                                 "Shown in the Minecraft server list once started.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFF8A8F98)
+                                color = Color(0xFF8A8F98),
+                                modifier = Modifier.weight(1f)
                             )
                         } else {
                             Text(
-                                text = motdPreviewText(motdLine1, motdLine2, motdColor, motdBold, motdItalic),
-                                style = MaterialTheme.typography.bodyLarge
+                                text = buildMotdAnnotatedString(motdChars),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = Color.White,
+                                modifier = Modifier.weight(1f)
                             )
-                            if (motdObfuscated) {
-                                Spacer(Modifier.size(6.dp))
-                                Text(
-                                    "Obfuscated text cycles random characters in game; this preview shows the plain message.",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFF8A8F98)
-                                )
-                            }
                         }
+                        Spacer(Modifier.size(10.dp))
+                        Icon(
+                            Icons.Outlined.Edit,
+                            contentDescription = "Edit MOTD",
+                            tint = MineHostTextSecondary
+                        )
                     }
                     Spacer(Modifier.size(15.dp))
                     Text("Server edition", style = MaterialTheme.typography.titleMedium)
@@ -557,147 +505,11 @@ fun ServerCreationScreen(
             Spacer(Modifier.size(22.dp))
         }
     }
-}
-
-/**
- * MOTD builder support: Minecraft-style § codes (color + style) stored as plain
- * text so engines and existing profile JSON can round-trip them unchanged.
- * Format stored per line: §<color>§<styles...><text>, two lines joined by \n.
- */
-private data class MotdStyle(val bold: Boolean = false, val italic: Boolean = false, val obfuscated: Boolean = false)
-
-private const val MOTD_DEFAULT_COLOR = "f"
-
-/** Anvil's MOTD is two lines of ~45 characters; we cap at 45 to match. */
-private const val MOTD_MAX_LENGTH = 45
-
-/** (code, label, argb) for the Minecraft § color codes a player can pick. */
-private val MOTD_COLORS: List<Triple<String, String, Long>> = listOf(
-    Triple("0", "Black", 0xFF000000L),
-    Triple("1", "Dark Blue", 0xFF0000AAL),
-    Triple("2", "Dark Green", 0xFF00AA00L),
-    Triple("3", "Dark Aqua", 0xFF00AAAAL),
-    Triple("4", "Dark Red", 0xFFAA0000L),
-    Triple("6", "Gold", 0xFFFFAA00L),
-    Triple("7", "Gray", 0xFFAAAAAAL),
-    Triple("9", "Blue", 0xFF5555FFL),
-    Triple("a", "Green", 0xFF55FF55L),
-    Triple("c", "Red", 0xFFFF5555L),
-    Triple("d", "Pink", 0xFFFF55FFL),
-    Triple("e", "Yellow", 0xFFFFFF55L),
-    Triple("f", "White", 0xFFFFFFFFL),
-)
-
-/** Styled two-line preview of the MOTD as the Minecraft server list renders it. */
-private fun motdPreviewText(
-    line1: String,
-    line2: String,
-    color: String,
-    bold: Boolean,
-    italic: Boolean,
-): AnnotatedString = buildAnnotatedString {
-    val span = SpanStyle(
-        color = Color(motdColorArgb(color)),
-        fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
-        fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal,
-    )
-    listOf(line1, line2).filter { it.isNotBlank() }.forEachIndexed { index, line ->
-        if (index > 0) append('\n')
-        withStyle(span) { append(line) }
-    }
-}
-
-/**
- * The [index]-th line of a stored MOTD (§ codes and all), or "" when absent. Splitting on the
- * raw newline keeps the codes attached, so editing an existing server never loses its colour.
- */
-private fun motdLine(motd: String?, index: Int): String {
-    if (motd.isNullOrEmpty()) return ""
-    val lines = motd.split("\n")
-    val raw = if (index == 0) lines.firstOrNull().orEmpty() else lines.getOrNull(1).orEmpty()
-    // Strip the § codes [buildMotd] re-adds from the pickers, so re-saving an existing MOTD is
-    // idempotent instead of stacking a second colour prefix.
-    return stripMotdCodes(raw)
-}
-
-/** Drops every §<code> pair, leaving only the player-visible text. */
-private fun stripMotdCodes(line: String): String =
-    line.replace(Regex("§[0-9a-fk-or]", RegexOption.IGNORE_CASE), "")
-
-private fun parseMotdColor(motd: String?): String {
-    if (motd.isNullOrEmpty()) return MOTD_DEFAULT_COLOR
-    val index = motd.indexOf('§')
-    if (index < 0 || index + 1 >= motd.length) return MOTD_DEFAULT_COLOR
-    val code = motd[index + 1]
-    return if (code in '0'..'9' || code in 'a'..'f') code.toString() else MOTD_DEFAULT_COLOR
-}
-
-private fun parseMotdStyle(motd: String?): MotdStyle {
-    if (motd.isNullOrEmpty()) return MotdStyle()
-    return MotdStyle(
-        bold = motd.contains("§l"),
-        italic = motd.contains("§o"),
-        obfuscated = motd.contains("§k"),
-    )
-}
-
-private fun buildMotd(
-    line1: String,
-    line2: String,
-    color: String,
-    bold: Boolean,
-    italic: Boolean,
-    obfuscated: Boolean,
-): String {
-    val styles = buildString {
-        if (bold) append('l')
-        if (italic) append('o')
-        if (obfuscated) append('k')
-    }
-    val prefix = "§$color" + if (styles.isEmpty()) "" else styles.map { "§$it" }.joinToString("")
-    return listOf(line1, line2)
-        .filter { it.isNotBlank() }
-        .joinToString("\n") { "$prefix$it" }
-}
-
-/** Minecraft § color codes mapped to ARGB for preview rendering. */
-private fun motdColorArgb(code: String): Long = when (code) {
-    "0" -> 0xFF000000L
-    "1" -> 0xFF0000AAL
-    "2" -> 0xFF00AA00L
-    "3" -> 0xFF00AAAAL
-    "4" -> 0xFFAA0000L
-    "5" -> 0xFFAA00AAL
-    "6" -> 0xFFFFAA00L
-    "7" -> 0xFFAAAAAAL
-    "8" -> 0xFF555555L
-    "9" -> 0xFF5555FFL
-    "a" -> 0xFF55FF55L
-    "b" -> 0xFF55FFFFL
-    "c" -> 0xFFFF5555L
-    "d" -> 0xFFFF55FFL
-    "e" -> 0xFFFFFF55L
-    else -> 0xFFFFFFFFL
-}
-
-@Composable
-private fun MotdStyleToggle(
-    label: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MineHostTextSecondary,
-            modifier = Modifier.weight(1f)
+    if (motdSheetOpen) {
+        AnvilMotdBuilderSheet(
+            initialMotd = motdRaw,
+            onDismissRequest = { motdSheetOpen = false },
+            onApply = { motdRaw = it },
         )
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
