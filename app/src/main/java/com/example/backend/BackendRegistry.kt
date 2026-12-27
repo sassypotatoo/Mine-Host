@@ -35,4 +35,7 @@ object BackendRegistry {
 
     @Volatile
     var subscriptionBilling: SubscriptionBillingProvider = UnavailableSubscriptionBillingProvider
+
+    @Volatile
+    var pcTransfer: com.example.transfer.PcTransferProvider = com.example.transfer.UnavailablePcTransferProvider
 }
