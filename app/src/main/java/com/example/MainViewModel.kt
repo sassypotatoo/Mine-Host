@@ -373,6 +373,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _setupStatusByServer = MutableStateFlow<Map<String, String>>(emptyMap())
     val setupStatusByServer: StateFlow<Map<String, String>> = _setupStatusByServer.asStateFlow()
 
+    private val _pregenRunningServerIds = MutableStateFlow<Set<String>>(emptySet())
+    val pregenRunningServerIds: StateFlow<Set<String>> = _pregenRunningServerIds.asStateFlow()
+
     private val activeOperationCount = AtomicInteger(0)
     private val _operationInProgress = MutableStateFlow(false)
     val operationInProgress: StateFlow<Boolean> = _operationInProgress.asStateFlow()
@@ -1313,6 +1316,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun setPregenRunning(serverId: String, running: Boolean) {
+        _pregenRunningServerIds.update { current ->
+            if (running) current + serverId else current - serverId
+        }
+    }
+
     private fun emitSetupLog(serverId: String, line: String) {
         val snapshot = serverManager.getRuntimeSnapshot(serverId)
         handleLog(serverId, snapshot.sessionId ?: "unknown", line)
@@ -1390,6 +1399,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 setSetupStatus(serverId, "Starting the server…")
                 val orchestrator = ChunkyPregenOrchestrator(setupController)
                 activePregenOrchestrators[serverId] = orchestrator
+                setPregenRunning(serverId, true)
                 val result = try {
                     orchestrator.run(
                         serverId = serverId,
@@ -1408,6 +1418,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 } finally {
                     activePregenOrchestrators.remove(serverId)
+                    setPregenRunning(serverId, false)
                 }
                 when (result) {
                     ChunkyPregenResult.Success -> {
@@ -1438,6 +1449,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             preflightStopRequested.remove(serverId)
             activeBentoOrchestrators.remove(serverId)
             activePregenOrchestrators.remove(serverId)
+            setPregenRunning(serverId, false)
             manualStopRequested.remove(serverId)
             setSetupStatus(serverId, null)
         }

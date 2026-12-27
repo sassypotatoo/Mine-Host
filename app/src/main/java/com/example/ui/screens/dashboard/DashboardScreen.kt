@@ -53,6 +53,8 @@ fun DashboardScreen(
     val metricsByServer by viewModel.metricsByServer.collectAsStateWithLifecycle()
     val playersByServer by viewModel.playersByServer.collectAsStateWithLifecycle()
     val profiles by viewModel.profiles.collectAsStateWithLifecycle()
+    val setupStatusByServer by viewModel.setupStatusByServer.collectAsStateWithLifecycle()
+    val pregenRunningServerIds by viewModel.pregenRunningServerIds.collectAsStateWithLifecycle()
 
     val hasProfile = profiles.isNotEmpty()
 
@@ -121,6 +123,22 @@ fun DashboardScreen(
 
     var showDeleteDialog by remember { mutableStateOf<String?>(null) }
     val serverToDelete = remember(showDeleteDialog, profiles) { profiles.find { it.id == showDeleteDialog } }
+    var pregenMapServerId by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(pregenMapServerId, pregenRunningServerIds) {
+        val openId = pregenMapServerId
+        if (openId != null && openId !in pregenRunningServerIds) {
+            pregenMapServerId = null
+        }
+    }
+
+    val pregenMapServerIdOpen = pregenMapServerId
+    if (pregenMapServerIdOpen != null && pregenMapServerIdOpen in pregenRunningServerIds) {
+        PregenMapSheet(
+            statusText = setupStatusByServer[pregenMapServerIdOpen].orEmpty(),
+            onDismissRequest = { pregenMapServerId = null }
+        )
+    }
 
     if (showDeleteDialog != null && serverToDelete != null) {
         ConfirmationDialog(
@@ -186,6 +204,11 @@ fun DashboardScreen(
                             onMap = { serverId ->
                                 viewModel.selectServer(serverId)
                                 onNavigate(MineHostDestination.ServerMapViewer.createRoute(serverId))
+                            },
+                            startupStatus = setupStatusByServer[server.serverId],
+                            pregenRunning = server.serverId in pregenRunningServerIds,
+                            onViewPregenMap = { serverId ->
+                                pregenMapServerId = serverId
                             }
                         )
                     }

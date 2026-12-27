@@ -38,6 +38,9 @@ import com.example.ui.components.AnvilCardRowDivider
 import com.example.ui.components.AnvilChip
 import com.example.ui.components.AnvilIconButton
 import com.example.ui.components.AnvilStatusDot
+import com.example.ui.components.SegmentBand
+import com.example.ui.components.SegmentBandState
+import com.example.ui.components.SegmentedProgressView
 import com.example.ui.components.ServerWorldArtwork
 import com.example.ui.theme.AnvilTextStyles
 import com.example.ui.theme.AnvilThemeTokens
@@ -56,6 +59,9 @@ fun DashboardServerCard(
     onFiles: (String) -> Unit = {},
     onSettings: (String) -> Unit = {},
     onMap: (String) -> Unit = {},
+    startupStatus: String? = null,
+    pregenRunning: Boolean = false,
+    onViewPregenMap: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -301,6 +307,16 @@ fun DashboardServerCard(
             }
         }
 
+        // Real startup setup progress (BentoBox / Chunky pre-generation preflight)
+        if (!startupStatus.isNullOrBlank()) {
+            Spacer(Modifier.height(12.dp))
+            StartupProgressBlock(
+                statusText = startupStatus,
+                pregenRunning = pregenRunning,
+                onViewPregenMap = { onViewPregenMap(server.serverId) }
+            )
+        }
+
         // Live stats or sleep hint
         if (!isStopped && !isSleeping) {
             Spacer(Modifier.height(12.dp))
@@ -488,6 +504,66 @@ fun DashboardServerCard(
                 contentDescription = "More actions",
                 onClick = { showMore = true }
             )
+        }
+    }
+}
+
+@Composable
+private fun StartupProgressBlock(
+    statusText: String,
+    pregenRunning: Boolean,
+    onViewPregenMap: () -> Unit
+) {
+    val colors = AnvilThemeTokens.colors
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(colors.cardElevated)
+            .border(1.dp, colors.border, RoundedCornerShape(12.dp))
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+    ) {
+        Text(
+            text = statusText,
+            style = AnvilTextStyles.CardTitle.copy(fontSize = 14.sp, lineHeight = 18.sp),
+            color = colors.contrast,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.height(10.dp))
+        SegmentedProgressView(
+            bands = listOf(SegmentBand("startup", SegmentBandState.ACTIVE)),
+            currentStep = 0,
+            stalled = false,
+            activeColor = colors.accent,
+            completedColor = colors.accent,
+            pendingColor = colors.border
+        )
+        if (pregenRunning) {
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier
+                    .offset(x = (-8).dp)
+                    .heightIn(min = 36.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onViewPregenMap)
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.anvil_ic_map),
+                    contentDescription = null,
+                    tint = colors.secondaryText,
+                    modifier = Modifier.size(14.dp)
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = "View map",
+                    style = AnvilTextStyles.CardTitle.copy(fontSize = 13.sp, lineHeight = 16.sp),
+                    color = colors.secondaryText,
+                    maxLines = 1
+                )
+            }
         }
     }
 }

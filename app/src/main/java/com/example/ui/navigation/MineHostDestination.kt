@@ -1,7 +1,6 @@
 package com.example.ui.navigation
 
 import androidx.compose.runtime.Composable
-import com.example.ui.screens.mapviewer.ServerMapViewerScreen
 import com.example.ui.screens.network.NetworkDiscoveryScreen
 
 sealed class MineHostDestination(val route: String) {
@@ -74,19 +73,4 @@ sealed class MineHostDestination(val route: String) {
         )
     }
 
-    // Map Viewer Composable wrapper (Phase 2 port from Anvil MC)
-    @Composable
-    fun MapViewerContent(
-        serverId: String,
-        onReload: () -> Unit,
-        onHideCoordinates: (Boolean) -> Unit,
-        onError: (String) -> Unit
-    ) {
-        ServerMapViewerScreen(
-            serverId = serverId,
-            onReload = onReload,
-            onHideCoordinates = onHideCoordinates,
-            onError = onError
-        )
-    }
 }
