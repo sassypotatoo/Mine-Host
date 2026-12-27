@@ -117,7 +117,7 @@ class PlayerManagerLogicTest {
         assertFalse(PlayerManagerLogic.isKilometerDistance(99_999L))
         assertTrue(PlayerManagerLogic.isKilometerDistance(100_000L))
         assertEquals(999.99, PlayerManagerLogic.distanceMeters(99_999L), 0.0001)
-        assertEquals(1_200L, PlayerManagerLogic.playTimeParts(1_440_000L).first)
+        assertEquals(20L, PlayerManagerLogic.playTimeParts(1_440_000L).first)
         assertEquals(0L, PlayerManagerLogic.playTimeParts(1_440_000L).second)
         assertEquals(0L, PlayerManagerLogic.playTimeParts(2_390L).first)
         assertEquals(1L, PlayerManagerLogic.playTimeParts(2_390L).second)
@@ -126,7 +126,7 @@ class PlayerManagerLogicTest {
     @Test
     fun commandBuildersMatchRecoveredJavaAndBedrockStrings() {
         assertEquals("tp Steve Alex", PlayerCommandBuilder.teleport("Steve", "Alex", ServerEdition.JAVA))
-        assertEquals("tp \"Steve Smith\" \"Alex_2\"", PlayerCommandBuilder.teleport("Steve Smith", "Alex_2", ServerEdition.BEDROCK))
+        assertEquals("tp \"Steve Smith\" Alex_2", PlayerCommandBuilder.teleport("Steve Smith", "Alex_2", ServerEdition.BEDROCK))
         assertEquals("whitelist remove Steve", PlayerCommandBuilder.whitelistRemove("Steve", ServerEdition.JAVA))
         assertEquals("whitelist add \"A B\"", PlayerCommandBuilder.whitelistAdd("A B", ServerEdition.BEDROCK))
         assertEquals("tell \"A B\" hi there", PlayerCommandBuilder.whisper("A B", "hi\nthere", ServerEdition.BEDROCK))

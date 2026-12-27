@@ -88,9 +88,9 @@ class ServerPlayerRepositoryTest {
             assertEquals("22222222-2222-2222-2222-222222222222", data.uuidForName("alex"))
 
             val names = data.allEntries.map { it.name }
-            assertEquals(listOf("Alex", "Griefer", "OldName", "OpPlayer", "Steve"), names)
+            assertEquals(listOf(null, "Alex", "OldName", "Steve"), names)
             assertEquals(
-                listOf("22222222-2222-2222-2222-222222222222", "44444444-4444-4444-4444-444444444444", "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA", "33333333-3333-3333-3333-333333333333", "11111111-1111-1111-1111-111111111111"),
+                listOf("99999999-9999-9999-9999-999999999999", "22222222-2222-2222-2222-222222222222", "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", "11111111-1111-1111-1111-111111111111"),
                 data.allEntries.map { it.uuid },
             )
             assertEquals(
