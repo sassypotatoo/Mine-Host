@@ -60,7 +60,7 @@ data class ServerCreationDraft(
     val whitelistEntries: String? = null,
     /** Anvil quick setup: Chunky world pre-generation. */
     val pregenEnabled: Boolean = false,
-    val pregenRadius: Int = 500,
+    val pregenRadius: Int? = null,
     /** Anvil quick setup: idle sleep timeout in minutes (0 disables). */
     val idleSleepMinutes: Int = 0,
 )
