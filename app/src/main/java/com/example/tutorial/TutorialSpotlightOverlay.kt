@@ -5,8 +5,10 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,17 +20,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -44,7 +39,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.example.ui.servercreation.WizardTheme
+import androidx.compose.ui.unit.sp
+import com.example.ui.theme.AnvilTextStyles
+import com.example.ui.theme.AnvilThemeTokens
 
 /** Where the spotlight is aimed, in the overlay's own coordinate space. */
 data class SpotlightTarget(
@@ -175,10 +172,11 @@ private fun AnimatedTarget(
 private fun DrawScope.drawScrimWithRoundedCutout(
     cutout: SpotlightTarget,
     dim: Color,
-    cornerRadius: CornerRadius = CornerRadius(WizardTheme.OptionCardRadius.toPx(), WizardTheme.OptionCardRadius.toPx()),
+    cornerRadiusDp: Dp = 16.dp,
     ringWidth: Dp = 2.dp,
     glowAlpha: Float = 0.35f,
 ) {
+    val cornerRadius = CornerRadius(cornerRadiusDp.toPx(), cornerRadiusDp.toPx())
     val hasCutout = cutout.width > 0f && cutout.height > 0f
     if (!hasCutout) {
         drawRect(dim)
@@ -241,75 +239,88 @@ private fun TutorialCoachmarkCard(
     onFinish: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = AnvilThemeTokens.colors
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(WizardTheme.MainCardRadius),
-        color = WizardTheme.Surface,
-        shadowElevation = 12.dp,
+        shape = RoundedCornerShape(18.dp),
+        color = colors.card,
+        border = BorderStroke(1.dp, colors.border),
+        shadowElevation = 0.dp,
     ) {
-        Column(Modifier.padding(20.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "Step ${stepIndex + 1} of $totalSteps",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = WizardTheme.PrimaryBlue,
-                    fontWeight = FontWeight.Bold,
-                )
-                Spacer(Modifier.width(10.dp))
-                LinearProgressIndicator(
-                    progress = {
-                        if (totalSteps <= 0) 0f else (stepIndex + 1).toFloat() / totalSteps.toFloat()
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(3.dp)),
-                    color = WizardTheme.PrimaryBlue,
-                    trackColor = WizardTheme.InactiveProgress,
-                )
-            }
-            Spacer(Modifier.height(12.dp))
+        Column(
+            modifier = Modifier.padding(
+                start = 20.dp,
+                end = 20.dp,
+                top = 18.dp,
+                bottom = 14.dp,
+            ),
+        ) {
             Text(
-                step.title,
-                style = MaterialTheme.typography.titleLarge,
-                color = WizardTheme.PrimaryText,
-                fontWeight = FontWeight.ExtraBold,
+                text = "STEP ${stepIndex + 1} OF $totalSteps",
+                style = AnvilTextStyles.SectionLabel.copy(fontSize = 10.sp, letterSpacing = 1.0.sp),
+                color = colors.highlight,
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                step.message,
-                style = MaterialTheme.typography.bodyMedium,
-                color = WizardTheme.SecondaryText,
+                text = step.title,
+                style = AnvilTextStyles.ToolbarTitle.copy(fontSize = 18.sp, lineHeight = 24.sp),
+                color = colors.contrast,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = step.message,
+                style = AnvilTextStyles.Body.copy(fontSize = 13.sp, lineHeight = 19.sp),
+                color = colors.secondaryText,
                 textAlign = TextAlign.Start,
             )
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(14.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = onSkip) {
-                    Text("Skip tour", color = WizardTheme.SecondaryText)
+                Box(
+                    modifier = Modifier
+                        .height(36.dp)
+                        .clickable(onClick = onSkip),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "Skip tour",
+                        style = AnvilTextStyles.Body.copy(fontSize = 13.sp),
+                        color = colors.secondaryText,
+                    )
                 }
                 Spacer(Modifier.weight(1f))
                 if (!isFirstStep) {
-                    TextButton(onClick = onBack) {
-                        Text("Back", color = WizardTheme.SecondaryText)
-                    }
-                    Spacer(Modifier.width(8.dp))
-                }
-                Button(
-                    onClick = if (isLastStep) onFinish else onNext,
-                    shape = RoundedCornerShape(14.dp),
-                ) {
-                    Text(if (isLastStep) "Finish" else "Next")
-                    if (isLastStep) {
-                        Spacer(Modifier.width(6.dp))
-                        Icon(
-                            Icons.Filled.Check,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
+                    Box(
+                        modifier = Modifier
+                            .height(36.dp)
+                            .padding(end = 8.dp)
+                            .clickable(onClick = onBack),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "Back",
+                            style = AnvilTextStyles.Body.copy(fontSize = 13.sp),
+                            color = colors.secondaryText,
                         )
                     }
+                }
+                Box(
+                    modifier = Modifier
+                        .height(42.dp)
+                        .widthIn(min = 96.dp)
+                        .clip(RoundedCornerShape(21.dp))
+                        .background(colors.highlight)
+                        .clickable(onClick = if (isLastStep) onFinish else onNext)
+                        .padding(horizontal = 22.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = if (isLastStep) "Finish" else "Next",
+                        style = AnvilTextStyles.Button.copy(fontSize = 14.sp, lineHeight = 18.sp),
+                        color = Color(0xFF0D1B0D),
+                    )
                 }
             }
         }
@@ -322,7 +333,7 @@ internal fun TutorialSpotlightOverlayPreviewTarget(modifier: Modifier = Modifier
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(WizardTheme.Background)
+            .background(AnvilThemeTokens.colors.background)
             .clickable(enabled = false) {},
     )
 }

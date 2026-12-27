@@ -1,8 +1,8 @@
 package com.example.ui.screens.profile
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,52 +13,47 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.outlined.Extension
-import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.HelpOutline
-import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.PlayCircleOutline
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Storage
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import coil.compose.AsyncImage
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.BuildConfig
 import com.example.MainViewModel
+import com.example.MineHostApplication
 import com.example.R
-import com.example.ui.components.GlassCard
-import com.example.ui.components.MineHostBrandHeader
-import com.example.ui.components.MineHostScreen
-import com.example.ui.components.PastelIcon
-import com.example.ui.components.SectionTitle
-import com.example.ui.components.SettingsRow
-import com.example.ui.components.StatusBadge
-import com.example.ui.theme.BlueSoft
-import com.example.ui.theme.GreenSoft
-import com.example.ui.theme.MineHostBlue
-import com.example.ui.theme.MineHostDivider
-import com.example.ui.theme.MineHostGreen
-import com.example.ui.theme.MineHostOrange
-import com.example.ui.theme.MineHostPurple
-import com.example.ui.theme.MineHostTextSecondary
-import com.example.ui.theme.OrangeSoft
-import com.example.ui.theme.PurpleSoft
+import com.example.ui.components.AnvilCard
+import com.example.ui.components.AnvilChip
+import com.example.ui.theme.AnvilTextStyles
+import com.example.ui.theme.AnvilThemeTokens
 
+/**
+ * Recreated Anvil profile screen (fragment_profile.xml) backed by real MineHost state.
+ * Recovered rows that need backends MineHost does not have (subscription upgrade, custom
+ * subdomain, Discord role, Google Drive backups, update distribution, account deletion) are
+ * omitted rather than faked; the local rows that do have wiring are kept.
+ */
 @Composable
 fun ProfileScreen(
     viewModel: MainViewModel,
@@ -66,180 +61,353 @@ fun ProfileScreen(
     onNavigateToAccount: () -> Unit,
     onNavigateToNotifications: () -> Unit,
     onRequestTutorialReplay: () -> Unit = {},
-    onNavigateToFaqLicenses: () -> Unit = {}
+    onNavigateToFaqLicenses: () -> Unit = {},
 ) {
-    val plugins by viewModel.plugins.collectAsState()
-    val metrics by viewModel.metrics.collectAsState()
-    val profiles by viewModel.profiles.collectAsState()
+    val colors = AnvilThemeTokens.colors
+    val context = LocalContext.current
+    val authState by viewModel.authState.collectAsState()
+    val settings by viewModel.appSettings.collectAsState()
+    val identity = ProfilePresentation.identity(authState)
+    var showThemeSheet by remember { mutableStateOf(false) }
+    var showLanguageSheet by remember { mutableStateOf(false) }
 
-    MineHostScreen(
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.background)
+            .verticalScroll(rememberScrollState())
+            .padding(bottom = 40.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        MineHostBrandHeader()
-
-        GlassCard(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(18.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(120.dp)
-                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(28.dp))
-                            .background(MineHostBlue.copy(alpha = 0.1f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        androidx.compose.material3.Icon(
-                            androidx.compose.material.icons.Icons.Default.AccountCircle,
-                            contentDescription = "Profile",
-                            tint = MineHostBlue,
-                            modifier = Modifier.fillMaxSize(0.7f)
-                        )
-                    }
-                    Spacer(Modifier.size(18.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            "Local MineHost Profile",
-                            style = MaterialTheme.typography.headlineSmall
-                        )
-                        Spacer(Modifier.height(5.dp))
-                        StatusBadge(
-                            text = "On-device",
-                            color = MineHostBlue,
-                            background = BlueSoft,
-                            showDot = false
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        Text(
-                            "Manage local preferences and server data. Cloud account services are not configured.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MineHostTextSecondary
-                        )
-                    }
-                }
-                Spacer(Modifier.height(16.dp))
-                HorizontalDivider(color = MineHostDivider)
-                Spacer(Modifier.height(14.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceAround
-                ) {
-                    ProfileStat(
-                        icon = Icons.Outlined.Storage,
-                        value = profiles.size.toString(),
-                        label = "Servers",
-                        accent = MineHostBlue,
-                        soft = BlueSoft
-                    )
-                    ProfileStat(
-                        icon = Icons.Outlined.Folder,
-                        value = formatBytes(metrics.serverDataBytes),
-                        label = "Storage",
-                        accent = MineHostGreen,
-                        soft = GreenSoft
-                    )
-                }
+        // Recovered 60dp header strip with bg_profile_header_overlay fade.
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(114.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(60.dp)
+                    .background(colors.border),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(60.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Transparent, colors.background),
+                            ),
+                        ),
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 26.dp)
+                    .size(88.dp)
+                    .clip(CircleShape)
+                    .background(colors.card),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.anvil_ic_person),
+                    contentDescription = "Profile",
+                    tint = colors.secondaryText,
+                    modifier = Modifier.size(44.dp),
+                )
             }
         }
 
-        SectionTitle("Settings")
-        GlassCard(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(horizontal = 16.dp)) {
-                SettingsRow(
-                    title = "App settings",
-                    subtitle = "Theme, storage, startup, and preferences",
-                    icon = Icons.Outlined.Settings,
-                    accent = MineHostBlue,
-                    soft = BlueSoft,
-                    onClick = onNavigateToAppSettings
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = identity.title,
+            style = AnvilTextStyles.ToolbarTitle.copy(fontSize = 20.sp, lineHeight = 26.sp),
+            color = colors.primaryText,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 24.dp),
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = identity.provider,
+            style = AnvilTextStyles.BodySmall.copy(fontSize = 13.sp, lineHeight = 18.sp),
+            color = colors.secondaryText,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 24.dp),
+        )
+        Spacer(Modifier.height(10.dp))
+        AnvilChip(
+            text = ProfilePresentation.LOCAL_TIER_BADGE,
+            containerColor = colors.cardTinted,
+            borderColor = colors.border,
+            textColor = colors.secondaryText,
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+        ) {
+            // Recovered accountStatusCard: honest local-build status, no upgrade flow exists.
+            AnvilCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 20.dp),
+                contentPadding = PaddingValues(20.dp),
+            ) {
+                Text(
+                    text = ProfilePresentation.ACCOUNT_STATUS_LABEL,
+                    style = AnvilTextStyles.SectionLabel.copy(fontSize = 10.sp, letterSpacing = 1.0.sp),
+                    color = colors.secondaryText,
                 )
-                HorizontalDivider(color = MineHostDivider)
-                SettingsRow(
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = ProfilePresentation.LOCAL_BUILD_TITLE,
+                    style = AnvilTextStyles.ToolbarTitle.copy(fontSize = 20.sp, lineHeight = 26.sp),
+                    color = colors.primaryText,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = ProfilePresentation.LOCAL_BUILD_DESC,
+                    style = AnvilTextStyles.Body.copy(fontSize = 13.sp, lineHeight = 19.sp),
+                    color = colors.secondaryText,
+                )
+                Spacer(Modifier.height(14.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(colors.border),
+                )
+                Spacer(Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        painter = painterResource(R.drawable.anvil_ic_info),
+                        contentDescription = null,
+                        tint = colors.secondaryText,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = if (identity.signedIn) {
+                            "Signed in with Google via Supabase"
+                        } else {
+                            "Optional Google sign-in is not required for local servers"
+                        },
+                        style = AnvilTextStyles.BodySmall,
+                        color = colors.secondaryText,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
+            SectionLabel("ACCOUNT")
+            AnvilCard(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(0.dp),
+            ) {
+                ProfileRow(
+                    iconRes = R.drawable.anvil_ic_email,
+                    title = ProfilePresentation.SIGN_IN_METHOD_TITLE,
+                    subtitle = identity.provider,
+                    onClick = onNavigateToAccount,
+                )
+                CardDivider()
+                ProfileRow(
+                    iconRes = R.drawable.anvil_ic_person,
                     title = "Account",
-                    subtitle = "Local profile, security, and future cloud access",
-                    icon = Icons.Outlined.Person,
-                    accent = MineHostPurple,
-                    soft = PurpleSoft,
-                    onClick = onNavigateToAccount
+                    subtitle = if (identity.signedIn) "Manage your signed-in account" else "Google sign-in and referral attribution",
+                    onClick = onNavigateToAccount,
                 )
-                HorizontalDivider(color = MineHostDivider)
-                SettingsRow(
+                CardDivider()
+                ProfileRow(
+                    vector = Icons.Outlined.Notifications,
                     title = "Notifications",
                     subtitle = "Server, crash, backup, and plugin alerts",
-                    icon = Icons.Outlined.Notifications,
-                    accent = MineHostOrange,
-                    soft = OrangeSoft,
-                    onClick = onNavigateToNotifications
-                )
-                HorizontalDivider(color = MineHostDivider)
-                SettingsRow(
-                    title = "Guided tour",
-                    subtitle = "Replay the creation wizard walkthrough",
-                    icon = Icons.Outlined.PlayCircleOutline,
-                    accent = MineHostPurple,
-                    soft = PurpleSoft,
-                    onClick = onRequestTutorialReplay
-                )
-                HorizontalDivider(color = MineHostDivider)
-                SettingsRow(
-                    title = "FAQ & licences",
-                    subtitle = "Local behaviour answers and third-party licence notices",
-                    icon = Icons.Outlined.HelpOutline,
-                    accent = MineHostGreen,
-                    soft = GreenSoft,
-                    onClick = onNavigateToFaqLicenses
+                    onClick = onNavigateToNotifications,
                 )
             }
-        }
 
-        Spacer(Modifier.height(24.dp))
-        GlassCard(Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier.padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically
+            SectionLabel("SETTINGS")
+            AnvilCard(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(0.dp),
             ) {
-                PastelIcon(
-                    icon = Icons.Outlined.Info,
-                    tint = MineHostBlue,
-                    background = BlueSoft,
-                    size = 44.dp
+                ProfileRow(
+                    iconRes = R.drawable.anvil_ic_globe,
+                    title = "Language",
+                    subtitle = ProfilePresentation.currentLanguageName(settings.language),
+                    onClick = { showLanguageSheet = true },
                 )
-                Spacer(Modifier.size(12.dp))
-                Column {
-                    Text("MineHost local build", style = MaterialTheme.typography.titleMedium)
+                CardDivider()
+                ProfileRow(
+                    iconRes = R.drawable.anvil_ic_contrast,
+                    title = "Theme",
+                    subtitle = ProfilePresentation.currentThemeName(settings.darkMode),
+                    onClick = { showThemeSheet = true },
+                )
+                CardDivider()
+                ProfileRow(
+                    iconRes = R.drawable.anvil_ic_settings,
+                    title = "App settings",
+                    subtitle = "Engine updates and destructive-action confirmation",
+                    onClick = onNavigateToAppSettings,
+                )
+                CardDivider()
+                ProfileRow(
+                    iconRes = R.drawable.anvil_ic_play_solid,
+                    title = "Guided tour",
+                    subtitle = "Walk through setting up a server",
+                    onClick = {
+                        (context.applicationContext as? MineHostApplication)?.tutorialStore?.requestReplay()
+                        onRequestTutorialReplay()
+                    },
+                )
+            }
+
+            SectionLabel("SUPPORT")
+            AnvilCard(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(0.dp),
+            ) {
+                ProfileRow(
+                    iconRes = R.drawable.anvil_ic_info,
+                    title = "FAQ & Help",
+                    subtitle = "Answers about how MineHost works locally",
+                    onClick = onNavigateToFaqLicenses,
+                )
+                CardDivider()
+                ProfileRow(
+                    iconRes = R.drawable.anvil_ic_document,
+                    title = "Legal & Licences",
+                    subtitle = "Open-source notices and bundled licence texts",
+                    onClick = onNavigateToFaqLicenses,
+                )
+            }
+
+            Spacer(Modifier.height(20.dp))
+            Text(
+                text = ProfilePresentation.versionLabel(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
+                style = AnvilTextStyles.BodySmall.copy(fontSize = 13.sp),
+                color = colors.secondaryText,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            if (identity.signedIn) {
+                Spacer(Modifier.height(10.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .border(1.dp, colors.border, RoundedCornerShape(12.dp))
+                        .clickable { viewModel.signOut() },
+                    contentAlignment = Alignment.Center,
+                ) {
                     Text(
-                        "Your server files and preferences stay on this device.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MineHostTextSecondary
+                        text = "Log out",
+                        style = AnvilTextStyles.Button.copy(fontSize = 15.sp),
+                        color = colors.primaryText,
                     )
                 }
             }
         }
-        Spacer(Modifier.height(20.dp))
     }
-}
 
-@Composable
-private fun ProfileStat(
-    icon: ImageVector,
-    value: String,
-    label: String,
-    accent: Color,
-    soft: Color
-) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        PastelIcon(icon = icon, tint = accent, background = soft, size = 43.dp)
-        Spacer(Modifier.height(5.dp))
-        Text(value, style = MaterialTheme.typography.titleLarge)
-        Text(
-            label,
-            style = MaterialTheme.typography.bodySmall,
-            color = MineHostTextSecondary
+    if (showThemeSheet) {
+        AnvilThemeSelectorSheet(
+            darkMode = settings.darkMode,
+            onSelect = { dark ->
+                viewModel.updateAppSettings(settings.copy(darkMode = dark))
+            },
+            onDismiss = { showThemeSheet = false },
+        )
+    }
+    if (showLanguageSheet) {
+        AnvilLanguageSelectorSheet(
+            currentLanguage = settings.language,
+            onSelect = { language ->
+                viewModel.updateAppSettings(settings.copy(language = language))
+            },
+            onDismiss = { showLanguageSheet = false },
         )
     }
 }
 
-private fun formatBytes(bytes: Long): String = when {
-    bytes >= 1_073_741_824L -> "%.1f GB".format(bytes / 1_073_741_824f)
-    bytes >= 1_048_576L -> "%.0f MB".format(bytes / 1_048_576f)
-    bytes >= 1024L -> "${bytes / 1024} KB"
-    else -> "$bytes B"
+@Composable
+private fun SectionLabel(text: String) {
+    val colors = AnvilThemeTokens.colors
+    Text(
+        text = text,
+        style = AnvilTextStyles.SectionLabel.copy(fontSize = 10.sp, letterSpacing = 1.0.sp),
+        color = colors.secondaryText,
+        modifier = Modifier.padding(start = 4.dp, top = 20.dp, bottom = 8.dp),
+    )
+}
+
+@Composable
+private fun CardDivider() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(1.dp)
+            .background(AnvilThemeTokens.colors.border),
+    )
+}
+
+@Composable
+private fun ProfileRow(
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    iconRes: Int? = null,
+    vector: ImageVector? = null,
+) {
+    val colors = AnvilThemeTokens.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (iconRes != null) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                tint = colors.secondaryText,
+                modifier = Modifier.size(22.dp),
+            )
+        } else if (vector != null) {
+            Icon(
+                imageVector = vector,
+                contentDescription = null,
+                tint = colors.secondaryText,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = AnvilTextStyles.CardTitle.copy(fontSize = 14.sp, lineHeight = 19.sp),
+                color = colors.primaryText,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = subtitle,
+                style = AnvilTextStyles.BodySmall,
+                color = colors.secondaryText,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Icon(
+            painter = painterResource(R.drawable.anvil_ic_arrow_forward),
+            contentDescription = null,
+            tint = colors.secondaryText,
+            modifier = Modifier.size(18.dp),
+        )
+    }
 }

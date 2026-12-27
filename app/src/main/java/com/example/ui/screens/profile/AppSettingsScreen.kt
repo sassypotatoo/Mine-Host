@@ -1,271 +1,269 @@
 package com.example.ui.screens.profile
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Code
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.Eco
-import androidx.compose.material.icons.outlined.GppGood
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.Language
-import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.Storage
-import androidx.compose.material.icons.outlined.Vibration
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.layout.height
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.MainViewModel
-import com.example.ui.components.GlassCard
-import com.example.ui.components.MineHostBrandHeader
-import com.example.ui.components.MineHostPageTitle
-import com.example.ui.components.SectionTitle
-import com.example.ui.components.SettingsRow
-import com.example.ui.navigation.MineHostDestination
-import com.example.ui.theme.BlueSoft
-import com.example.ui.theme.GreenSoft
-import com.example.ui.theme.MineHostBackgroundBottom
-import com.example.ui.theme.MineHostBackgroundTop
-import com.example.ui.theme.MineHostBlue
-import com.example.ui.theme.MineHostDivider
-import com.example.ui.theme.MineHostGreen
-import com.example.ui.theme.MineHostPurple
-import com.example.ui.theme.PurpleSoft
+import com.example.R
+import com.example.ui.components.AnvilCard
+import com.example.ui.components.AnvilSwitch
+import com.example.ui.components.AnvilTopBar
+import com.example.ui.theme.AnvilTextStyles
+import com.example.ui.theme.AnvilThemeTokens
 
+/**
+ * App settings in recovered Anvil card styling. Only controls wired to real persisted
+ * behaviour (theme, language and the two real preference toggles) are shown. The recovered
+ * startup-screen, data-saver and haptic rows have no consumed behaviour in this build and are
+ * omitted rather than rendered as fake toggles.
+ */
 @Composable
 fun AppSettingsScreen(
     viewModel: MainViewModel,
-    onNavigate: (String) -> Unit,
-    onBack: () -> Unit
+    @Suppress("UNUSED_PARAMETER") onNavigate: (String) -> Unit,
+    onBack: () -> Unit,
 ) {
+    val colors = AnvilThemeTokens.colors
     val settings by viewModel.appSettings.collectAsState()
+    var showThemeSheet by remember { mutableStateOf(false) }
+    var showLanguageSheet by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(MineHostBackgroundTop, MineHostBackgroundBottom)
-                )
-            )
-            .padding(horizontal = 16.dp)
+            .background(colors.background),
     ) {
-        MineHostBrandHeader(showBack = true, onBack = onBack, compact = true)
+        AnvilTopBar(
+            title = "App settings",
+            subtitle = "Customize how MineHost looks and behaves.",
+            onBack = onBack,
+        )
         Column(
             modifier = Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 32.dp),
         ) {
-            MineHostPageTitle(
-                title = "App settings",
-                subtitle = "Customize how MineHost looks and behaves."
-            )
-
-            SectionTitle("Appearance")
-            GlassCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(horizontal = 16.dp)) {
-                    ChoiceSetting(
-                        title = "Theme",
-                        subtitle = "MineHost currently uses the approved light theme",
-                        icon = Icons.Outlined.Palette,
-                        value = "Light",
-                        choices = listOf("Light"),
-                        onValue = {}
-                    )
-                    HorizontalDivider(color = MineHostDivider)
-                    ChoiceSetting(
-                        title = "Language",
-                        subtitle = "Select the app language",
-                        icon = Icons.Outlined.Language,
-                        value = settings.language,
-                        choices = listOf("English"),
-                        onValue = {
-                            viewModel.updateAppSettings(settings.copy(language = it))
-                        }
-                    )
-                }
+            SettingsSectionLabel("APPEARANCE")
+            AnvilCard(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(0.dp),
+            ) {
+                SettingsActionRow(
+                    iconRes = R.drawable.anvil_ic_contrast,
+                    title = "Theme",
+                    subtitle = ProfilePresentation.currentThemeName(settings.darkMode),
+                    onClick = { showThemeSheet = true },
+                )
+                SettingsDivider()
+                SettingsActionRow(
+                    iconRes = R.drawable.anvil_ic_globe,
+                    title = "Language",
+                    subtitle = ProfilePresentation.currentLanguageName(settings.language),
+                    onClick = { showLanguageSheet = true },
+                )
             }
 
-            SectionTitle("Experience")
-            GlassCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(horizontal = 16.dp)) {
-                    SettingsRow(
-                        title = "Storage & cache",
-                        subtitle = "Server data is managed in internal app storage",
-                        icon = Icons.Outlined.Storage,
-                        accent = MineHostGreen,
-                        soft = GreenSoft
-                    )
-                    HorizontalDivider(color = MineHostDivider)
-                    SettingsRow(
-                        title = "Download behavior",
-                        subtitle = "Network downloads follow existing runtime rules",
-                        icon = Icons.Outlined.Download,
-                        accent = MineHostBlue,
-                        soft = BlueSoft
-                    )
-                    HorizontalDivider(color = MineHostDivider)
-                    ChoiceSetting(
-                        title = "Startup screen",
-                        subtitle = "Choose what opens at app launch",
-                        icon = Icons.Outlined.Home,
-                        value = settings.startupScreen,
-                        choices = listOf("Dashboard", "Servers"),
-                        onValue = {
-                            viewModel.updateAppSettings(settings.copy(startupScreen = it))
-                        }
-                    )
-                    HorizontalDivider(color = MineHostDivider)
-                    ToggleSetting(
-                        title = "Automatic engine updates",
-                        subtitle = "Check for newly published engine builds automatically",
-                        icon = Icons.Outlined.Download,
-                        checked = settings.automaticEngineUpdateChecks,
-                        onChecked = {
-                            viewModel.updateAppSettings(
-                                settings.copy(automaticEngineUpdateChecks = it)
-                            )
-                        }
-                    )
-                    HorizontalDivider(color = MineHostDivider)
-                    ToggleSetting(
-                        title = "Data saver mode",
-                        subtitle = "Reserved for future optional catalog traffic",
-                        icon = Icons.Outlined.Eco,
-                        checked = false,
-                        enabled = false,
-                        onChecked = {}
-                    )
-                }
+            SettingsSectionLabel("EXPERIENCE")
+            AnvilCard(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(0.dp),
+            ) {
+                SettingsToggleRow(
+                    iconRes = R.drawable.anvil_ic_refresh,
+                    title = "Automatic engine updates",
+                    subtitle = "Check for newly published engine builds automatically",
+                    checked = settings.automaticEngineUpdateChecks,
+                    onCheckedChange = {
+                        viewModel.updateAppSettings(
+                            settings.copy(automaticEngineUpdateChecks = it),
+                        )
+                    },
+                )
+                SettingsDivider()
+                SettingsToggleRow(
+                    iconRes = R.drawable.anvil_ic_shield,
+                    title = "Confirm destructive actions",
+                    subtitle = "Ask before deleting or restoring server data",
+                    checked = settings.confirmDestructiveActions,
+                    onCheckedChange = {
+                        viewModel.updateAppSettings(
+                            settings.copy(confirmDestructiveActions = it),
+                        )
+                    },
+                )
             }
 
-            SectionTitle("Feedback & advanced")
-            GlassCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(horizontal = 16.dp)) {
-                    ToggleSetting(
-                        title = "Haptic feedback",
-                        subtitle = "Will be enabled when app-wide haptics are wired",
-                        icon = Icons.Outlined.Vibration,
-                        checked = false,
-                        enabled = false,
-                        onChecked = {}
-                    )
-                    HorizontalDivider(color = MineHostDivider)
-                    ToggleSetting(
-                        title = "Confirm destructive actions",
-                        subtitle = "Ask before deleting or restoring data",
-                        icon = Icons.Outlined.GppGood,
-                        checked = settings.confirmDestructiveActions,
-                        onChecked = {
-                            viewModel.updateAppSettings(
-                                settings.copy(confirmDestructiveActions = it)
-                            )
-                        }
-                    )
-                    HorizontalDivider(color = MineHostDivider)
-                    SettingsRow(
-                        title = "Developer information",
-                        subtitle = "Build diagnostics and local runtime details",
-                        icon = Icons.Outlined.Code,
-                        accent = MineHostPurple,
-                        soft = PurpleSoft
-                    )
-                }
+            SettingsSectionLabel("ABOUT")
+            AnvilCard(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(16.dp),
+            ) {
+                Text(
+                    text = "Local build",
+                    style = AnvilTextStyles.CardTitle,
+                    color = colors.primaryText,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "MineHost runs Minecraft servers directly on this device. Preferences are stored locally.",
+                    style = AnvilTextStyles.BodySmall,
+                    color = colors.secondaryText,
+                )
             }
-            Spacer(Modifier.height(20.dp))
         }
+    }
+
+    if (showThemeSheet) {
+        AnvilThemeSelectorSheet(
+            darkMode = settings.darkMode,
+            onSelect = { dark ->
+                viewModel.updateAppSettings(settings.copy(darkMode = dark))
+            },
+            onDismiss = { showThemeSheet = false },
+        )
+    }
+    if (showLanguageSheet) {
+        AnvilLanguageSelectorSheet(
+            currentLanguage = settings.language,
+            onSelect = { language ->
+                viewModel.updateAppSettings(settings.copy(language = language))
+            },
+            onDismiss = { showLanguageSheet = false },
+        )
     }
 }
 
 @Composable
-private fun ToggleSetting(
-    title: String,
-    subtitle: String,
-    icon: ImageVector,
-    checked: Boolean,
-    onChecked: (Boolean) -> Unit,
-    enabled: Boolean = true
-) {
-    SettingsRow(
-        title = title,
-        subtitle = subtitle,
-        icon = icon,
-        accent = MineHostBlue,
-        soft = BlueSoft,
-        trailing = {
-            Switch(
-                checked = checked,
-                onCheckedChange = onChecked,
-                enabled = enabled,
-                colors = SwitchDefaults.colors(checkedTrackColor = MineHostBlue)
-            )
-        }
+private fun SettingsSectionLabel(text: String) {
+    Text(
+        text = text,
+        style = AnvilTextStyles.SectionLabel.copy(fontSize = 10.sp, letterSpacing = 1.0.sp),
+        color = AnvilThemeTokens.colors.secondaryText,
+        modifier = Modifier.padding(start = 4.dp, top = 20.dp, bottom = 8.dp),
     )
 }
 
 @Composable
-private fun ChoiceSetting(
+private fun SettingsDivider() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(1.dp)
+            .background(AnvilThemeTokens.colors.border),
+    )
+}
+
+@Composable
+private fun SettingsActionRow(
+    iconRes: Int,
     title: String,
     subtitle: String,
-    icon: ImageVector,
-    value: String,
-    choices: List<String>,
-    onValue: (String) -> Unit
+    onClick: () -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    SettingsRow(
-        title = title,
-        subtitle = subtitle,
-        icon = icon,
-        accent = MineHostPurple,
-        soft = PurpleSoft,
-        trailing = {
-            Box {
-                TextButton(onClick = { expanded = true }) {
-                    Text(value)
-                    Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = null)
-                }
-                DropdownMenu(
-                    expanded = expanded,
-                    onDismissRequest = { expanded = false }
-                ) {
-                    choices.forEach { choice ->
-                        DropdownMenuItem(
-                            text = { Text(choice) },
-                            onClick = {
-                                onValue(choice)
-                                expanded = false
-                            }
-                        )
-                    }
-                }
-            }
+    val colors = AnvilThemeTokens.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            tint = colors.secondaryText,
+            modifier = Modifier.size(22.dp),
+        )
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = AnvilTextStyles.CardTitle.copy(fontSize = 14.sp, lineHeight = 19.sp),
+                color = colors.primaryText,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = subtitle,
+                style = AnvilTextStyles.BodySmall,
+                color = colors.secondaryText,
+            )
         }
-    )
+        Spacer(Modifier.width(8.dp))
+        Icon(
+            painter = painterResource(R.drawable.anvil_ic_arrow_forward),
+            contentDescription = null,
+            tint = colors.secondaryText,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+@Composable
+private fun SettingsToggleRow(
+    iconRes: Int,
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    val colors = AnvilThemeTokens.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            tint = colors.secondaryText,
+            modifier = Modifier.size(22.dp),
+        )
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = AnvilTextStyles.CardTitle.copy(fontSize = 14.sp, lineHeight = 19.sp),
+                color = colors.primaryText,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = subtitle,
+                style = AnvilTextStyles.BodySmall,
+                color = colors.secondaryText,
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        AnvilSwitch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+        )
+    }
 }

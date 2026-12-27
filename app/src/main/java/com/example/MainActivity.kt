@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -54,7 +55,8 @@ class MainActivity : ComponentActivity() {
         mineHostApplication.authManager.handleDeepLink(intent)
         enableEdgeToEdge()
         setContent {
-            MyApplicationTheme {
+            val appSettings by viewModel.appSettings.collectAsState()
+            MyApplicationTheme(darkTheme = appSettings.darkMode) {
                 val appState = rememberMineHostAppState()
                 val entry by pendingEntry
                 LaunchedEffect(entry) {

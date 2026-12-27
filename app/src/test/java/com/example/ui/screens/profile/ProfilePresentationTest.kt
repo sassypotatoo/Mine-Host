@@ -1,0 +1,89 @@
+package com.example.ui.screens.profile
+
+import com.example.auth.AuthState
+import com.example.auth.SupabaseSession
+import com.example.auth.SupabaseUser
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ProfilePresentationTest {
+
+    @Test
+    fun onlyLightAndDarkThemesAreAvailable() {
+        val available = ProfilePresentation.themeChoices.filter { it.available }
+        assertEquals(listOf("light", "dark"), available.map { it.id })
+        assertEquals(false, available.first { it.id == "light" }.darkMode)
+        assertEquals(true, available.first { it.id == "dark" }.darkMode)
+        assertTrue(ProfilePresentation.themeChoices.filterNot { it.available }.all { it.premium })
+    }
+
+    @Test
+    fun selectedThemeFollowsDarkModePreference() {
+        assertEquals("light", ProfilePresentation.selectedTheme(false).id)
+        assertEquals("dark", ProfilePresentation.selectedTheme(true).id)
+        assertTrue(ProfilePresentation.isThemeSelected(ProfilePresentation.selectedTheme(true), true))
+        assertFalse(ProfilePresentation.isThemeSelected(ProfilePresentation.selectedTheme(true), false))
+        assertEquals("Light", ProfilePresentation.currentThemeName(false))
+        assertEquals("Dark", ProfilePresentation.currentThemeName(true))
+        val locked = ProfilePresentation.themeChoices.first { it.premium }
+        assertFalse(ProfilePresentation.isThemeSelected(locked, true))
+        assertFalse(ProfilePresentation.isThemeSelected(locked, false))
+    }
+
+    @Test
+    fun languageSelectorOffersOnlyShippedEnglish() {
+        assertEquals(listOf("en"), ProfilePresentation.languageChoices.map { it.id })
+        assertEquals("en", ProfilePresentation.normalizeLanguage(""))
+        assertEquals("en", ProfilePresentation.normalizeLanguage("English"))
+        assertEquals("en", ProfilePresentation.normalizeLanguage("fr"))
+        assertEquals("English", ProfilePresentation.currentLanguageName("en"))
+        assertEquals("English", ProfilePresentation.currentLanguageName("de"))
+    }
+
+    @Test
+    fun identityReflectsRealAuthStates() {
+        val signedOut = ProfilePresentation.identity(AuthState.SignedOut)
+        assertFalse(signedOut.signedIn)
+        assertFalse(ProfilePresentation.identity(null).signedIn)
+
+        val notConfigured = ProfilePresentation.identity(AuthState.NotConfigured(listOf("url", "key")))
+        assertFalse(notConfigured.signedIn)
+        assertTrue(notConfigured.subtitle.contains("not configured"))
+
+        val error = ProfilePresentation.identity(AuthState.Error("network down"))
+        assertEquals("Sign-in error", error.title)
+        assertEquals("network down", error.subtitle)
+
+        val authorizing = ProfilePresentation.identity(AuthState.Authorizing())
+        assertFalse(authorizing.signedIn)
+        assertEquals("Signing in…", authorizing.title)
+
+        val session = SupabaseSession(
+            accessToken = "token",
+            refreshToken = "refresh",
+            expiresAtEpochSeconds = 1234L,
+            tokenType = "bearer",
+            user = SupabaseUser(
+                id = "u1",
+                email = "player@example.com",
+                displayName = "Player",
+                avatarUrl = null,
+                createdAt = null,
+            ),
+        )
+        val signedIn = ProfilePresentation.identity(AuthState.SignedIn(session))
+        assertTrue(signedIn.signedIn)
+        assertEquals("player@example.com", signedIn.title)
+        assertEquals("Player", signedIn.subtitle)
+        assertTrue(signedIn.provider.contains("Google via Supabase"))
+    }
+
+    @Test
+    fun versionLabelUsesBuildConfigValues() {
+        assertEquals("MineHost v1.0 (4)", ProfilePresentation.versionLabel("1.0", 4))
+        assertTrue(ProfilePresentation.WELCOME_TITLE.isNotBlank())
+        assertTrue(ProfilePresentation.THEME_UNAVAILABLE_NOTE.isNotBlank())
+    }
+}
