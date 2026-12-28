@@ -47,10 +47,10 @@ class WebDashboardProviderTest {
         assertNull(WebDashboardPresentation.planCard(WebDashboardPlanInfo()))
         assertFalse(WebDashboardPresentation.showFreeTag(WebDashboardPlanInfo()))
 
-        val trial = WebDashboardPlanInfo(WebDashboardPlanState.TRIAL, 125)
+        val trial = WebDashboardPlanInfo(WebDashboardPlanState.TRIAL, 65)
         val trialCard = WebDashboardPresentation.planCard(trial)
         assertNotNull(trialCard)
-        assertEquals("Free trial: 2 hours 5 minutes left", trialCard?.title)
+        assertEquals("Free trial: 1 hour 5 minutes left", trialCard?.title)
         assertEquals(WebDashboardPresentation.TRIAL_BODY, trialCard?.body)
         assertFalse(trialCard?.locked ?: true)
         assertTrue(trialCard?.showPremiumLink ?: false)
