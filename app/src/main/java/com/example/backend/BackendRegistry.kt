@@ -38,4 +38,8 @@ object BackendRegistry {
 
     @Volatile
     var pcTransfer: com.example.transfer.PcTransferProvider = com.example.transfer.UnavailablePcTransferProvider
+
+    @Volatile
+    var webDashboard: com.example.webdashboard.WebDashboardProvider =
+        com.example.webdashboard.UnavailableWebDashboardProvider
 }

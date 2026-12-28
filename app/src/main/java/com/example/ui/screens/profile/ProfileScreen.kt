@@ -50,6 +50,7 @@ import com.example.backend.BackendRegistry
 import com.example.server.isBlocking
 import com.example.ui.components.AnvilCard
 import com.example.ui.screens.transfer.PcTransferSheet
+import com.example.ui.screens.webdashboard.WebDashboardSheet
 import com.example.ui.components.AnvilChip
 import com.example.ui.theme.AnvilTextStyles
 import com.example.ui.theme.AnvilThemeTokens
@@ -92,6 +93,7 @@ fun ProfileScreen(
     var pendingUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
     var checkingUpdate by remember { mutableStateOf(false) }
     var showPcTransferSheet by remember { mutableStateOf(false) }
+    var showWebDashboardSheet by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -298,7 +300,7 @@ fun ProfileScreen(
                     title = ProfilePresentation.WEB_DASHBOARD_TITLE,
                     subtitle = ProfilePresentation.WEB_DASHBOARD_DESC,
                     trailingIconRes = R.drawable.anvil_ic_open_in_new,
-                    onClick = { viewModel.showMessage(ProfilePresentation.WEB_DASHBOARD_UNAVAILABLE) },
+                    onClick = { showWebDashboardSheet = true },
                 )
                 CardDivider()
                 ProfileRow(
@@ -495,6 +497,13 @@ fun ProfileScreen(
         PcTransferSheet(
             onDismissRequest = { showPcTransferSheet = false },
             initialShowTrusted = true,
+        )
+    }
+    if (showWebDashboardSheet) {
+        WebDashboardSheet(
+            onDismissRequest = { showWebDashboardSheet = false },
+            onLinkAccount = onNavigateToLinkAccount,
+            onOpenPremium = onNavigateToSubscription,
         )
     }
     val update = pendingUpdate
