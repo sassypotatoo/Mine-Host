@@ -141,6 +141,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val mineHostApplication = application as MineHostApplication
     private val catalogRepository = mineHostApplication.catalogRepository
     private val profileRepository = mineHostApplication.profileRepository
+    private val sessionStatsStore = ServerSessionStatsStore(appContext)
+    val sessionStats: StateFlow<Map<String, ServerSessionStats>> = sessionStatsStore.stats
     private val updateRepository = mineHostApplication.updateRepository
     private val authManager = mineHostApplication.authManager
     private val aiCredentialStore = mineHostApplication.aiCredentialStore
@@ -524,6 +526,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         migratePreferences()
+        viewModelScope.launch { sessionStatsStore.load() }
         
         viewModelScope.launch {
             serverManager.events.collect { event ->
@@ -1238,6 +1241,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val result = profileRepository.deleteProfile(serverId, deleteFiles)
             result.fold(
                 onSuccess = {
+                    viewModelScope.launch { sessionStatsStore.remove(serverId) }
                     if (_selectedServerId.value == serverId) {
                         _selectedServerId.value = profiles.value.firstOrNull()?.id
                         prefs.edit().putString("selected_server_id", _selectedServerId.value).apply()
@@ -3757,6 +3761,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             terminationCause = event.terminationCause.takeUnless { it == TerminationCause.NONE } ?: snapshot.terminationCause,
             processAlive = snapshot.processAlive
         )
+        if (previous?.status == ServerStatus.ONLINE && authoritativeStatus != ServerStatus.ONLINE) {
+            viewModelScope.launch {
+                sessionStatsStore.recordServerStopped(event.serverId, System.currentTimeMillis())
+            }
+        }
         _runtimeStates.update { it + (event.serverId to updated) }
         if (authoritativeStatus == ServerStatus.ONLINE) {
             scheduleGeyserFloodgateConfig(event.serverId, event.sessionId)
@@ -4126,6 +4135,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }.sortedBy { it.name.lowercase() }
             _playersByServer.update { current -> current + (serverId to next) }
             if (_selectedServerId.value == serverId) _players.value = next
+
+            val currentPeak = sessionStatsStore.stats.value[serverId]?.peakPlayers ?: 0
+            if (next.size > currentPeak) {
+                val observed = next.size
+                viewModelScope.launch { sessionStatsStore.recordOnlinePlayers(serverId, observed) }
+            }
 
             authoritativeNames.filter { it.lowercase() !in previousKeys }.forEach { name ->
                 addActivity("$name joined", "Player detected from the real server console", ActivityType.SUCCESS, serverId)

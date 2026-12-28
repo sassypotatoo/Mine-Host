@@ -2,7 +2,10 @@ package com.example.ui.screens.dashboard
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.text.format.DateUtils
+import android.text.format.Formatter
 import android.widget.Toast
+import java.io.File
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -25,6 +28,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -52,6 +56,8 @@ import com.example.ui.components.SegmentedProgressView
 import com.example.ui.components.ServerWorldArtwork
 import com.example.ui.theme.AnvilTextStyles
 import com.example.ui.theme.AnvilThemeTokens
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private val AddressPillText = Color(0xFFFB923C)
 private val AddressPillBg = Color(0x15FB923C)
@@ -81,7 +87,11 @@ fun DashboardServerCard(
     val canStop = holdsRuntime && !isSleeping
     val isStopped = server.status == ServerStatus.STOPPED
     val isOnline = server.status == ServerStatus.ONLINE
-    val statsCard = DashboardStatsPresentation.cardFor(server.status, isSleeping)
+    val statsCard = DashboardStatsPresentation.cardFor(
+        server.status,
+        isSleeping,
+        server.offlineLastOnlineAtMillis,
+    )
     var showMore by remember(server.serverId) { mutableStateOf(false) }
 
     val connectionString = if (server.ipAddress != null) "${server.ipAddress}:${server.port}" else "127.0.0.1:${server.port}"
@@ -326,7 +336,7 @@ fun DashboardServerCard(
             )
         }
 
-        // Recovered 3-state stats switcher: live stats, saving card, or nothing.
+        // Recovered stats switcher: live stats, offline history, saving card, or nothing.
         AnimatedContent(
             targetState = statsCard,
             transitionSpec = {
@@ -339,6 +349,33 @@ fun DashboardServerCard(
                 DashboardStatsCard.SAVING -> {
                     Spacer(Modifier.height(12.dp))
                     SavingWorldCard()
+                }
+                DashboardStatsCard.OFFLINE -> {
+                    Spacer(Modifier.height(12.dp))
+                    val serverId = server.serverId
+                    val lastOnlineAt = server.offlineLastOnlineAtMillis
+                    var worldSizeBytes by remember(serverId, lastOnlineAt) {
+                        mutableStateOf(DashboardWorldSize.cachedBytes(serverId, lastOnlineAt))
+                    }
+                    LaunchedEffect(serverId, lastOnlineAt) {
+                        if (worldSizeBytes == null) {
+                            val worldsPath = server.worldsDirectoryPath?.takeIf { it.isNotBlank() }
+                            val computed = withContext(Dispatchers.IO) {
+                                if (worldsPath == null) {
+                                    0L
+                                } else {
+                                    DashboardWorldSize.directorySizeBytes(File(worldsPath))
+                                }
+                            }
+                            DashboardWorldSize.storeBytes(serverId, lastOnlineAt, computed)
+                            worldSizeBytes = computed
+                        }
+                    }
+                    OfflineStatsCard(
+                        lastOnlineAtMillis = lastOnlineAt,
+                        peakPlayers = server.offlinePeakPlayers,
+                        worldSizeBytes = worldSizeBytes,
+                    )
                 }
                 DashboardStatsCard.LIVE -> {
                     Spacer(Modifier.height(12.dp))
@@ -532,6 +569,114 @@ fun DashboardServerCard(
                 onClick = { showMore = true }
             )
         }
+    }
+}
+
+@Composable
+private fun OfflineStatsCard(
+    lastOnlineAtMillis: Long,
+    peakPlayers: Int,
+    worldSizeBytes: Long?,
+) {
+    val colors = AnvilThemeTokens.colors
+    val context = LocalContext.current
+    val lastOnlineText = remember(lastOnlineAtMillis) {
+        val now = System.currentTimeMillis()
+        if (DashboardStatsPresentation.isJustNow(now, lastOnlineAtMillis)) {
+            DashboardStatsPresentation.JUST_NOW
+        } else {
+            DateUtils.getRelativeTimeSpanString(
+                lastOnlineAtMillis,
+                now,
+                DashboardStatsPresentation.JUST_NOW_THRESHOLD_MS,
+                DateUtils.FORMAT_ABBREV_RELATIVE,
+            ).toString()
+        }
+    }
+    val peakText = DashboardStatsPresentation.formatPeakPlayers(peakPlayers)
+    val worldText = if (worldSizeBytes != null && worldSizeBytes > 0L) {
+        Formatter.formatShortFileSize(context, worldSizeBytes)
+    } else {
+        DashboardStatsPresentation.UNAVAILABLE
+    }
+    val description = DashboardStatsPresentation.contentDescription(lastOnlineText, peakText)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(colors.cardElevated)
+            .border(1.dp, colors.border, RoundedCornerShape(12.dp))
+            .padding(vertical = 12.dp)
+            .clearAndSetSemantics { contentDescription = description },
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        OfflineStatCell(
+            iconRes = R.drawable.anvil_ic_history,
+            label = DashboardStatsPresentation.LAST_ONLINE_LABEL,
+            value = lastOnlineText,
+            modifier = Modifier.weight(1f)
+        )
+        Box(Modifier.width(1.dp).height(32.dp).background(colors.border))
+        OfflineStatCell(
+            iconRes = R.drawable.anvil_ic_lucide_users,
+            label = DashboardStatsPresentation.PEAK_LABEL,
+            value = peakText,
+            modifier = Modifier.weight(1f)
+        )
+        Box(Modifier.width(1.dp).height(32.dp).background(colors.border))
+        OfflineStatCell(
+            iconRes = R.drawable.anvil_ic_bench_world,
+            label = DashboardStatsPresentation.WORLD_LABEL,
+            value = worldText,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+private fun OfflineStatCell(
+    iconRes: Int,
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    val colors = AnvilThemeTokens.colors
+    Column(
+        modifier = modifier.padding(horizontal = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                tint = colors.secondaryText,
+                modifier = Modifier.size(13.dp)
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = label,
+                style = AnvilTextStyles.BodySmall.copy(
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp,
+                    letterSpacing = 0.33.sp
+                ),
+                color = colors.secondaryText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Spacer(Modifier.height(3.dp))
+        Text(
+            text = value,
+            style = AnvilTextStyles.CardTitle.copy(
+                fontSize = 16.sp,
+                lineHeight = 20.sp,
+                fontWeight = FontWeight.Bold
+            ),
+            color = colors.contrast,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 

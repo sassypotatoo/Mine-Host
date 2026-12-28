@@ -55,6 +55,7 @@ fun DashboardScreen(
     val profiles by viewModel.profiles.collectAsStateWithLifecycle()
     val setupStatusByServer by viewModel.setupStatusByServer.collectAsStateWithLifecycle()
     val pregenRunningServerIds by viewModel.pregenRunningServerIds.collectAsStateWithLifecycle()
+    val sessionStats by viewModel.sessionStats.collectAsStateWithLifecycle()
 
     val hasProfile = profiles.isNotEmpty()
 
@@ -110,6 +111,9 @@ fun DashboardScreen(
             iconStyle = serverProfile.iconStyle,
             iconSeed = serverProfile.iconSeed,
             activeWorldPath = "${serverProfile.serverDirectory}/worlds/${serverProfile.levelName}",
+            worldsDirectoryPath = "${serverProfile.serverDirectory}/worlds",
+            offlineLastOnlineAtMillis = sessionStats[serverProfile.id]?.lastOnlineAtMillis ?: 0L,
+            offlinePeakPlayers = sessionStats[serverProfile.id]?.peakPlayers ?: 0,
             isActiveRuntime = profileStatus.isBlocking(),
             isProcessAlive = runtime.processAlive,
             activeOperationServerId = if (profileStatus.isBlocking()) serverProfile.id else null,
