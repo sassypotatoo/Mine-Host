@@ -27,6 +27,7 @@ import com.example.ui.navigation.MineHostDestination
 import com.example.ui.navigation.MineHostNavHost
 import com.example.ui.navigation.rememberMineHostAppState
 import com.example.ui.onboarding.OnboardingScreen
+import com.example.ui.screens.changelog.ChangelogHost
 import com.example.ui.setup.AnvilSetupPermissionsSheet
 import com.example.ui.theme.MyApplicationTheme
 import com.example.widget.ServerWidgetProvider
@@ -129,6 +130,12 @@ class MainActivity : ComponentActivity() {
                                 onComplete = { viewModel.onSetupPermissionsCompleted() },
                             )
                         }
+                        ChangelogHost(
+                            viewModel = viewModel,
+                            onRequireSignIn = {
+                                appState.navController.navigate(MineHostDestination.Account.route)
+                            },
+                        )
                     }
                 }
             }

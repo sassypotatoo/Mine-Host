@@ -1,6 +1,5 @@
 package com.example.ui.screens.profile
 
-import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -49,7 +48,7 @@ import com.example.MineHostApplication
 import com.example.R
 import com.example.auth.AuthState
 import com.example.backend.BackendRegistry
-import com.example.feedback.FeedbackDeviceInfo
+import com.example.feedback.feedbackDeviceInfoFromDevice
 import com.example.server.isBlocking
 import com.example.ui.components.AnvilCard
 import com.example.ui.screens.feedback.FeedbackSheet
@@ -61,7 +60,6 @@ import com.example.ui.theme.AnvilThemeTokens
 import com.example.updates.AppUpdateInfo
 import com.example.updates.AppUpdateRequiredScreen
 import com.example.updates.AppUpdateSheet
-import java.util.Locale
 import kotlinx.coroutines.launch
 
 /**
@@ -104,24 +102,7 @@ fun ProfileScreen(
     var showFeedbackSheet by remember { mutableStateOf(false) }
     val signedInEmail = (authState as? AuthState.SignedIn)
         ?.session?.user?.email?.trim()?.takeIf { it.isNotEmpty() }
-    val feedbackDeviceInfo = remember(profiles) {
-        val manufacturer = Build.MANUFACTURER?.trim().orEmpty()
-        val model = Build.MODEL?.trim().orEmpty()
-        val phoneModel = when {
-            manufacturer.isNotEmpty() && model.isNotEmpty() &&
-                !model.startsWith(manufacturer, ignoreCase = true) -> "$manufacturer $model"
-            model.isNotEmpty() -> model
-            manufacturer.isNotEmpty() -> manufacturer
-            else -> null
-        }
-        FeedbackDeviceInfo(
-            phoneModel = phoneModel,
-            androidVersion = Build.VERSION.SDK_INT,
-            abi = Build.SUPPORTED_ABIS?.firstOrNull(),
-            localeLanguageTag = Locale.getDefault().toLanguageTag(),
-            serverTypes = profiles.map { it.engineId }.filter { it.isNotBlank() }.distinct(),
-        )
-    }
+    val feedbackDeviceInfo = remember(profiles) { feedbackDeviceInfoFromDevice(profiles) }
 
     Column(
         modifier = Modifier

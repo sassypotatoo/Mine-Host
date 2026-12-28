@@ -4,6 +4,8 @@ import com.example.auth.EmailAccountProvider
 import com.example.auth.UnavailableEmailAccountProvider
 import com.example.billing.SubscriptionBillingProvider
 import com.example.billing.UnavailableSubscriptionBillingProvider
+import com.example.changelog.ChangelogProvider
+import com.example.changelog.UnavailableChangelogProvider
 import com.example.domain.DomainProvider
 import com.example.domain.UnavailableDomainProvider
 import com.example.feedback.FeedbackProvider
@@ -47,4 +49,7 @@ object BackendRegistry {
 
     @Volatile
     var feedback: FeedbackProvider = UnavailableFeedbackProvider
+
+    @Volatile
+    var changelog: ChangelogProvider = UnavailableChangelogProvider
 }

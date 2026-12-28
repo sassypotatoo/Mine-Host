@@ -1,5 +1,9 @@
 package com.example.feedback
 
+import android.os.Build
+import com.example.data.ServerProfile
+import java.util.Locale
+
 /**
  * Feedback contract recovered from sheet_feedback.xml and X1/P.smali / X1/O.smali.
  *
@@ -14,6 +18,26 @@ enum class FeedbackCategory(val key: String) {
     IDEA("idea"),
     PROBLEM("problem"),
     OTHER("other"),
+}
+
+/** Builds real device/server info from this device and the supplied profiles. */
+fun feedbackDeviceInfoFromDevice(profiles: List<ServerProfile>): FeedbackDeviceInfo {
+    val manufacturer = Build.MANUFACTURER?.trim().orEmpty()
+    val model = Build.MODEL?.trim().orEmpty()
+    val phoneModel = when {
+        manufacturer.isNotEmpty() && model.isNotEmpty() &&
+            !model.startsWith(manufacturer, ignoreCase = true) -> "$manufacturer $model"
+        model.isNotEmpty() -> model
+        manufacturer.isNotEmpty() -> manufacturer
+        else -> null
+    }
+    return FeedbackDeviceInfo(
+        phoneModel = phoneModel,
+        androidVersion = Build.VERSION.SDK_INT,
+        abi = Build.SUPPORTED_ABIS?.firstOrNull(),
+        localeLanguageTag = Locale.getDefault().toLanguageTag(),
+        serverTypes = profiles.map { it.engineId }.filter { it.isNotBlank() }.distinct(),
+    )
 }
 
 data class FeedbackDeviceInfo(
