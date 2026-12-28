@@ -59,14 +59,15 @@ import kotlinx.coroutines.launch
  * Renders the handle, 52dp monitor tile, heading/subtitle, idle dashboard address + copy,
  * active session stop action, and trusted-computers panel. It is driven by a
  * [PcTransferProvider]; the default unavailable provider shows an honest explanation
- * instead of a dead dashboard address or fake session. No screen wires this sheet to a
- * fake entry point yet because MineHost has no PC transfer backend.
+ * instead of a dead dashboard address or fake session. Profile opens it directly on the
+ * trusted-computers view for the recovered `trustedComputersRow`.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PcTransferSheet(
     onDismissRequest: () -> Unit,
     provider: PcTransferProvider = BackendRegistry.pcTransfer,
+    initialShowTrusted: Boolean = false,
 ) {
     val colors = AnvilThemeTokens.colors
     val context = LocalContext.current
@@ -74,7 +75,7 @@ fun PcTransferSheet(
     val scope = rememberCoroutineScope()
     val state by provider.snapshot.collectAsState()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var showTrusted by remember { mutableStateOf(false) }
+    var showTrusted by remember { mutableStateOf(initialShowTrusted) }
     var errorText by remember { mutableStateOf<String?>(null) }
 
     ModalBottomSheet(

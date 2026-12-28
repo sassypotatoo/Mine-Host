@@ -88,4 +88,35 @@ class ProfilePresentationTest {
         assertTrue(ProfilePresentation.WELCOME_TITLE.isNotBlank())
         assertTrue(ProfilePresentation.THEME_UNAVAILABLE_NOTE.isNotBlank())
     }
+
+    @Test
+    fun footerAndDeleteAccountFollowRecoveredAuthStates() {
+        assertEquals(ProfilePresentation.LOG_OUT, ProfilePresentation.footerActionLabel(true))
+        assertEquals(ProfilePresentation.SIGN_IN, ProfilePresentation.footerActionLabel(false))
+        assertEquals("Log out", ProfilePresentation.footerActionLabel(true))
+        assertEquals("Sign In", ProfilePresentation.footerActionLabel(false))
+        assertTrue(ProfilePresentation.deleteAccountVisible(true))
+        assertFalse(ProfilePresentation.deleteAccountVisible(false))
+    }
+
+    @Test
+    fun trustedComputersSubtitleStaysHonestWhenProviderUnavailable() {
+        assertEquals(
+            ProfilePresentation.TRUSTED_COMPUTERS_DESC,
+            ProfilePresentation.trustedComputersSubtitle(true),
+        )
+        assertEquals(
+            ProfilePresentation.TRUSTED_COMPUTERS_UNAVAILABLE,
+            ProfilePresentation.trustedComputersSubtitle(false),
+        )
+        assertTrue(ProfilePresentation.WEB_DASHBOARD_UNAVAILABLE.contains("isn't available"))
+        assertTrue(ProfilePresentation.STORAGE_UNAVAILABLE.contains("isn't available"))
+        assertTrue(ProfilePresentation.SEND_FEEDBACK_UNAVAILABLE.contains("isn't available"))
+        assertTrue(ProfilePresentation.DELETE_ACCOUNT_UNAVAILABLE.contains("isn't available"))
+        assertEquals("Backups", ProfilePresentation.BACKUPS_TITLE)
+        assertTrue(ProfilePresentation.LOCAL_BACKUPS_DESC.contains("device"))
+        assertEquals("Manage your server remotely", ProfilePresentation.WEB_DASHBOARD_DESC)
+        assertEquals("See what takes space and clean up", ProfilePresentation.STORAGE_DESC)
+        assertEquals("Ideas, problems, anything", ProfilePresentation.SEND_FEEDBACK_DESC)
+    }
 }

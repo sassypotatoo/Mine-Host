@@ -45,6 +45,31 @@ object ProfilePresentation {
     const val LOCAL_BUILD_TITLE = "Local build"
     const val LOCAL_BUILD_DESC = "MineHost runs Minecraft servers directly on this device. Server data and preferences stay local."
     const val SIGN_IN_METHOD_TITLE = "Sign-in method"
+    const val BACKUPS_TITLE = "Backups"
+    const val LOCAL_BACKUPS_DESC = "Local backups saved on this device"
+    const val WEB_DASHBOARD_TITLE = "Web dashboard"
+    const val WEB_DASHBOARD_DESC = "Manage your server remotely"
+    const val WEB_DASHBOARD_UNAVAILABLE = "The web dashboard isn't available in this build yet."
+    const val STORAGE_TITLE = "Storage"
+    const val STORAGE_DESC = "See what takes space and clean up"
+    const val STORAGE_UNAVAILABLE = "Storage management isn't available in this build yet."
+    const val TRUSTED_COMPUTERS_TITLE = "Trusted computers"
+    const val TRUSTED_COMPUTERS_DESC = "Computers that open your files without asking"
+    const val TRUSTED_COMPUTERS_UNAVAILABLE = "PC transfer isn't available in this build yet."
+    const val SEND_FEEDBACK_TITLE = "Send feedback"
+    const val SEND_FEEDBACK_DESC = "Ideas, problems, anything"
+    const val SEND_FEEDBACK_UNAVAILABLE = "Sending feedback isn't available in this build yet."
+    const val DELETE_ACCOUNT = "Delete account"
+    const val DELETE_ACCOUNT_UNAVAILABLE = "Account deletion isn't available in this build. Sign out to remove the local session."
+    const val LOG_OUT = "Log out"
+    const val SIGN_IN = "Sign In"
+
+    fun footerActionLabel(signedIn: Boolean): String = if (signedIn) LOG_OUT else SIGN_IN
+
+    fun deleteAccountVisible(signedIn: Boolean): Boolean = signedIn
+
+    fun trustedComputersSubtitle(configured: Boolean): String =
+        if (configured) TRUSTED_COMPUTERS_DESC else TRUSTED_COMPUTERS_UNAVAILABLE
 
     val themeChoices: List<ThemeChoice> = listOf(
         ThemeChoice(

@@ -38,6 +38,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
@@ -47,6 +49,7 @@ import com.example.R
 import com.example.backend.BackendRegistry
 import com.example.server.isBlocking
 import com.example.ui.components.AnvilCard
+import com.example.ui.screens.transfer.PcTransferSheet
 import com.example.ui.components.AnvilChip
 import com.example.ui.theme.AnvilTextStyles
 import com.example.ui.theme.AnvilThemeTokens
@@ -57,9 +60,9 @@ import kotlinx.coroutines.launch
 
 /**
  * Recreated Anvil profile screen (fragment_profile.xml) backed by real MineHost state.
- * Recovered rows that need backends MineHost does not have (subscription upgrade, custom
- * subdomain, Discord role, Google Drive backups, update distribution, account deletion) are
- * omitted rather than faked; the local rows that do have wiring are kept.
+ * Rows that need backends MineHost does not have (web dashboard, storage cleanup, feedback,
+ * Discord role, account deletion, premium subscription) are shown with honest messaging or
+ * the recovered hidden state instead of faked data; local rows are wired to real screens.
  */
 @Composable
 fun ProfileScreen(
@@ -69,6 +72,7 @@ fun ProfileScreen(
     onNavigateToNotifications: () -> Unit,
     onRequestTutorialReplay: () -> Unit = {},
     onNavigateToFaqLicenses: () -> Unit = {},
+    onNavigateToBackups: () -> Unit = {},
     onNavigateToSignUp: () -> Unit = {},
     onNavigateToLinkAccount: () -> Unit = {},
     onNavigateToSubscription: () -> Unit = {},
@@ -81,11 +85,13 @@ fun ProfileScreen(
     val settings by viewModel.appSettings.collectAsState()
     val identity = ProfilePresentation.identity(authState)
     val serverStatus by viewModel.status.collectAsState()
+    val pcTransferState by BackendRegistry.pcTransfer.snapshot.collectAsState()
     val scope = rememberCoroutineScope()
     var showThemeSheet by remember { mutableStateOf(false) }
     var showLanguageSheet by remember { mutableStateOf(false) }
     var pendingUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
     var checkingUpdate by remember { mutableStateOf(false) }
+    var showPcTransferSheet by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -221,6 +227,7 @@ fun ProfileScreen(
             SectionLabel("ACCOUNT")
             AnvilCard(
                 modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
                 contentPadding = PaddingValues(0.dp),
             ) {
                 ProfileRow(
@@ -283,8 +290,38 @@ fun ProfileScreen(
             SectionLabel("SETTINGS")
             AnvilCard(
                 modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
                 contentPadding = PaddingValues(0.dp),
             ) {
+                ProfileRow(
+                    iconRes = R.drawable.anvil_ic_web_dashboard,
+                    title = ProfilePresentation.WEB_DASHBOARD_TITLE,
+                    subtitle = ProfilePresentation.WEB_DASHBOARD_DESC,
+                    trailingIconRes = R.drawable.anvil_ic_open_in_new,
+                    onClick = { viewModel.showMessage(ProfilePresentation.WEB_DASHBOARD_UNAVAILABLE) },
+                )
+                CardDivider()
+                ProfileRow(
+                    iconRes = R.drawable.anvil_ic_cloud_upload,
+                    title = ProfilePresentation.BACKUPS_TITLE,
+                    subtitle = ProfilePresentation.LOCAL_BACKUPS_DESC,
+                    onClick = onNavigateToBackups,
+                )
+                CardDivider()
+                ProfileRow(
+                    iconRes = R.drawable.anvil_ic_bench_storage,
+                    title = ProfilePresentation.STORAGE_TITLE,
+                    subtitle = ProfilePresentation.STORAGE_DESC,
+                    onClick = { viewModel.showMessage(ProfilePresentation.STORAGE_UNAVAILABLE) },
+                )
+                CardDivider()
+                ProfileRow(
+                    iconRes = R.drawable.anvil_ic_monitor,
+                    title = ProfilePresentation.TRUSTED_COMPUTERS_TITLE,
+                    subtitle = ProfilePresentation.trustedComputersSubtitle(pcTransferState.configured),
+                    onClick = { showPcTransferSheet = true },
+                )
+                CardDivider()
                 ProfileRow(
                     iconRes = R.drawable.anvil_ic_globe,
                     title = "Language",
@@ -306,6 +343,52 @@ fun ProfileScreen(
                     onClick = onNavigateToAppSettings,
                 )
                 CardDivider()
+                ProfileRow(
+                    iconRes = R.drawable.anvil_ic_compass,
+                    title = "Guided tour",
+                    subtitle = "Walk through setting up a server",
+                    onClick = {
+                        (context.applicationContext as? MineHostApplication)?.tutorialStore?.requestReplay()
+                        onRequestTutorialReplay()
+                    },
+                )
+            }
+
+            SectionLabel("SUPPORT")
+            AnvilCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(0.dp),
+            ) {
+                ProfileRow(
+                    iconRes = R.drawable.anvil_ic_feedback,
+                    title = ProfilePresentation.SEND_FEEDBACK_TITLE,
+                    subtitle = ProfilePresentation.SEND_FEEDBACK_DESC,
+                    verticalPadding = 14.dp,
+                    onClick = { viewModel.showMessage(ProfilePresentation.SEND_FEEDBACK_UNAVAILABLE) },
+                )
+                CardDivider()
+                ProfileRow(
+                    iconRes = R.drawable.anvil_ic_search,
+                    title = "FAQ & Help",
+                    verticalPadding = 14.dp,
+                    onClick = onNavigateToFaqLicenses,
+                )
+                CardDivider()
+                ProfileRow(
+                    iconRes = R.drawable.anvil_ic_document,
+                    title = "Legal & Licenses",
+                    verticalPadding = 14.dp,
+                    onClick = onNavigateToFaqLicenses,
+                )
+            }
+
+            SectionLabel("APP")
+            AnvilCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(0.dp),
+            ) {
                 ProfileRow(
                     iconRes = R.drawable.anvil_ic_update,
                     title = context.getString(R.string.profile_check_for_updates),
@@ -341,65 +424,52 @@ fun ProfileScreen(
                         }
                     },
                 )
-                CardDivider()
-                ProfileRow(
-                    iconRes = R.drawable.anvil_ic_play_solid,
-                    title = "Guided tour",
-                    subtitle = "Walk through setting up a server",
-                    onClick = {
-                        (context.applicationContext as? MineHostApplication)?.tutorialStore?.requestReplay()
-                        onRequestTutorialReplay()
+            }
+
+            Spacer(Modifier.height(10.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .border(1.dp, colors.border, RoundedCornerShape(12.dp))
+                    .clickable {
+                        if (identity.signedIn) viewModel.signOut() else onNavigateToAccount()
                     },
-                )
-            }
-
-            SectionLabel("SUPPORT")
-            AnvilCard(
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(0.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                ProfileRow(
-                    iconRes = R.drawable.anvil_ic_info,
-                    title = "FAQ & Help",
-                    subtitle = "Answers about how MineHost works locally",
-                    onClick = onNavigateToFaqLicenses,
-                )
-                CardDivider()
-                ProfileRow(
-                    iconRes = R.drawable.anvil_ic_document,
-                    title = "Legal & Licences",
-                    subtitle = "Open-source notices and bundled licence texts",
-                    onClick = onNavigateToFaqLicenses,
+                Text(
+                    text = ProfilePresentation.footerActionLabel(identity.signedIn),
+                    style = AnvilTextStyles.Button.copy(fontSize = 15.sp),
+                    color = colors.primaryText,
                 )
             }
 
-            Spacer(Modifier.height(20.dp))
+            if (ProfilePresentation.deleteAccountVisible(identity.signedIn)) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = ProfilePresentation.DELETE_ACCOUNT,
+                    style = AnvilTextStyles.Button.copy(fontSize = 13.sp),
+                    color = colors.danger,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            viewModel.showMessage(ProfilePresentation.DELETE_ACCOUNT_UNAVAILABLE)
+                        }
+                        .padding(8.dp),
+                )
+            }
+
+            Spacer(Modifier.height(8.dp))
             Text(
                 text = ProfilePresentation.versionLabel(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
-                style = AnvilTextStyles.BodySmall.copy(fontSize = 13.sp),
+                style = AnvilTextStyles.BodySmall.copy(fontSize = 11.sp),
                 color = colors.secondaryText,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
             )
-
-            if (identity.signedIn) {
-                Spacer(Modifier.height(10.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .border(1.dp, colors.border, RoundedCornerShape(12.dp))
-                        .clickable { viewModel.signOut() },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "Log out",
-                        style = AnvilTextStyles.Button.copy(fontSize = 15.sp),
-                        color = colors.primaryText,
-                    )
-                }
-            }
+            Spacer(Modifier.height(24.dp))
         }
     }
 
@@ -419,6 +489,12 @@ fun ProfileScreen(
                 viewModel.updateAppSettings(settings.copy(language = language))
             },
             onDismiss = { showLanguageSheet = false },
+        )
+    }
+    if (showPcTransferSheet) {
+        PcTransferSheet(
+            onDismissRequest = { showPcTransferSheet = false },
+            initialShowTrusted = true,
         )
     }
     val update = pendingUpdate
@@ -464,17 +540,19 @@ private fun CardDivider() {
 @Composable
 private fun ProfileRow(
     title: String,
-    subtitle: String,
     onClick: () -> Unit,
+    subtitle: String? = null,
     iconRes: Int? = null,
     vector: ImageVector? = null,
+    trailingIconRes: Int = R.drawable.anvil_ic_arrow_forward,
+    verticalPadding: Dp = 16.dp,
 ) {
     val colors = AnvilThemeTokens.colors
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
+            .padding(start = 20.dp, end = 16.dp, top = verticalPadding, bottom = verticalPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (iconRes != null) {
@@ -498,17 +576,21 @@ private fun ProfileRow(
                 text = title,
                 style = AnvilTextStyles.CardTitle.copy(fontSize = 14.sp, lineHeight = 19.sp),
                 color = colors.primaryText,
+                maxLines = if (subtitle == null) 1 else 2,
+                overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = subtitle,
-                style = AnvilTextStyles.BodySmall,
-                color = colors.secondaryText,
-            )
+            if (subtitle != null) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    style = AnvilTextStyles.BodySmall.copy(fontSize = 12.sp, lineHeight = 16.sp),
+                    color = colors.secondaryText,
+                )
+            }
         }
         Spacer(Modifier.width(8.dp))
         Icon(
-            painter = painterResource(R.drawable.anvil_ic_arrow_forward),
+            painter = painterResource(trailingIconRes),
             contentDescription = null,
             tint = colors.secondaryText,
             modifier = Modifier.size(18.dp),

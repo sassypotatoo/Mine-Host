@@ -142,6 +142,9 @@ fun MineHostNavHost(appState: MineHostAppState, viewModel: MainViewModel, modifi
                     onNavigateToFaqLicenses = {
                         appState.navController.navigate(MineHostDestination.FaqLicenses.route)
                     },
+                    onNavigateToBackups = {
+                        appState.navController.navigate(MineHostDestination.BackupManager.route)
+                    },
                     onNavigateToSignUp = {
                         appState.navController.navigate(MineHostDestination.SignUp.createRoute())
                     },
