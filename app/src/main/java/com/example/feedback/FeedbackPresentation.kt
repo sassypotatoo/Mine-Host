@@ -49,7 +49,7 @@ object FeedbackPresentation {
     const val ATTACH_LOG_REMOVE = "Remove log"
 
     const val CONTACT_TITLE = "You can email me about this"
-    const val CONTACT_DESC_TEMPLATE = "Replies will be sent to %1$s"
+    const val CONTACT_DESC_TEMPLATE = "Replies will be sent to %1\$s"
 
     const val ERROR_NETWORK = "Couldn't send. Check your connection and try again."
     const val ERROR_RATE_LIMITED = "You've sent a lot of feedback today. Try again later."
@@ -58,7 +58,7 @@ object FeedbackPresentation {
     const val HINT_PROBLEM = "What happened, and what did you expect?"
     const val HINT_OTHER = "What's on your mind?"
 
-    const val COUNTER_FORMAT = "%1$s / %2$s"
+    const val COUNTER_FORMAT = "%1\$s / %2\$s"
     const val MAX_MESSAGE_LENGTH = 2000
     const val MIN_MESSAGE_LENGTH = 10
     const val COUNTER_VISIBLE_AT = 1800
