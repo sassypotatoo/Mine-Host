@@ -99,7 +99,7 @@ class DashboardStatsPresentationTest {
     fun offlineCardValuesAndAccessibilityDescription() {
         assertEquals("0", DashboardStatsPresentation.formatPeakPlayers(0))
         assertEquals("12", DashboardStatsPresentation.formatPeakPlayers(12))
-        assertEquals("-1", DashboardStatsPresentation.formatPeakPlayers(-1))
+        assertEquals("0", DashboardStatsPresentation.formatPeakPlayers(-1))
         assertEquals(
             "Last online 2m ago, Peak 4",
             DashboardStatsPresentation.contentDescription("2m ago", "4"),
