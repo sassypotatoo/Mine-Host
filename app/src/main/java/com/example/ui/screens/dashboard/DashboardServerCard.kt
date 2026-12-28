@@ -3,6 +3,11 @@ package com.example.ui.screens.dashboard
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,6 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -38,6 +44,8 @@ import com.example.ui.components.AnvilCardRowDivider
 import com.example.ui.components.AnvilChip
 import com.example.ui.components.AnvilIconButton
 import com.example.ui.components.AnvilStatusDot
+import com.example.ui.components.BlockTrackMode
+import com.example.ui.components.BlockTrackView
 import com.example.ui.components.SegmentBand
 import com.example.ui.components.SegmentBandState
 import com.example.ui.components.SegmentedProgressView
@@ -73,6 +81,7 @@ fun DashboardServerCard(
     val canStop = holdsRuntime && !isSleeping
     val isStopped = server.status == ServerStatus.STOPPED
     val isOnline = server.status == ServerStatus.ONLINE
+    val statsCard = DashboardStatsPresentation.cardFor(server.status, isSleeping)
     var showMore by remember(server.serverId) { mutableStateOf(false) }
 
     val connectionString = if (server.ipAddress != null) "${server.ipAddress}:${server.port}" else "127.0.0.1:${server.port}"
@@ -317,43 +326,61 @@ fun DashboardServerCard(
             )
         }
 
-        // Live stats or sleep hint
-        if (!isStopped && !isSleeping) {
-            Spacer(Modifier.height(12.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(colors.cardElevated)
-                    .border(1.dp, colors.border, RoundedCornerShape(12.dp))
-                    .padding(vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                StatCell(
-                    iconRes = R.drawable.anvil_ic_bench_cpu,
-                    label = "CPU",
-                    value = server.cpuPercent?.let { "${it.toInt()}%" } ?: "-",
-                    valueColor = colors.contrast,
-                    modifier = Modifier.weight(1f)
-                )
-                Box(Modifier.width(1.dp).height(32.dp).background(colors.border))
-                StatCell(
-                    iconRes = R.drawable.anvil_ic_bench_tps,
-                    label = "TPS",
-                    value = server.tps?.let { "%.1f".format(it) } ?: "-",
-                    valueColor = colors.highlight,
-                    modifier = Modifier.weight(1f)
-                )
-                Box(Modifier.width(1.dp).height(32.dp).background(colors.border))
-                StatCell(
-                    iconRes = R.drawable.anvil_ic_memory,
-                    label = "RAM",
-                    value = server.ramUsedBytes?.let { formatBytes(it) } ?: "-",
-                    valueColor = colors.contrast,
-                    modifier = Modifier.weight(1f)
-                )
+        // Recovered 3-state stats switcher: live stats, saving card, or nothing.
+        AnimatedContent(
+            targetState = statsCard,
+            transitionSpec = {
+                fadeIn(tween(DashboardStatsPresentation.FADE_IN_MS)) togetherWith
+                    fadeOut(tween(DashboardStatsPresentation.FADE_OUT_MS))
+            },
+            label = "dashboard_stats_card"
+        ) { card ->
+            when (card) {
+                DashboardStatsCard.SAVING -> {
+                    Spacer(Modifier.height(12.dp))
+                    SavingWorldCard()
+                }
+                DashboardStatsCard.LIVE -> {
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(colors.cardElevated)
+                            .border(1.dp, colors.border, RoundedCornerShape(12.dp))
+                            .padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        StatCell(
+                            iconRes = R.drawable.anvil_ic_bench_cpu,
+                            label = "CPU",
+                            value = server.cpuPercent?.let { "${it.toInt()}%" } ?: "-",
+                            valueColor = colors.contrast,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Box(Modifier.width(1.dp).height(32.dp).background(colors.border))
+                        StatCell(
+                            iconRes = R.drawable.anvil_ic_bench_tps,
+                            label = "TPS",
+                            value = server.tps?.let { "%.1f".format(it) } ?: "-",
+                            valueColor = colors.highlight,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Box(Modifier.width(1.dp).height(32.dp).background(colors.border))
+                        StatCell(
+                            iconRes = R.drawable.anvil_ic_memory,
+                            label = "RAM",
+                            value = server.ramUsedBytes?.let { formatBytes(it) } ?: "-",
+                            valueColor = colors.contrast,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                DashboardStatsCard.NONE -> Unit
             }
-        } else if (isSleeping) {
+        }
+
+        if (isSleeping) {
             Spacer(Modifier.height(12.dp))
             Row(
                 modifier = Modifier
@@ -505,6 +532,39 @@ fun DashboardServerCard(
                 onClick = { showMore = true }
             )
         }
+    }
+}
+
+@Composable
+private fun SavingWorldCard() {
+    val colors = AnvilThemeTokens.colors
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(colors.cardElevated)
+            .border(1.dp, colors.border, RoundedCornerShape(12.dp))
+            .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 10.dp)
+    ) {
+        Text(
+            text = DashboardStatsPresentation.SAVING_TITLE,
+            style = AnvilTextStyles.CardTitle.copy(
+                fontSize = 14.sp,
+                lineHeight = 18.sp,
+                fontWeight = FontWeight.Bold
+            ),
+            color = colors.contrast,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.height(6.dp))
+        BlockTrackView(
+            mode = BlockTrackMode.SAVING,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(24.dp)
+                .clearAndSetSemantics {}
+        )
     }
 }
 
