@@ -6,6 +6,8 @@ import com.example.billing.SubscriptionBillingProvider
 import com.example.billing.UnavailableSubscriptionBillingProvider
 import com.example.domain.DomainProvider
 import com.example.domain.UnavailableDomainProvider
+import com.example.feedback.FeedbackProvider
+import com.example.feedback.UnavailableFeedbackProvider
 import com.example.referral.ReferralRewardProvider
 import com.example.referral.UnavailableReferralRewardProvider
 import com.example.updates.AppUpdateProvider
@@ -42,4 +44,7 @@ object BackendRegistry {
     @Volatile
     var webDashboard: com.example.webdashboard.WebDashboardProvider =
         com.example.webdashboard.UnavailableWebDashboardProvider
+
+    @Volatile
+    var feedback: FeedbackProvider = UnavailableFeedbackProvider
 }

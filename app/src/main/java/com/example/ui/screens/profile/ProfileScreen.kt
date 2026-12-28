@@ -1,5 +1,6 @@
 package com.example.ui.screens.profile
 
+import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -46,9 +47,12 @@ import com.example.BuildConfig
 import com.example.MainViewModel
 import com.example.MineHostApplication
 import com.example.R
+import com.example.auth.AuthState
 import com.example.backend.BackendRegistry
+import com.example.feedback.FeedbackDeviceInfo
 import com.example.server.isBlocking
 import com.example.ui.components.AnvilCard
+import com.example.ui.screens.feedback.FeedbackSheet
 import com.example.ui.screens.transfer.PcTransferSheet
 import com.example.ui.screens.webdashboard.WebDashboardSheet
 import com.example.ui.components.AnvilChip
@@ -57,13 +61,14 @@ import com.example.ui.theme.AnvilThemeTokens
 import com.example.updates.AppUpdateInfo
 import com.example.updates.AppUpdateRequiredScreen
 import com.example.updates.AppUpdateSheet
+import java.util.Locale
 import kotlinx.coroutines.launch
 
 /**
  * Recreated Anvil profile screen (fragment_profile.xml) backed by real MineHost state.
  * Rows that need backends MineHost does not have (web dashboard, storage cleanup, feedback,
- * Discord role, account deletion, premium subscription) are shown with honest messaging or
- * the recovered hidden state instead of faked data; local rows are wired to real screens.
+ * Discord role, account deletion, premium subscription) use provider-gated sheets or honest
+ * messaging instead of faked data; local rows are wired to real screens.
  */
 @Composable
 fun ProfileScreen(
@@ -86,6 +91,8 @@ fun ProfileScreen(
     val settings by viewModel.appSettings.collectAsState()
     val identity = ProfilePresentation.identity(authState)
     val serverStatus by viewModel.status.collectAsState()
+    val logs by viewModel.logs.collectAsState()
+    val profiles by viewModel.profiles.collectAsState()
     val pcTransferState by BackendRegistry.pcTransfer.snapshot.collectAsState()
     val scope = rememberCoroutineScope()
     var showThemeSheet by remember { mutableStateOf(false) }
@@ -94,6 +101,27 @@ fun ProfileScreen(
     var checkingUpdate by remember { mutableStateOf(false) }
     var showPcTransferSheet by remember { mutableStateOf(false) }
     var showWebDashboardSheet by remember { mutableStateOf(false) }
+    var showFeedbackSheet by remember { mutableStateOf(false) }
+    val signedInEmail = (authState as? AuthState.SignedIn)
+        ?.session?.user?.email?.trim()?.takeIf { it.isNotEmpty() }
+    val feedbackDeviceInfo = remember(profiles) {
+        val manufacturer = Build.MANUFACTURER?.trim().orEmpty()
+        val model = Build.MODEL?.trim().orEmpty()
+        val phoneModel = when {
+            manufacturer.isNotEmpty() && model.isNotEmpty() &&
+                !model.startsWith(manufacturer, ignoreCase = true) -> "$manufacturer $model"
+            model.isNotEmpty() -> model
+            manufacturer.isNotEmpty() -> manufacturer
+            else -> null
+        }
+        FeedbackDeviceInfo(
+            phoneModel = phoneModel,
+            androidVersion = Build.VERSION.SDK_INT,
+            abi = Build.SUPPORTED_ABIS?.firstOrNull(),
+            localeLanguageTag = Locale.getDefault().toLanguageTag(),
+            serverTypes = profiles.map { it.engineId }.filter { it.isNotBlank() }.distinct(),
+        )
+    }
 
     Column(
         modifier = Modifier
@@ -367,7 +395,7 @@ fun ProfileScreen(
                     title = ProfilePresentation.SEND_FEEDBACK_TITLE,
                     subtitle = ProfilePresentation.SEND_FEEDBACK_DESC,
                     verticalPadding = 14.dp,
-                    onClick = { viewModel.showMessage(ProfilePresentation.SEND_FEEDBACK_UNAVAILABLE) },
+                    onClick = { showFeedbackSheet = true },
                 )
                 CardDivider()
                 ProfileRow(
@@ -504,6 +532,18 @@ fun ProfileScreen(
             onDismissRequest = { showWebDashboardSheet = false },
             onLinkAccount = onNavigateToLinkAccount,
             onOpenPremium = onNavigateToSubscription,
+        )
+    }
+    if (showFeedbackSheet) {
+        FeedbackSheet(
+            signedInEmail = signedInEmail,
+            logs = logs,
+            deviceInfo = feedbackDeviceInfo,
+            appVersionName = BuildConfig.VERSION_NAME,
+            appVersionCode = BuildConfig.VERSION_CODE,
+            onDismissRequest = { showFeedbackSheet = false },
+            onRequireSignIn = onNavigateToAccount,
+            source = "profile",
         )
     }
     val update = pendingUpdate
