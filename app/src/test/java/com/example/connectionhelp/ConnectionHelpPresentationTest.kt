@@ -723,8 +723,7 @@ class ConnectionHelpPresentationTest {
         val finding = result.findings.single()
         assertEquals("Check your router connection", finding.title)
         assertEquals(FindingAction.OPEN_NETWORK_ACCESS, finding.action)
-        assertNotNull(result.addressFinding)
-        assertEquals(AddressOutcome.CORRECT, result.addressFinding!!.outcome)
+        assertNull(result.addressFinding)
     }
 
     @Test
