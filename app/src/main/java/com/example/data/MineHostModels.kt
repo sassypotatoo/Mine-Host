@@ -371,5 +371,10 @@ data class DashboardServerCardUiModel(
     val isStopEnabled: Boolean = false,
     val networkCompatibility: CompatibilityStatus = CompatibilityStatus.UNKNOWN,
     val worldCompatibility: CompatibilityStatus = CompatibilityStatus.UNKNOWN,
-    val blockingReason: String? = null
+    val blockingReason: String? = null,
+    val isJavaEdition: Boolean = false,
+    val minecraftVersion: String? = null,
+    val whitelistEnabled: Boolean = false,
+    val geyserEnabled: Boolean = false,
+    val onlineMode: Boolean = true
 )

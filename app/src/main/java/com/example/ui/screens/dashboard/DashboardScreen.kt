@@ -27,6 +27,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.MainViewModel
 import com.example.R
 import com.example.data.DashboardServerCardUiModel
+import com.example.data.ServerEdition
 import com.example.server.ServerStatus
 import com.example.server.canStart
 import com.example.server.isBlocking
@@ -121,7 +122,18 @@ fun DashboardScreen(
             isStopEnabled = profileStatus == ServerStatus.ONLINE || profileStatus.isTransitioning(),
             networkCompatibility = runtime.networkCompatibility,
             worldCompatibility = runtime.worldCompatibility,
-            blockingReason = blockingReason
+            blockingReason = blockingReason,
+            isJavaEdition = serverProfile.edition == ServerEdition.JAVA,
+            minecraftVersion = if (serverProfile.edition == ServerEdition.JAVA) {
+                serverProfile.minecraftVersion?.takeIf { it.isNotBlank() }
+                    ?: version?.versionName?.takeIf { it.isNotBlank() }
+            } else {
+                serverProfile.bedrockVersion.takeIf { it.isNotBlank() }
+                    ?: version?.versionName?.takeIf { it.isNotBlank() }
+            },
+            whitelistEnabled = serverProfile.whitelistEnabled,
+            geyserEnabled = serverProfile.geyserEnabled == true,
+            onlineMode = serverProfile.onlineMode
         )
     }
 
@@ -208,6 +220,14 @@ fun DashboardScreen(
                             onMap = { serverId ->
                                 viewModel.selectServer(serverId)
                                 onNavigate(MineHostDestination.ServerMapViewer.createRoute(serverId))
+                            },
+                            onConsole = { serverId ->
+                                viewModel.selectServer(serverId)
+                                onNavigate(MineHostDestination.Console.route)
+                            },
+                            onNetworkAccess = { serverId ->
+                                viewModel.selectServer(serverId)
+                                onNavigate(MineHostDestination.ServerNetworkAccess.createRoute(serverId))
                             },
                             startupStatus = setupStatusByServer[server.serverId],
                             pregenRunning = server.serverId in pregenRunningServerIds,

@@ -37,6 +37,10 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.CompatibilityStatus
 import com.example.data.DashboardServerCardUiModel
+import com.example.connectionhelp.ConnectionHelpFacts
+import com.example.connectionhelp.ConnectionHelpPresentation
+import com.example.connectionhelp.ConnectionHelpSheet
+import com.example.server.NetworkUtils
 import com.example.server.ServerStatus
 import com.example.server.isActiveOperation
 import com.example.server.isBlocking
@@ -73,6 +77,8 @@ fun DashboardServerCard(
     onFiles: (String) -> Unit = {},
     onSettings: (String) -> Unit = {},
     onMap: (String) -> Unit = {},
+    onConsole: (String) -> Unit = {},
+    onNetworkAccess: (String) -> Unit = {},
     startupStatus: String? = null,
     pregenRunning: Boolean = false,
     onViewPregenMap: (String) -> Unit = {},
@@ -93,6 +99,7 @@ fun DashboardServerCard(
         server.offlineLastOnlineAtMillis,
     )
     var showMore by remember(server.serverId) { mutableStateOf(false) }
+    var showConnectionHelp by remember(server.serverId) { mutableStateOf(false) }
 
     val connectionString = if (server.ipAddress != null) "${server.ipAddress}:${server.port}" else "127.0.0.1:${server.port}"
 
@@ -158,36 +165,93 @@ fun DashboardServerCard(
         }
     }
 
+    if (showConnectionHelp) {
+        val helpAddress = if (server.status == ServerStatus.ONLINE) {
+            server.ipAddress?.takeIf { it.isNotBlank() }
+        } else {
+            NetworkUtils.getLocalIpAddress(context)
+        }
+        ConnectionHelpSheet(
+            facts = ConnectionHelpFacts(
+                serverName = server.serverName,
+                isJavaEdition = server.isJavaEdition,
+                serverStatus = server.status,
+                address = helpAddress,
+                port = server.port,
+                currentPlayers = server.currentPlayers,
+                maxPlayers = server.maxPlayers,
+                minecraftVersion = server.minecraftVersion,
+                whitelistEnabled = server.whitelistEnabled,
+                geyserEnabled = server.geyserEnabled,
+                onlineMode = server.onlineMode,
+            ),
+            onDismiss = { showConnectionHelp = false },
+            onOpenSettings = { onSettings(server.serverId) },
+            onOpenConsole = { onConsole(server.serverId) },
+            onOpenNetworkAccess = { onNetworkAccess(server.serverId) },
+            onOpenOverview = { onClick(server.serverId) },
+            onStartServer = { onStart(server.serverId) },
+        )
+    }
+
     AnvilCard(
         modifier = modifier.fillMaxWidth(),
         onClick = { onClick(server.serverId) }
     ) {
-        // Status + uptime
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            AnvilStatusDot(color = statusColor, size = 12.dp)
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = statusText,
-                style = AnvilTextStyles.BodySmall.copy(
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp,
-                    fontWeight = FontWeight.Bold
-                ),
-                color = colors.secondaryText,
-                maxLines = 1
-            )
-            if (!isStopped && !isSleeping && server.uptimeMillis != null) {
-                Spacer(Modifier.width(6.dp))
+        // Status + uptime + recovered connection-help entry chip
+        Box(Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                AnvilStatusDot(color = statusColor, size = 12.dp)
+                Spacer(Modifier.width(8.dp))
                 Text(
-                    text = formatUptime(server.uptimeMillis),
-                    style = AnvilTextStyles.BodySmall.copy(fontSize = 12.sp, lineHeight = 16.sp),
+                    text = statusText,
+                    style = AnvilTextStyles.BodySmall.copy(
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
                     color = colors.secondaryText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    maxLines = 1
                 )
+                if (!isStopped && !isSleeping && server.uptimeMillis != null) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = formatUptime(server.uptimeMillis),
+                        style = AnvilTextStyles.BodySmall.copy(fontSize = 12.sp, lineHeight = 16.sp),
+                        color = colors.secondaryText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            if (ConnectionHelpPresentation.shouldShowEntry(server.status)) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .offset(y = (-14).dp)
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { showConnectionHelp = true }
+                        .padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.anvil_ic_help_circle),
+                        contentDescription = null,
+                        tint = colors.secondaryText,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        text = ConnectionHelpPresentation.ENTRY_LABEL,
+                        style = AnvilTextStyles.CardTitle.copy(fontSize = 12.sp, lineHeight = 16.sp),
+                        color = colors.secondaryText,
+                        maxLines = 1
+                    )
+                }
             }
         }
 
